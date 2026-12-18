@@ -263,15 +263,28 @@ function schoolAppButton(big = false) {
   return h('a', { class: big ? 'btn ghost wide' : 'appbtn', href: url, target: '_blank', rel: 'noopener noreferrer',
                   title: 'Results, attendance and fees are in the school app' }, big ? 'Open the school app (results, attendance, fees)' : 'School app ↗');
 }
+// Laid out like WhatsApp (18 Dec 2026, Imam): Chats is the home screen; everything else, the admin
+// pages included, sits in the three-dot menu at the top right and opens with a back arrow.
 function frame(title, sub, body, backTo) {
+  if (!backTo && S.tab !== 'chats') backTo = () => go('chats');
+  const home = !backTo && S.house && S.me;
   const bar = h('header', { class: 'ab' },
     backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, '‹') : houseLogo(S.house),
     h('div', { class: 'tt' }, h('div', { class: 't' }, title), sub && h('div', { class: 's' }, sub)),
-    schoolAppButton());
-  const tabs = [['chats', 'Chats'], ...(isAdmin() ? [['members', 'Members'], ['security', 'Security'], ['plan', 'Plan']] : []), ['me', 'Me']];
-  const nav = backTo ? null : h('nav', { class: 'tb' },
-    tabs.map(([k, label]) => h('button', { 'aria-current': S.tab === k ? 'true' : 'false', onclick: () => go(k) }, label)));
-  return [bar, h('main', { class: 'bd' }, body), nav];
+    schoolAppButton(),
+    home ? h('button', { class: 'kebab', 'aria-label': 'Menu', 'aria-haspopup': 'menu', onclick: openMenu }, '⋮') : null);
+  return [bar, h('main', { class: 'bd' }, body)];
+}
+function openMenu() {
+  const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
+    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ['Settings', () => go('me')]];
+  const key = e => { if (e.key === 'Escape') close(); };
+  const menu = h('div', { class: 'menu', role: 'menu' },
+    items.map(([label, act]) => h('button', { role: 'menuitem', onclick: e => { e.stopPropagation(); close(); act(); } }, label)));
+  const cover = h('div', { class: 'menu-cover', onclick: () => close() }, menu);
+  const close = () => { cover.remove(); document.removeEventListener('keydown', key); };
+  document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 async function go(tab) {
   stopChat(); S.tab = tab;
@@ -290,8 +303,7 @@ async function tabChats() {
     S.unread[c.id] ? h('span', { class: 'ub', 'aria-label': S.unread[c.id] + ' unread' }, S.unread[c.id]) : null);
   const body = [houseBanner(), ...ann.map(row), ...rest.map(row)];
   if (!S.chats.length) body.push(h('p', { class: 'note' }, 'No chats yet. Your school admin adds you to your class chats.'));
-  body.push(h('button', { class: 'btn ghost wide', onclick: newChatForm }, isParent() ? '+ Message the school' : '+ New chat'));
-  if (isAdmin()) body.push(h('button', { class: 'btn ghost wide', onclick: newGroupForm }, '+ New group'));
+  body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : ''), body);
 }
 function houseBanner() {
@@ -505,13 +517,14 @@ async function voiceNote(c, draw, bar) {
 
 // ---------- New private chat (everyone) ----------
 // The list only holds people the database lets me see: a parent sees staff, never other parents.
+async function messagePerson(p) {                                // open (or start) the private chat with one person
+  const id = await OH.startDirect(S.house.id, p.user_id);
+  await refreshChats(); S.tab = 'chats';
+  openChat(S.chats.find(c => c.id === id) || { id, kind: 'direct', name: p.display_name, admins_only: false });
+}
 async function newChatForm() {
   const people = [...S.members.values()].filter(p => p.status === 'active' && p.user_id !== S.me.user_id && !(isParent() && p.role === 'parent'));
-  const pick = p => busy(null, async () => {
-    const id = await OH.startDirect(S.house.id, p.user_id);
-    await refreshChats();
-    openChat(S.chats.find(c => c.id === id) || { id, kind: 'direct', name: p.display_name, admins_only: false });
-  });
+  const pick = p => busy(null, () => messagePerson(p));
   const rows = people.map(p => h('button', { class: 'row', onclick: () => pick(p) },
     h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name), h('span', { class: 'l' }, labelFor(p)))));
@@ -543,6 +556,10 @@ async function tabMembers() {
   S.members = new Map(people.map(p => [p.user_id, p]));
   const rows = people.map(p => {
     const acts = h('div', { class: 'macts' });
+    if (p.user_id !== S.me.user_id && p.status === 'active') {
+      const msg = h('button', { class: 'link', onclick: () => busy(msg, () => messagePerson(p)) }, 'Message');
+      acts.append(msg);
+    }
     if (p.user_id !== S.me.user_id && p.role !== 'owner') {
       if (p.status === 'active') acts.append(h('button', { class: 'link', onclick: () => memberAct(`Freeze ${p.display_name}? They will not be able to read or post until you unfreeze them.`, 'Freeze', () => OH.freeze(S.house.id, p.user_id)) }, 'Freeze'));
       else acts.append(h('button', { class: 'link', onclick: () => memberAct(`Unfreeze ${p.display_name}?`, 'Unfreeze', () => OH.unfreeze(S.house.id, p.user_id), false) }, 'Unfreeze'));
@@ -741,7 +758,7 @@ async function tabMe() {
       btn], true);
   };
   drawAlerts();
-  return frame('Me', S.me.display_name, [
+  return frame('Settings', S.me.display_name, [
     h('div', { class: 'card center-row' }, photo, h('div', {}, h('div', { class: 'n' }, S.me.display_name), h('div', { class: 'l' }, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : '')))),
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => pick.click() }, S.me.photo_path ? 'Change photo' : 'Add a photo (optional)'),
       S.me.photo_path ? h('button', { class: 'btn ghost', onclick: () => busy(null, async () => { if (!await ask('Remove your photo?', 'Remove', true)) return; await OH.removeMyPhoto(); S.me.photo_path = null; drawPhoto(); toast('Photo removed'); }) }, 'Remove photo') : null, pick),

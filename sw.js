@@ -1,6 +1,6 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v3';
+const CACHE = 'onehouse-v4';
 const SHELL = ['./', './index.html', './app.js', './onehouse-core.js', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './img/minhaj-logo.webp'];
 
