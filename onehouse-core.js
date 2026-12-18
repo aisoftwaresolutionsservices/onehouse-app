@@ -286,7 +286,20 @@ export function chatLive(conversationId, me, onHere, onTyping) {
 // and some mobile networks block direct calls (a paid or self-hosted TURN relay fixes that later).
 // Database rules: ring:<person> (only someone who shares a private chat with that active person may ring;
 // only the person hears their own ring) and call:<private chat> (only the two people in it).
-const ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+// When the school's free relay (TURN) is switched on, the small Supabase function "call-relay" hands each
+// signed-in member short-lived relay passwords. Calls then connect even across different mobile networks.
+// No relay yet, or no answer within 4 seconds: the call goes on with STUN only, as before.
+let relayCache = null, relayAt = 0;
+async function callServers() {
+  if (relayCache && Date.now() - relayAt < 6 * 3600e3) return relayCache;
+  try {
+    const r = await Promise.race([sb.functions.invoke('call-relay', { body: {} }), new Promise(ok => setTimeout(() => ok(null), 4000))]);
+    const extra = (r && !r.error && Array.isArray(r.data?.iceServers)) ? r.data.iceServers.filter(x => x && x.urls) : [];
+    if (extra.length) { relayCache = [...STUN, ...extra]; relayAt = Date.now(); return relayCache; }
+  } catch { /* no relay: STUN only */ }
+  return STUN;
+}
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
 // Send one note to a channel I may write to but not listen to (another person's ring), over HTTPS.
@@ -330,7 +343,8 @@ export async function getCallMedia(video) {
 export function startCall(o) {
   const callId = o.callId || newId();
   const ch = sb.channel('call:' + o.conv, { config: { private: true } });
-  let pc = null, over = false, ringTimer = null, giveUp = null, dropTimer = null, haveRemote = false;
+  let pc = null, starting = false, accepted = false, over = false, ringTimer = null, giveUp = null, dropTimer = null, haveRemote = false;
+  const servers = callServers();                                // ask for the relay while it rings
   const iceWaiting = [];
   const send = (event, payload = {}) => ch.send({ type: 'broadcast', event, payload: { ...payload, call_id: callId } }).catch(() => {});
 
@@ -343,8 +357,11 @@ export function startCall(o) {
     setTimeout(() => sb.removeChannel(ch), 500);                 // let the "end" note leave first
     o.onEnd(text);
   }
-  function makePeer() {
-    pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  async function makePeer() {
+    starting = true;
+    const iceServers = await servers;
+    if (over) return false;
+    pc = new RTCPeerConnection({ iceServers });
     o.stream.getTracks().forEach(t => pc.addTrack(t, o.stream));
     pc.onicecandidate = e => { if (e.candidate) send('ice', { c: e.candidate.toJSON() }); };
     pc.ontrack = e => o.onRemote(e.streams[0] || new MediaStream([e.track]));
@@ -354,6 +371,7 @@ export function startCall(o) {
       else if (s === 'failed') end('Could not connect on this network. Try both phones on the same Wi-Fi.');
       else if (s === 'disconnected') { o.onState('Reconnecting…'); dropTimer = setTimeout(() => end('The call dropped.'), 10000); }
     };
+    return true;
   }
   async function addIce(c) {
     if (!pc || !haveRemote) { iceWaiting.push(c); return; }
@@ -365,25 +383,27 @@ export function startCall(o) {
   }
   const mine = p => p?.call_id === callId;
   ch.on('broadcast', { event: 'accept' }, async ({ payload }) => {        // caller side
-    if (!mine(payload) || o.incoming || pc || over) return;
-    clearInterval(ringTimer); clearTimeout(giveUp);
+    if (!mine(payload) || o.incoming || pc || starting || over) return;
+    accepted = true; clearInterval(ringTimer); clearTimeout(giveUp);
     sendOnce('ring:' + o.other, 'cancel', { call_id: callId });   // stop the ring on their other phones
     o.onState('Connecting…');
     giveUp = setTimeout(() => end('Could not connect on this network. Try both phones on the same Wi-Fi.'), 30000);
-    makePeer();
+    if (!await makePeer()) return;
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     send('offer', { sdp: pc.localDescription.toJSON() });
   });
   ch.on('broadcast', { event: 'offer' }, async ({ payload }) => {         // callee side
-    if (!mine(payload) || !o.incoming || pc || over) return;
-    makePeer(); await remoteSet(payload.sdp);
+    if (!mine(payload) || !o.incoming || pc || starting || over) return;
+    if (!await makePeer()) return;
+    await remoteSet(payload.sdp);
     const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
     send('answer', { sdp: pc.localDescription.toJSON() });
   });
   ch.on('broadcast', { event: 'answer' }, ({ payload }) => { if (mine(payload) && pc && !haveRemote) remoteSet(payload.sdp).catch(() => end('The call could not start.')); });
   ch.on('broadcast', { event: 'ice' }, ({ payload }) => { if (mine(payload) && payload.c) addIce(payload.c); });
-  ch.on('broadcast', { event: 'decline' }, ({ payload }) => { if (mine(payload)) end('Declined', false); });
-  ch.on('broadcast', { event: 'busy' }, ({ payload }) => { if (mine(payload)) end('Busy on another call', false); });
+  // A late copy of the ring can reach the other phone after it answered; its "busy" must not end this call.
+  ch.on('broadcast', { event: 'decline' }, ({ payload }) => { if (mine(payload) && !accepted) end('Declined', false); });
+  ch.on('broadcast', { event: 'busy' }, ({ payload }) => { if (mine(payload) && !accepted) end('Busy on another call', false); });
   ch.on('broadcast', { event: 'end' }, ({ payload }) => { if (mine(payload)) end('Call ended', false); });
 
   ch.subscribe(status => {

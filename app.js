@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=18';
+import * as OH from './onehouse-core.js?v=19';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1497,6 +1497,7 @@ function runCall(c, other, video, stream, incoming, callId) {
       if (!started && text !== 'Call ended') toast(text, true);
     }
   });
+  if (S.call?.callId) doneCalls.add(S.call.callId);
   if (!incoming && S.call?.callId) { logId = S.call.callId; logStart = OH.logCallStart(logId, c.id, video); }
 }
 async function placeCall(c, other, video) {
@@ -1510,10 +1511,11 @@ async function incomingCall(p) {
   if (!c && S.house) { await refreshChats().catch(() => {}); c = S.chats.find(x => x.id === p.conv && x.kind === 'direct'); }
   if (!c) return;                                              // not one of my private chats in this house: ignore
   if (S.incoming?.call_id === p.call_id) return;              // the same call ringing again
+  if (S.call?.callId === p.call_id || doneCalls.has(p.call_id)) return;   // a late copy of a ring I answered or that ended
   if (S.call || S.incoming) { OH.declineCall(p.conv, p.call_id, true); return; }
   const name = chatName(c), video = !!p.video;
   const stopRing = ringtone();
-  const close = () => { stopRing(); box.remove(); clearTimeout(timeout); S.incoming = null; };
+  const close = () => { stopRing(); box.remove(); clearTimeout(timeout); S.incoming = null; doneCalls.add(p.call_id); };
   const answer = h('button', { class: 'btn', onclick: async () => {
     close();
     let stream;
@@ -1530,7 +1532,9 @@ async function incomingCall(p) {
   const timeout = setTimeout(() => { close(); toast('Missed call from ' + name); }, 45000);
   S.incoming = { call_id: p.call_id, close, name };
 }
+const doneCalls = new Set();                                   // calls already answered, declined or cancelled on this phone
 function callCancelled(callId) {
+  doneCalls.add(callId);
   if (S.incoming?.call_id !== callId) return;
   const name = S.incoming.name; S.incoming.close(); toast('Missed call from ' + name);
 }
