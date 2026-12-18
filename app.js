@@ -51,7 +51,8 @@ async function busy(btn, job) {                                // disable a butt
 // ---------- state ----------
 const S = { houses: [], house: null, me: null, members: new Map(), chats: [], unread: {}, tab: 'chats',
             chat: null, msgs: [], unlisten: null, recorder: null,
-            online: new Set(), here: new Set(), typers: new Map(), staffLive: null, live: null, chatPeople: [], subBase: '' };
+            online: new Set(), here: new Set(), typers: new Map(), staffLive: null, live: null, chatPeople: [], subBase: '',
+            ringLive: null, call: null, incoming: null };
 const isAdmin = () => OH.isAdminRole(S.me?.role);
 const isParent = () => S.me?.role === 'parent';
 // How a person is shown: names only. Staff also see which child a parent belongs to.
@@ -169,6 +170,7 @@ async function openHouse(id) {
     S.me = await OH.myMembership(id);
     S.staffLive?.stop(); S.online = new Set();
     S.staffLive = OH.staffOnline(id, S.me.user_id, S.me.role !== 'parent', set => { S.online = set; refreshOnline(); });
+    if (!S.ringLive) S.ringLive = OH.listenForCalls(S.me.user_id, incomingCall, callCancelled);   // my own ring, one per phone
     const people = await OH.listMembers(id);
     S.members = new Map(people.map(p => [p.user_id, p]));
     S.kids = new Map();                                            // parent id -> 'Child (Class)' for staff
@@ -261,6 +263,11 @@ async function openChat(c) {
   show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
   S.subBase = sub; S.here = new Set(); S.typers = new Map();
   const liveAllowed = S.chatPeople.includes(S.me.user_id) && (c.kind === 'direct' || (!isParent() && c.kind !== 'announcement'));
+  const other = S.chatPeople.find(u => u !== S.me.user_id);
+  if (c.kind === 'direct' && liveAllowed && other && state !== 'expired' && S.members.get(other)?.status === 'active')
+    bar.insertBefore(h('span', { class: 'callbtns' },
+      h('button', { class: 'callbtn', 'aria-label': 'Voice call', title: 'Voice call', onclick: () => placeCall(c, other, false) }, '📞'),
+      h('button', { class: 'callbtn', 'aria-label': 'Video call', title: 'Video call', onclick: () => placeCall(c, other, true) }, '🎥')), bar.querySelector('.appbtn'));
   if (liveAllowed) S.live = OH.chatLive(c.id, S.me.user_id, set => { S.here = set; refreshOnline(); }, someoneTyping);   // same rule as database step 10
   chatHeader();
   S.unlisten = OH.listen(c.id, async m => {
@@ -582,7 +589,106 @@ async function tabMe() {
       k.class_chat && S.chats.some(c => c.id === k.class_chat) ? h('button', { class: 'link', onclick: () => openChat(S.chats.find(c => c.id === k.class_chat)) }, 'Class chat') : null)),
     S.houses.length > 1 ? h('button', { class: 'btn ghost wide', onclick: () => { localStorage.removeItem('onehouse-house'); chooseHouse(); } }, 'Switch house') : null,
     h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
-    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; S.staffLive?.stop(); S.staffLive = null; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
+    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; S.staffLive?.stop(); S.staffLive = null; S.call?.hangUp(); S.ringLive?.stop(); S.ringLive = null; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
+}
+
+
+// ---------- Calls: voice and video, one to one (engine in onehouse-core.js, part 4c) ----------
+// Names on the call screen come from this phone's own member list, never from the ring note.
+function ringtone() {                                          // a soft double beep and a buzz, until stopped
+  let ctx = null, timer = null;
+  const beep = () => {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      for (const at of [0, 0.35]) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 660; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.25);
+      }
+    } catch {}
+    try { navigator.vibrate?.([300, 200, 300]); } catch {}
+  };
+  beep(); timer = setInterval(beep, 2500);
+  return () => { clearInterval(timer); try { ctx?.close(); } catch {} try { navigator.vibrate?.(0); } catch {} };
+}
+function callScreen(name, video) {                             // the full-screen call view; returns its parts
+  const remote = h('video', { class: 'cv-remote', autoplay: true, playsinline: true });
+  remote.muted = true;                                         // the sound plays through the audio element below
+  const sound = h('audio', { autoplay: true });
+  const local = h('video', { class: 'cv-local', autoplay: true, playsinline: true });
+  local.muted = true;
+  const status = h('div', { class: 'cv-status', 'aria-live': 'polite' }, 'Calling…');
+  const acts = h('div', { class: 'cv-acts' });
+  const box = h('div', { class: 'callscr' + (video ? ' video' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': (video ? 'Video call with ' : 'Voice call with ') + name },
+    remote, sound, video ? local : null,
+    h('div', { class: 'cv-top' }, h('span', { class: 'av big' }, initials(name)), h('div', { class: 'cv-name' }, name), status),
+    acts);
+  document.body.append(box);
+  return { box, remote, sound, local, status, acts };
+}
+function runCall(c, other, video, stream, incoming, callId) {
+  const name = chatName(c);
+  const v = callScreen(name, video);
+  if (video) v.local.srcObject = stream;
+  let started = 0, clock = null, muted = false, camOff = false;
+  const muteBtn = h('button', { class: 'cv-btn', 'aria-label': 'Mute', onclick: () => { muted = !muted; S.call?.mute(muted); muteBtn.classList.toggle('on', muted); muteBtn.textContent = muted ? '🔇' : '🎙️'; } }, '🎙️');
+  const camBtn = video ? h('button', { class: 'cv-btn', 'aria-label': 'Camera on or off', onclick: () => { camOff = !camOff; S.call?.camera(camOff); camBtn.classList.toggle('on', camOff); v.local.classList.toggle('off', camOff); } }, '📷') : null;
+  const endBtn = h('button', { class: 'cv-btn end', 'aria-label': 'Hang up', onclick: () => S.call?.hangUp() }, '✕');
+  put(v.acts, [muteBtn, camBtn, endBtn]);
+  S.call = OH.startCall({
+    conv: c.id, me: S.me.user_id, other, video, stream, incoming, callId,
+    onState: t => {
+      if (t !== 'connected') { v.status.textContent = t; return; }
+      v.box.classList.add('live'); started = Date.now();
+      const tick = () => { const s = Math.floor((Date.now() - started) / 1000); v.status.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+      tick(); clock = setInterval(tick, 1000);
+    },
+    onRemote: rs => {
+      v.sound.srcObject = rs; v.sound.play().catch(() => {});
+      if (video) { v.remote.srcObject = rs; v.remote.play().catch(() => {}); }
+    },
+    onEnd: text => {
+      clearInterval(clock); S.call = null;
+      v.status.textContent = text; v.acts.replaceChildren();
+      setTimeout(() => v.box.remove(), started ? 1200 : 2200);
+      if (!started && text !== 'Call ended') toast(text, true);
+    }
+  });
+}
+async function placeCall(c, other, video) {
+  if (S.call || S.incoming) return toast('Finish the call you are on first.', true);
+  let stream;
+  try { stream = await OH.getCallMedia(video); } catch (e) { return toast(e.message, true); }
+  runCall(c, other, video, stream, false);
+}
+async function incomingCall(p) {
+  let c = S.chats.find(x => x.id === p.conv && x.kind === 'direct');
+  if (!c && S.house) { await refreshChats().catch(() => {}); c = S.chats.find(x => x.id === p.conv && x.kind === 'direct'); }
+  if (!c) return;                                              // not one of my private chats in this house: ignore
+  if (S.incoming?.call_id === p.call_id) return;              // the same call ringing again
+  if (S.call || S.incoming) { OH.declineCall(p.conv, p.call_id, true); return; }
+  const name = chatName(c), video = !!p.video;
+  const stopRing = ringtone();
+  const close = () => { stopRing(); box.remove(); clearTimeout(timeout); S.incoming = null; };
+  const answer = h('button', { class: 'btn', onclick: async () => {
+    close();
+    let stream;
+    try { stream = await OH.getCallMedia(video); } catch (e) { OH.declineCall(p.conv, p.call_id); return toast(e.message, true); }
+    const other = c.kind === 'direct' ? (await OH.chatMembers(c.id).catch(() => [])).find(u => u !== S.me.user_id) : null;
+    runCall(c, other, video, stream, true, p.call_id);
+  } }, video ? 'Answer video' : 'Answer');
+  const decline = h('button', { class: 'btn danger', onclick: () => { close(); OH.declineCall(p.conv, p.call_id); } }, 'Decline');
+  const box = h('div', { class: 'callscr ringing', role: 'alertdialog', 'aria-label': 'Incoming call from ' + name },
+    h('div', { class: 'cv-top' }, h('span', { class: 'av big' }, initials(name)), h('div', { class: 'cv-name' }, name),
+      h('div', { class: 'cv-status' }, video ? 'Incoming video call…' : 'Incoming voice call…')),
+    h('div', { class: 'cv-acts' }, decline, answer));
+  document.body.append(box);
+  const timeout = setTimeout(() => { close(); toast('Missed call from ' + name); }, 45000);
+  S.incoming = { call_id: p.call_id, close, name };
+}
+function callCancelled(callId) {
+  if (S.incoming?.call_id !== callId) return;
+  const name = S.incoming.name; S.incoming.close(); toast('Missed call from ' + name);
 }
 
 boot();

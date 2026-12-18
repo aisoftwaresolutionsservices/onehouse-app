@@ -109,6 +109,26 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 .bd.wm{background-image:url(img/ais-pattern-light.png);background-size:220px 220px;background-attachment:local}
 @media (prefers-color-scheme:dark){.bd.wm{background-image:url(img/ais-pattern-dark.png)}}
 @media (prefers-reduced-motion:reduce){.spinner,.dots i,.msg.fresh,.btn.busy::after,.icon.busy::after{animation-duration:2.4s}.msg.fresh{animation:none}}
+/* calls (step 11) */
+.callbtns{display:flex;gap:6px;flex:none}
+.callbtn{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:50%;width:38px;height:38px;font-size:17px;cursor:pointer}
+.callscr{position:fixed;inset:0;z-index:8;background:linear-gradient(160deg,var(--deep),#120a2e);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 20px 40px}
+.callscr .av.big{background:var(--p);width:96px;height:96px;font-size:32px;margin:0 auto 12px}
+.cv-top{text-align:center;position:relative;z-index:1}
+.cv-name{font-size:22px;font-weight:700}
+.cv-status{opacity:.85;margin-top:6px;font-variant-numeric:tabular-nums}
+.cv-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none}
+.callscr.video.live .cv-remote{display:block}
+.callscr.video.live .cv-top .av{display:none}
+.cv-local{position:absolute;right:14px;top:14px;width:96px;height:128px;object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.6);z-index:2;background:#000;transform:scaleX(-1)}
+.cv-local.off{opacity:.15}
+.cv-acts{display:flex;gap:18px;position:relative;z-index:1}
+.cv-btn{width:62px;height:62px;border-radius:50%;border:0;font-size:24px;background:rgba(255,255,255,.2);color:#fff;cursor:pointer}
+.cv-btn.on{background:#fff;color:var(--deep)}
+.cv-btn.end{background:var(--red)}
+.callscr.ringing .cv-top .av{animation:ringpulse 1.2s ease-in-out infinite}
+@keyframes ringpulse{50%{box-shadow:0 0 0 18px rgba(91,52,214,.35)}}
+@media (prefers-reduced-motion:reduce){.callscr.ringing .cv-top .av{animation:none}}
 </style>
 </head>
 <body>

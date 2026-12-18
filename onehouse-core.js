@@ -197,6 +197,132 @@ export function chatLive(conversationId, me, onHere, onTyping) {
   };
 }
 
+// ---------- 4c. Voice and video calls, one to one, in private chats (database step 11) ----------
+// Free: the sound and picture go straight from phone to phone (WebRTC). Supabase only carries the short
+// "ring", "accept" and connection notes. Google's free STUN servers tell each phone its internet address;
+// no account, no card, no per-minute bill. Limits (see the guide): both phones must have One House open,
+// and some mobile networks block direct calls (a paid or self-hosted TURN relay fixes that later).
+// Database rules: ring:<person> (only someone who shares a private chat with that active person may ring;
+// only the person hears their own ring) and call:<private chat> (only the two people in it).
+const ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+// Send one note to a channel I may write to but not listen to (another person's ring), over HTTPS.
+async function sendOnce(topic, event, payload) {
+  const ch = sb.channel(topic, { config: { private: true } });
+  try {
+    if (typeof ch.httpSend !== 'function') return false;
+    const r = await ch.httpSend(event, payload);
+    return r?.success !== false;
+  } catch { return false; } finally { sb.removeChannel(ch); }
+}
+
+// Listen for my own ring. onRing({call_id, conv, video}) and onCancel(call_id). Returns { stop }.
+export function listenForCalls(me, onRing, onCancel) {
+  const ch = sb.channel('ring:' + me, { config: { private: true } });
+  ch.on('broadcast', { event: 'ring' }, ({ payload }) => { if (payload?.call_id && payload?.conv) onRing(payload); });
+  ch.on('broadcast', { event: 'cancel' }, ({ payload }) => { if (payload?.call_id) onCancel(payload.call_id); });
+  ch.subscribe(status => { if (status === 'CHANNEL_ERROR') sb.removeChannel(ch); });
+  return { stop() { sb.removeChannel(ch); } };
+}
+
+// Say no to a ring without joining the call (also used for "busy").
+export function declineCall(conv, callId, busy = false) {
+  return sendOnce('call:' + conv, busy ? 'busy' : 'decline', { call_id: callId });
+}
+
+export async function getCallMedia(video) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot make calls. Use Chrome on Android or Safari on iPhone.');
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: video ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false });
+  } catch (e) {
+    throw new Error(e?.name === 'NotAllowedError' ? 'One House needs the microphone' + (video ? ' and camera' : '') + ' for calls. Allow them in the browser settings and try again.'
+                                                  : 'The microphone' + (video ? ' or camera' : '') + ' could not start.');
+  }
+}
+
+// One call. o = { conv, me, other, video, callId?, stream, incoming, onState(text), onRemote(stream), onEnd(text) }
+// Caller: startCall({ ..., incoming: false }) rings the other person. Callee: startCall({ ..., incoming: true, callId }).
+export function startCall(o) {
+  const callId = o.callId || newId();
+  const ch = sb.channel('call:' + o.conv, { config: { private: true } });
+  let pc = null, over = false, ringTimer = null, giveUp = null, dropTimer = null, haveRemote = false;
+  const iceWaiting = [];
+  const send = (event, payload = {}) => ch.send({ type: 'broadcast', event, payload: { ...payload, call_id: callId } }).catch(() => {});
+
+  function end(text, tell = true) {
+    if (over) return; over = true;
+    clearInterval(ringTimer); clearTimeout(giveUp); clearTimeout(dropTimer);
+    if (tell) { send('end'); if (!o.incoming) sendOnce('ring:' + o.other, 'cancel', { call_id: callId }); }
+    o.stream?.getTracks().forEach(t => t.stop());
+    try { pc?.close(); } catch {}
+    setTimeout(() => sb.removeChannel(ch), 500);                 // let the "end" note leave first
+    o.onEnd(text);
+  }
+  function makePeer() {
+    pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    o.stream.getTracks().forEach(t => pc.addTrack(t, o.stream));
+    pc.onicecandidate = e => { if (e.candidate) send('ice', { c: e.candidate.toJSON() }); };
+    pc.ontrack = e => o.onRemote(e.streams[0] || new MediaStream([e.track]));
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === 'connected') { clearTimeout(dropTimer); clearTimeout(giveUp); o.onState('connected'); }
+      else if (s === 'failed') end('Could not connect on this network. Try both phones on the same Wi-Fi.');
+      else if (s === 'disconnected') { o.onState('Reconnecting…'); dropTimer = setTimeout(() => end('The call dropped.'), 10000); }
+    };
+  }
+  async function addIce(c) {
+    if (!pc || !haveRemote) { iceWaiting.push(c); return; }
+    try { await pc.addIceCandidate(c); } catch {}
+  }
+  async function remoteSet(desc) {
+    await pc.setRemoteDescription(desc); haveRemote = true;
+    while (iceWaiting.length) { try { await pc.addIceCandidate(iceWaiting.shift()); } catch {} }
+  }
+  const mine = p => p?.call_id === callId;
+  ch.on('broadcast', { event: 'accept' }, async ({ payload }) => {        // caller side
+    if (!mine(payload) || o.incoming || pc || over) return;
+    clearInterval(ringTimer); clearTimeout(giveUp);
+    sendOnce('ring:' + o.other, 'cancel', { call_id: callId });   // stop the ring on their other phones
+    o.onState('Connecting…');
+    giveUp = setTimeout(() => end('Could not connect on this network. Try both phones on the same Wi-Fi.'), 30000);
+    makePeer();
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    send('offer', { sdp: pc.localDescription.toJSON() });
+  });
+  ch.on('broadcast', { event: 'offer' }, async ({ payload }) => {         // callee side
+    if (!mine(payload) || !o.incoming || pc || over) return;
+    makePeer(); await remoteSet(payload.sdp);
+    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    send('answer', { sdp: pc.localDescription.toJSON() });
+  });
+  ch.on('broadcast', { event: 'answer' }, ({ payload }) => { if (mine(payload) && pc && !haveRemote) remoteSet(payload.sdp).catch(() => end('The call could not start.')); });
+  ch.on('broadcast', { event: 'ice' }, ({ payload }) => { if (mine(payload) && payload.c) addIce(payload.c); });
+  ch.on('broadcast', { event: 'decline' }, ({ payload }) => { if (mine(payload)) end('Declined', false); });
+  ch.on('broadcast', { event: 'busy' }, ({ payload }) => { if (mine(payload)) end('Busy on another call', false); });
+  ch.on('broadcast', { event: 'end' }, ({ payload }) => { if (mine(payload)) end('Call ended', false); });
+
+  ch.subscribe(status => {
+    if (over) return;
+    if (status === 'SUBSCRIBED') {
+      if (o.incoming) { o.onState('Connecting…'); send('accept'); giveUp = setTimeout(() => end('Could not connect on this network. Try both phones on the same Wi-Fi.'), 30000); return; }
+      o.onState('Ringing…');
+      const ring = () => sendOnce('ring:' + o.other, 'ring', { call_id: callId, conv: o.conv, video: !!o.video });
+      ring(); ringTimer = setInterval(ring, 3000);
+      giveUp = setTimeout(() => end('No answer. They need One House open to hear the call.'), 40000);
+    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') end('The call could not start. Check the internet and try again.', false);
+  });
+  o.onState(o.incoming ? 'Connecting…' : 'Calling…');
+  return {
+    callId,
+    hangUp() { end('Call ended'); },
+    mute(off) { o.stream.getAudioTracks().forEach(t => { t.enabled = !off; }); },
+    camera(off) { o.stream.getVideoTracks().forEach(t => { t.enabled = !off; }); }
+  };
+}
+
 // ---------- 5. Photos, documents, voice notes (private bucket 'attachments') ----------
 // The same list as the bucket and the attachments table (guide 3.7). No programs, no web pages,
 // no old Word/Excel files that can carry macros.
