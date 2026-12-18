@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=26';
+import * as OH from './onehouse-core.js?v=27';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -16,6 +16,26 @@ function h(tag, attrs = {}, ...kids) {                       // build an element
   }
   put(e, kids);
   return e;
+}
+// Line icons like WhatsApp's (Material icon shapes, drawn by the app; no emoji in the chat bars). 18 Dec 2026.
+const ICONS = {
+  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
+  call: 'M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1C10.61 21 3 13.39 3 4c0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z',
+  video: 'M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z',
+  mic: 'M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z',
+  send: 'M2.01 21 23 12 2.01 3 2 10l15 2-15 2z',
+  clip: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z',
+  smile: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z',
+  keyboard: 'M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z',
+  search: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+  play: 'M8 5v14l11-7z',
+  pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z'
+};
+function icon(name) {                                           // <svg> with one fixed path from ICONS above
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ic');
+  const path = document.createElementNS(ns, 'path'); path.setAttribute('d', ICONS[name]); path.setAttribute('fill', 'currentColor');
+  svg.append(path); return svg;
 }
 function put(e, kids, replace = false) {                     // add children, skipping empty ones
   const list = kids.flat(Infinity).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : document.createTextNode(String(k)));
@@ -44,11 +64,13 @@ function dayChip(iso) {
        : d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
 }
 function withDays(msgs) {                                          // messages with a day chip wherever the day changes
-  const out = []; let last = '';
+  const out = []; let last = '', prev = null;
   for (const m of msgs) {
     const key = new Date(m.created_at).toDateString();
-    if (key !== last) { out.push(h('div', { class: 'daychip' }, h('span', {}, dayChip(m.created_at)))); last = key; }
-    out.push(drawMessage(m));
+    const newDay = key !== last;
+    if (newDay) { out.push(h('div', { class: 'daychip' }, h('span', {}, dayChip(m.created_at)))); last = key; }
+    m.first = newDay || prev?.sender_id !== m.sender_id;          // first of a run from one person, like WhatsApp
+    out.push(drawMessage(m)); prev = m;
   }
   return out;
 }
@@ -735,7 +757,37 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .ab .t{font-size:18px;font-weight:500;line-height:1.2}.ab .s{font-size:13px;font-weight:400}
 .ab:has(~.bd.home) .t{font-size:18px}
 .cn{font-size:16.5px;font-weight:500}.cp{font-size:14px;font-weight:400}.ct{font-size:12px}
-.comp textarea{font-size:16px;font-weight:400;line-height:1.35;padding:10px 14px}`;
+.comp textarea{font-size:16px;font-weight:400;line-height:1.35;padding:10px 14px}
+/* v27 One House look beside WhatsApp (18 Dec 2026) */
+.ic{width:24px;height:24px;display:block;margin:auto;pointer-events:none}
+.back .ic{width:24px;height:24px}.ab .ico .ic{width:22px;height:22px}
+.ab .callbtn{background:none;color:#fff;box-shadow:none;width:44px;height:44px;border-radius:50%}
+.ab .callbtn:active,.back:active{background:rgba(255,255,255,.18)}
+.callbtns{gap:2px}
+.chatmode .comp{background:light-dark(#ece6f6,#120a2e);border-top:0;align-items:flex-end;gap:6px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.comp .pill{flex:1;min-width:0;display:flex;align-items:flex-end;background:light-dark(#fff,#2a2050);border-radius:24px;box-shadow:0 1px 1px rgba(27,20,48,.14);padding:0 4px}
+.comp .pill textarea{flex:1;border:0;background:transparent;border-radius:0;padding:12px 4px;outline:none;box-shadow:none}
+.comp .icon.in{width:42px;height:48px;background:none;color:var(--mute);border-radius:50%}
+.comp .icon.in .ic{width:24px;height:24px}
+.comp .icon.send{width:48px;height:48px;background:var(--p);color:#fff}
+.comp .icon.send .ic{width:22px;height:22px}
+.msg{margin:0 0 2px}
+.msg.first{margin-top:8px}
+.msg.first:not(.me){border-top-left-radius:0}
+.msg.first.me{border-top-right-radius:0}
+.msg.media{padding:3px;position:relative}
+.msg.media .att{margin:0}.msg.media .pic{width:min(270px,70vw);border-radius:6px}.msg.media .photo{max-height:340px}
+.msg.media>.tm{position:absolute;right:9px;bottom:7px;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.6);margin:0}
+.msg.media>.tm .tick{color:#fff}
+.msg.media>.who{padding:3px 6px 2px}
+.att.voice{display:flex;align-items:center;gap:10px;min-width:220px;padding:4px 2px}
+.vplay{width:38px;height:38px;flex:none;border-radius:50%;border:0;background:var(--p);color:#fff;cursor:pointer}
+.vplay .ic{width:22px;height:22px}
+.vtrack{position:relative;flex:1;height:4px;border-radius:2px;background:light-dark(#cfc5e6,#4a3d7a);cursor:pointer}
+.vtrack::before{content:"";position:absolute;inset:-12px 0}
+.vfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:var(--p)}
+.vdot{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--p)}
+.vtime{font-size:12px;color:var(--mute);min-width:32px;text-align:right}`;
   document.head.append(st);
 })();
 
@@ -766,9 +818,9 @@ function frame(title, sub, body, backTo) {
   if (!backTo && !HOME.includes(S.tab)) backTo = () => go('chats');
   const home = !backTo && S.house && S.me;
   const bar = h('header', { class: 'ab' },
-    backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, '‹') : houseLogo(S.house),
+    backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, icon('back')) : houseLogo(S.house),
     h('div', { class: 'tt' }, h('div', { class: 't', title }, title), sub && h('div', { class: 's' }, sub)),
-    home ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, '🔍') : null,
+    home ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, icon('search')) : null,
     home ? h('button', { class: 'kebab', 'aria-label': 'Menu', 'aria-haspopup': 'menu', onclick: openMenu }, '⋮') : null);
   const main = h('main', { class: 'bd' + (home ? ' home' : '') }, body);
   if (!home) return [bar, main];
@@ -785,7 +837,7 @@ function openSearch(bar) {
   const kept = list ? [...list.childNodes] : [];
   const box = h('input', { class: 'find', type: 'search', placeholder: 'Search chats and people', 'aria-label': 'Search chats and people', enterkeyhint: 'search' });
   const close = () => { bar.replaceChildren(...old); list?.replaceChildren(...kept); };
-  bar.replaceChildren(h('button', { class: 'back', 'aria-label': 'Close search', onclick: close }, '‹'), box);
+  bar.replaceChildren(h('button', { class: 'back', 'aria-label': 'Close search', onclick: close }, icon('back')), box);
   box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   const draw = () => {
     const q = box.value.trim().toLowerCase();
@@ -967,8 +1019,8 @@ async function openChat(c) {
   const other = S.chatPeople.find(u => u !== S.me.user_id);
   if (c.kind === 'direct' && liveAllowed && other && state !== 'expired' && S.members.get(other)?.status === 'active')
     bar.insertBefore(h('span', { class: 'callbtns' },
-      h('button', { class: 'callbtn', 'aria-label': 'Voice call', title: 'Voice call', onclick: () => placeCall(c, other, false) }, '📞'),
-      h('button', { class: 'callbtn', 'aria-label': 'Video call', title: 'Video call', onclick: () => placeCall(c, other, true) }, '🎥')), bar.querySelector('.appbtn'));
+      h('button', { class: 'callbtn', 'aria-label': 'Video call', title: 'Video call', onclick: () => placeCall(c, other, true) }, icon('video')),
+      h('button', { class: 'callbtn', 'aria-label': 'Voice call', title: 'Voice call', onclick: () => placeCall(c, other, false) }, icon('call'))), bar.querySelector('.appbtn'));
   if (liveAllowed) S.live = OH.chatLive(c.id, S.me.user_id, set => { S.here = set; refreshOnline(); }, someoneTyping);   // same rule as database step 10
   chatHeader();
   watchTicks(c);
@@ -1082,8 +1134,8 @@ function watchTicks(c) {
 function drawMessage(m) {
   const mine = m.sender_id === S.me.user_id;
   const who = person(m.sender_id);
-  const box = h('article', { 'data-id': m.id, class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') + (m.sending ? ' sending' : '') + (m.fresh ? ' fresh' : '') });
-  if (!mine) box.append(h('div', { class: 'who' }, who?.display_name || 'Former member', who && h('span', { class: 'role' }, labelFor(who))));
+  const box = h('article', { 'data-id': m.id, class: 'msg' + (mine ? ' me' : '') + (m.first !== false ? ' first' : '') + (m.kind === 'photo' && !m.sending && !m.deleted_at ? ' media' : '') + (m.kind === 'payment_notice' ? ' pay' : '') + (m.sending ? ' sending' : '') + (m.fresh ? ' fresh' : '') });
+  if (!mine && m.first !== false && S.chat?.kind !== 'direct') box.append(h('div', { class: 'who' }, who?.display_name || 'Former member', who && h('span', { class: 'role' }, labelFor(who))));
   if (m.deleted_at) { box.append(h('p', { class: 'del' }, 'This message was deleted.')); return box; }
   if (m.money_flag === 'bad') box.append(h('p', { class: 'banner b-bad' }, '⚠ Danger: this asks for money to an account that is NOT the school\'s official account. Do not pay. ' + (m.flag_reason || '')));
   else if (m.money_flag === 'warn') box.append(h('p', { class: 'banner b-warn' }, '⚠ This message talks about money. Pay only to the official account. ' + (m.flag_reason || '')));
@@ -1186,12 +1238,26 @@ function drawAttachment(m) {
     else { pic.classList.add('loading'); pic.append(spinner('sm')); photoBlob(path).then(u => { pic.classList.remove('loading'); show(u); }, () => { pic.classList.remove('loading'); failed(); }); }
     wrap.append(pic);
   } else if (m.kind === 'voice') {
-    const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
-      const url = await OH.fileLink(a.storage_path);
-      const au = h('audio', { controls: true, src: url, preload: 'auto' });
-      btn.replaceWith(au); au.play().catch(() => {});
-    }) }, '▶ ' + label);
-    wrap.append(btn);
+    // Like WhatsApp: a round play button, a line that fills as it plays, and the length (18 Dec 2026).
+    const len = (label.match(/\d+:\d\d/) || ['0:00'])[0];
+    const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const fill = h('span', { class: 'vfill' }), dot = h('span', { class: 'vdot' }), time = h('span', { class: 'vtime' }, len);
+    const track = h('span', { class: 'vtrack' }, fill, dot);
+    let au = null;
+    const paint = () => { const p = au && au.duration ? au.currentTime / au.duration : 0; fill.style.width = (p * 100) + '%'; dot.style.left = (p * 100) + '%'; time.textContent = au && !au.paused ? fmt(au.currentTime) : len; };
+    const play = h('button', { class: 'vplay', 'aria-label': 'Play voice note', onclick: () => busy(play, async () => {
+      if (!au) {
+        au = new Audio(await OH.fileLink(a.storage_path)); au.preload = 'auto';
+        au.addEventListener('timeupdate', paint);
+        au.addEventListener('play', () => { play.replaceChildren(icon('pause')); play.setAttribute('aria-label', 'Pause'); paint(); });
+        au.addEventListener('pause', () => { play.replaceChildren(icon('play')); play.setAttribute('aria-label', 'Play voice note'); paint(); });
+        au.addEventListener('ended', () => { au.currentTime = 0; paint(); });
+      }
+      if (au.paused) await au.play().catch(() => toast('Could not play this voice note', true)); else au.pause();
+    }) }, icon('play'));
+    track.addEventListener('click', e => { if (!au || !au.duration) return; const r = track.getBoundingClientRect(); au.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * au.duration; paint(); });
+    wrap.classList.add('voice');
+    wrap.append(play, track, time);
   } else {
     const icon = a.mime === 'application/pdf' ? '📄 PDF' : a.mime.includes('word') ? '📝 Word' : '📊 Excel';
     const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
@@ -1262,9 +1328,9 @@ function composer(c, list, draw) {
     if (f.size > OH.MAX_FILE && !f.type.startsWith('image/')) return toast('This file is over 10 MB. Send a smaller one.', true);
     await busy(attach, () => sending(draw, kindOfFile(f), 'Sending ' + f.name + '…', () => OH.sendFile(S.house.id, c.id, f)));
   } });
-  const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => { awayOnPurpose(); picker.click(); } }, '📎');
-  const mic = h('button', { class: 'icon', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, '🎤');
-  const micShow = () => { mic.hidden = !!text.value.trim(); };
+  const attach = h('button', { class: 'icon in', 'aria-label': 'Attach a photo or document', onclick: () => { awayOnPurpose(); picker.click(); } }, icon('clip'));
+  const mic = h('button', { class: 'icon send', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, icon('mic'));
+  const micShow = () => { const t = !!text.value.trim(); mic.hidden = t; send.hidden = !t; };   // one round button, like WhatsApp
   let replyTo = null;
   const rbar = h('div', { class: 'replybar' }); rbar.hidden = true;
   S.setReply = m => {                                             // show or clear "Replying to…" above the box
@@ -1284,7 +1350,8 @@ function composer(c, list, draw) {
     catch (e) { text.value = body; micShow(); if (q) S.setReply(q); throw e; }   // give the words and the quote back so nothing is lost
     if (m.queued) { toast('No network: it will send when you are back online.'); draw(); }
     if (m.money_flag === 'bad') toast('Your message mentions an account that is not the official one. It is marked as a warning for everyone.', true);
-  }) }, '➤');
+  }) }, icon('send'));
+  send.hidden = true;
   // Emoji button (18 Dec 2026, Imam): opens the panel in place of the keyboard; tap the box to type again.
   let caret = null;
   const keepCaret = () => { caret = [text.selectionStart, text.selectionEnd]; };
@@ -1296,15 +1363,15 @@ function composer(c, list, draw) {
     micShow(); S.live?.typing();
   });
   const emoWrap = h('div', { class: 'emo-wrap' }, panel); emoWrap.hidden = true;
-  const emoBtn = h('button', { class: 'icon', 'aria-label': 'Emojis', onclick: () => emoWrap.hidden ? openEmoji() : closeEmoji(true) }, '😊');
-  const openEmoji = () => { keepCaret(); text.blur(); emoWrap.hidden = false; emoBtn.textContent = '⌨️'; emoBtn.setAttribute('aria-label', 'Keyboard'); bar.classList.add('emoopen'); S.closeEmoji = () => closeEmoji(false); setTimeout(toBottom, 50); };
+  const emoBtn = h('button', { class: 'icon in', 'aria-label': 'Emojis', onclick: () => emoWrap.hidden ? openEmoji() : closeEmoji(true) }, icon('smile'));
+  const openEmoji = () => { keepCaret(); text.blur(); emoWrap.hidden = false; emoBtn.replaceChildren(icon('keyboard')); emoBtn.setAttribute('aria-label', 'Keyboard'); bar.classList.add('emoopen'); S.closeEmoji = () => closeEmoji(false); setTimeout(toBottom, 50); };
   const closeEmoji = typeAgain => {
-    emoWrap.hidden = true; emoBtn.textContent = '😊'; emoBtn.setAttribute('aria-label', 'Emojis'); bar.classList.remove('emoopen'); S.closeEmoji = null;
+    emoWrap.hidden = true; emoBtn.replaceChildren(icon('smile')); emoBtn.setAttribute('aria-label', 'Emojis'); bar.classList.remove('emoopen'); S.closeEmoji = null;
     if (typeAgain) { text.focus(); if (caret) text.setSelectionRange(caret[0], caret[1]); }
   };
   text.addEventListener('focus', () => { if (!emoWrap.hidden) closeEmoji(false); });
   // Like WhatsApp: the typing box takes the row; the mic shows only while the box is empty (18 Dec 2026, Imam).
-  const bar = h('footer', { class: 'comp' }, rbar, emoBtn, text, attach, mic, send, picker, emoWrap);
+  const bar = h('footer', { class: 'comp' }, rbar, h('div', { class: 'pill' }, emoBtn, text, attach), mic, send, picker, emoWrap);
   return asPay ? h('div', {}, h('div', { class: 'payrow' }, asPay), bar) : bar;
 }
 
