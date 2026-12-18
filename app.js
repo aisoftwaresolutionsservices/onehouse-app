@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=19';
+import * as OH from './onehouse-core.js?v=20';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -364,25 +364,36 @@ function ownPhotoCard(onSaved) {                                 // pick, check,
     const url = path ? await OH.photoLink(path).catch(() => null) : null;
     preview.replaceChildren(url ? h('img', { src: url, alt: 'Your photo' }) : h('span', {}, '🙂'));
   };
-  const pick = h('input', { type: 'file', accept: 'image/*', capture: 'user', hidden: true, onchange: () => busy(btn, async () => {
-    const f = pick.files[0]; pick.value = ''; if (!f) return;
+  const selfie = h('input', { type: 'file', accept: 'image/*', capture: 'user', hidden: true });   // opens the front camera
+  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true });                        // the gallery
+  const use = input => () => busy(btn, async () => {
+    const f = input.files[0]; input.value = ''; if (!f) return;
     const n = await facesIn(f);
     if (n === 0 && !await ask('I could not find a face in this photo. Use it anyway? The school may ask you for a clearer one.', 'Use it')) return;
     if (n > 1 && !await ask('This photo seems to have ' + n + ' people. It must be you alone. Use it anyway? The school may reject it.', 'Use it')) return;
     const path = await OH.setMyPhoto(f);
     S.myPhoto = path; if (S.me) S.me.photo_path = path;
     toast('Photo saved'); await showMine(); onSaved?.(path);
-  }) });
-  const btn = h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, 'Take or choose my photo');
+  });
+  selfie.onchange = use(selfie); pick.onchange = use(pick);
+  const btn = h('button', { class: 'btn', onclick: () => { awayOnPurpose(); selfie.click(); } }, '📷 Take selfie');
+  const gal = h('button', { class: 'link', onclick: () => { awayOnPurpose(); pick.click(); } }, 'or choose from the gallery');
   showMine();
-  return h('div', { class: 'card ownphoto' }, preview, h('p', { class: 'banner b-warn' }, PHOTO_RULE), btn, pick);
+  return h('div', { class: 'card ownphoto' }, preview, h('p', { class: 'note' }, PHOTO_RULE), btn, gal, selfie, pick);
 }
-function screenNeedPhoto() {                                     // members with no photo add one before going on
-  const go_on = h('button', { class: 'btn wide', disabled: true, onclick: () => go('chats') }, 'Continue');
+// Join first, photo later (18 Dec 2026, Imam): nobody is stopped for a photo. A member with none
+// sees this screen from the yellow line on Chats, takes a selfie, and goes back to the chats.
+function screenNeedPhoto() {
   return h('main', { class: 'pad' }, h('div', { class: 'center' }, houseLogo(S.house, 'big-logo')),
     h('h1', {}, 'Add your photo'),
-    h('p', { class: 'note' }, S.house.name + ' now needs a photo of every member, so everyone knows who they are talking to.'),
-    ownPhotoCard(() => { go_on.disabled = false; }), go_on);
+    h('p', { class: 'note' }, 'A photo of your face helps everyone in ' + S.house.name + ' know who they are talking to.'),
+    ownPhotoCard(() => go('chats')),
+    h('button', { class: 'btn ghost wide', onclick: () => go('chats') }, 'Not now'));
+}
+function noPhotoBanner() {                                       // yellow line on Chats until I add my photo
+  if (S.me.photo_path) return null;
+  return h('button', { class: 'banner b-warn tapline', onclick: () => show(screenNeedPhoto()) },
+    '📷 Add your photo so people know it is you. Tap to take a selfie.');
 }
 
 function screenJoinForm(j, pending, hasHouse = false) {
@@ -405,7 +416,6 @@ function screenJoinForm(j, pending, hasHouse = false) {
     if (!role) throw new Error('Tap Teacher or Parent.');
     if (name.value.trim().length < 2) throw new Error('Type your full name.');
     if (role === 'parent' && note.value.trim().length < 2) throw new Error('Type your child\'s name and class.');
-    if (!S.myPhoto) throw new Error('Add a clear photo of your own face first.');
     await OH.requestJoin(j.code, name.value.trim(), role, note.value.trim());
     OH.forgetJoinCode();
     if (hasHouse) { toast('Request sent to ' + (j.info?.house_name || 'the school') + '.'); return afterJoinSkip(); }
@@ -417,7 +427,7 @@ function screenJoinForm(j, pending, hasHouse = false) {
     h('label', { class: 'fl' }, 'Your full name', name),
     h('div', { class: 'fl' }, 'I am a', h('div', { class: 'acts' }, teacherBtn, parentBtn)),
     notePart,
-    h('div', { class: 'fl' }, 'Your photo (required)', ownPhotoCard()),
+    h('div', { class: 'fl' }, 'Your photo (you can add it later)', ownPhotoCard()),
     send,
     hasHouse ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetJoinCode(); afterJoinSkip(); } }, 'Not now, open my house')
              : h('button', { class: 'btn ghost wide', onclick: leave }, 'Cancel and sign out'));
@@ -469,7 +479,6 @@ async function openHouse(id) {
     await refreshChats();
   } catch (e) { return show(screenSignIn(e.message)); }
   const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i);          // opened from a phone alert
-  if (!S.me.photo_path) return show(screenNeedPhoto());           // own-photo rule: add one before using the house
   if (m && S.chats.some(c => c.id === m[1])) { history.replaceState(null, '', location.pathname); return openChat(S.chats.find(c => c.id === m[1])); }
   go('chats');
 }
@@ -721,7 +730,7 @@ async function tabChats() {
   const lastAt = c => S.previews?.[c.id]?.created_at || c.created_at || '';
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
-  const body = [houseBanner(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), noPhotoBanner(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
@@ -1212,7 +1221,7 @@ async function approveSheet(r) {
   }) }, 'Approve ' + r.full_name);
   const big = h('div', { class: 'reqpic' }, h('span', { class: 'note' }, 'Loading photo…'));
   OH.photoLink(r.user_id + '/photo.jpg').then(u => big.replaceChildren(h('img', { src: u, alt: 'Photo of ' + r.full_name })))
-    .catch(() => big.replaceChildren(h('p', { class: 'banner b-warn' }, 'No photo. Reject this request, or ask them to send it again with their own photo.')));
+    .catch(() => big.replaceChildren(h('p', { class: 'banner b-warn' }, 'No photo yet. You can approve them now: One House asks them for a selfie after they join, and you can suspend anyone who uses someone else\'s picture.')));
   show(...frame('Approve request', r.full_name, [
     big,
     h('p', { class: 'note' }, 'Is this ' + r.full_name + ' alone? Reject a group, family, cartoon or someone else\'s picture.'),
@@ -1393,10 +1402,13 @@ async function tabMe() {
     photo.replaceChildren(url ? h('img', { class: 'av big', src: url, alt: 'Your photo' }) : h('span', { class: 'av big', style: 'background:var(--p)' }, initials(S.me.display_name)));
   };
   drawPhoto();
-  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => busy(null, async () => {
-    const f = pick.files[0]; pick.value = ''; if (!f) return;
+  const savePick = input => () => busy(null, async () => {
+    const f = input.files[0]; input.value = ''; if (!f) return;
     S.me.photo_path = await OH.setMyPhoto(f); toast('Photo saved'); drawPhoto();
-  }) });
+  });
+  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const selfie = h('input', { type: 'file', accept: 'image/*', capture: 'user', hidden: true });
+  pick.onchange = savePick(pick); selfie.onchange = savePick(selfie);
   const alertBox = h('div', { class: 'card' });
   const drawAlerts = async () => {
     const on = await OH.alertsOn().catch(() => false);
@@ -1413,7 +1425,8 @@ async function tabMe() {
   drawAlerts();
   return frame('Settings', S.me.display_name, [
     h('div', { class: 'card center-row' }, photo, h('div', {}, h('div', { class: 'n' }, S.me.display_name), h('div', { class: 'l' }, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : '')))),
-    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change my photo' : 'Add my photo (required)')),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); selfie.click(); } }, '📷 Take selfie'),
+      h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
     h('p', { class: 'note' }, PHOTO_RULE),
     alertBox,
     lockBoxSettings(),

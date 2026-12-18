@@ -1,7 +1,7 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v19';
-const SHELL = ['./', './index.html', './app.js', './app.js?v=19', './onehouse-core.js?v=19', './config.js', './manifest.webmanifest',
+const CACHE = 'onehouse-v20';
+const SHELL = ['./', './index.html', './app.js', './app.js?v=20', './onehouse-core.js?v=20', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './img/minhaj-logo.webp', './img/ais-logo-264.webp'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });   // 'reload' skips the browser's old copies
