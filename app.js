@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=20';
+import * as OH from './onehouse-core.js?v=21';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -270,6 +270,52 @@ function lockBoxSettings() {                                     // the "App loc
   return card;
 }
 
+// ---------- install One House on the phone (18 Dec 2026, Imam) ----------
+// Android Chrome: the browser hands us an install offer (beforeinstallprompt); our button shows it.
+// iPhone: Safari has no install offer, so the button shows the two steps (Share, then Add to Home Screen).
+// Once One House is open from the home screen (standalone), the button hides itself.
+let installOffer = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const onIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const onAndroid = () => /Android/.test(navigator.userAgent);
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installOffer = e; refreshInstall(); });
+addEventListener('appinstalled', () => { installOffer = null; refreshInstall(); toast('One House is now on your home screen.'); });
+function refreshInstall() { document.querySelectorAll('.install-slot').forEach(fillInstall); }
+function installButton() { const slot = h('div', { class: 'install-slot' }); fillInstall(slot); return slot; }
+function fillInstall(slot) {
+  slot.replaceChildren();
+  if (installed()) return;
+  if (installOffer) {
+    const b = h('button', { class: 'btn install wide', onclick: async () => {
+      const offer = installOffer; if (!offer) return;
+      installOffer = null; offer.prompt();
+      try { await offer.userChoice; } catch {}
+      refreshInstall();
+    } }, '⬇️ Install One House app');
+    slot.append(b);
+  } else if (onIphone()) {
+    slot.append(h('button', { class: 'btn install wide', onclick: iphoneSteps }, '⬇️ Add One House to your home screen'));
+  } else if (onAndroid()) {
+    slot.append(h('p', { class: 'banner b-info install-note' },
+      'To put One House on your home screen: tap ⋮ at the top right, then "Install app" or "Add to Home screen". ' +
+      'If you opened this link inside WhatsApp, first tap ⋮ and "Open in Chrome".'));
+  }
+}
+function iphoneSteps() {
+  const inSafari = /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|GSA/.test(navigator.userAgent);
+  const close = () => box.remove();
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === box) close(); } },
+    h('div', { class: 'sheet' },
+      h('h3', {}, 'Add One House to your home screen'),
+      inSafari ? null : h('p', { class: 'banner b-warn' }, 'If you opened this from WhatsApp, first tap the Safari compass or "Open in Safari".'),
+      h('ol', { class: 'steps' },
+        h('li', {}, 'Tap the Share button ', h('b', {}, '⬆️'), ' at the bottom of Safari (on iPad, at the top).'),
+        h('li', {}, 'Scroll down and tap ', h('b', {}, 'Add to Home Screen'), '.'),
+        h('li', {}, 'Tap ', h('b', {}, 'Add'), '. Then open One House from its icon.')),
+      h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: close }, 'OK'))));
+  document.body.append(box); box.querySelector('.btn').focus();
+}
+
 // ---------- start ----------
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -304,6 +350,7 @@ function screenSignIn(errorText) {
     errorText && h('p', { class: 'banner b-bad', role: 'alert' }, errorText),
     joinLine(),
     btn,
+    installButton(),
     h('p', { class: 'note' }, OH.joinCode() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
                                            : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'), fromBrand());
 }
@@ -390,6 +437,13 @@ function screenNeedPhoto() {
     ownPhotoCard(() => go('chats')),
     h('button', { class: 'btn ghost wide', onclick: () => go('chats') }, 'Not now'));
 }
+function installLine() {                                        // small tap line on Chats until One House is installed
+  if (installed() || localStorage.getItem('onehouse-install-hide')) return null;
+  if (!installOffer && !onIphone()) return null;
+  return h('button', { class: 'banner b-info tapline', onclick: e => { const line = e.currentTarget; if (installOffer) installNow().then(() => { if (!installOffer) line.remove(); }); else iphoneSteps(); } },
+    '⬇️ Put One House on your home screen like WhatsApp. Tap to install.');
+}
+async function installNow() { const o = installOffer; if (!o) return; installOffer = null; o.prompt(); try { await o.userChoice; } catch {} refreshInstall(); }
 function noPhotoBanner() {                                       // yellow line on Chats until I add my photo
   if (S.me.photo_path) return null;
   return h('button', { class: 'banner b-warn tapline', onclick: () => show(screenNeedPhoto()) },
@@ -429,6 +483,7 @@ function screenJoinForm(j, pending, hasHouse = false) {
     notePart,
     h('div', { class: 'fl' }, 'Your photo (you can add it later)', ownPhotoCard()),
     send,
+    installButton(),
     hasHouse ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetJoinCode(); afterJoinSkip(); } }, 'Not now, open my house')
              : h('button', { class: 'btn ghost wide', onclick: leave }, 'Cancel and sign out'));
 }
@@ -438,7 +493,7 @@ function screenWaiting(r) {
   return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Request sent'),
     h('p', { class: 'banner b-info' }, 'Your request to join ' + (r.house_name || 'the school') + ' as ' + (ROLE[r.role] || r.role).toLowerCase() +
       ' is waiting. The school will approve it. Then open One House again.'),
-    again, h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
+    again, installButton(), h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
 }
 async function leave() { OH.forgetJoinCode(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
 
@@ -541,6 +596,11 @@ function schoolAppButton(big = false) {
 .tag.t-off{background:var(--deep,#2b1673);color:#fff}
 .tag.t-warn{background:rgba(214,69,65,.14);color:#b3261e}
 .ab .tt.tap{cursor:pointer}
+.install-slot:empty{display:none}
+.install-slot{margin:8px 0}
+.btn.install{background:#0a8f4f}
+.install-note{text-align:left;font-size:.92em}
+.steps{text-align:left;margin:8px 0 12px 20px;line-height:1.6}
 .banner.tapline{display:block;width:calc(100% - 16px);margin:8px;text-align:left;border:0;font:inherit;cursor:pointer}
 .classrow .grow select{display:block;margin-top:6px;width:100%;max-width:340px;padding:8px;border-radius:10px;border:1px solid var(--line,#ddd);font:inherit;background:#fff}
 .sec{font-size:13px;font-weight:700;color:var(--mute,#6b6480);margin:14px 8px 4px;text-transform:none}
@@ -670,6 +730,7 @@ function openMenu() {
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
     ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
+    ...(!installed() && (installOffer || onIphone()) ? [['Install One House app', () => installOffer ? installNow() : iphoneSteps()]] : []),
     ['Settings', () => go('me')]];
   const key = e => { if (e.key === 'Escape') close(); };
   const menu = h('div', { class: 'menu', role: 'menu' },
@@ -730,7 +791,7 @@ async function tabChats() {
   const lastAt = c => S.previews?.[c.id]?.created_at || c.created_at || '';
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
-  const body = [houseBanner(), noPhotoBanner(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
@@ -1429,6 +1490,7 @@ async function tabMe() {
       h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
     h('p', { class: 'note' }, PHOTO_RULE),
     alertBox,
+    installButton(),
     lockBoxSettings(),
     backupBox(),
     schoolAppButton(true),
