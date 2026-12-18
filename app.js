@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=29';
+import * as OH from './onehouse-core.js?v=30';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -848,7 +848,19 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .vcardmsg{display:block;width:min(260px,70vw);border:0;padding:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .vcth{position:relative;display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;color:#fff}
 .vcth img{width:100%;height:100%;object-fit:cover;display:block}.vcth .ic{position:absolute;inset:0;width:44px;height:44px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
-.vctt{display:block;font-weight:500;margin:5px 0 1px}.vcsub{display:block;font-size:12px;color:var(--mute)}`;
+.vctt{display:block;font-weight:500;margin:5px 0 1px}.vcsub{display:block;font-size:12px;color:var(--mute)}
+/* Child profiles (18 Dec 2026) */
+.bbtn{display:block;width:calc(100% - 16px);margin:8px;text-align:left;border:0;font:inherit;cursor:pointer}
+.pf-head{display:flex;gap:14px;align-items:center;padding:16px 12px}
+.pf-head .av.big{width:64px;height:64px;font-size:22px}
+.pf-name{font-size:19px;font-weight:500}.pf-sub{font-size:13.5px;color:var(--mute);margin-top:2px}
+.pf{padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.pf-l{font-size:12.5px;color:var(--mute)}.pf-v{font-size:16px;margin-top:2px}
+.pf-empty{color:var(--mute);font-style:italic}
+.pf-open,.pf-waiting{background:light-dark(#fff8e1,#3a2f10)}
+.pf-note{font-size:13.5px;margin:6px 0}
+.pf input,.pf select{width:100%;margin:2px 0 8px}
+.pf-ask{border:0;background:none;color:var(--p);font:500 13.5px Roboto,system-ui,sans-serif;padding:6px 0 0;cursor:pointer}`;
   document.head.append(st);
 })();
 
@@ -923,8 +935,8 @@ function openSearch(bar) {
 function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
-  const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
-    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+  const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ...(!installed() && (installOffer || onIphone()) ? [['Install One House app', () => installOffer ? installNow() : iphoneSteps()]] : []),
     ['Settings', () => go('me')]];
@@ -937,7 +949,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
-  const screens = { chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
@@ -988,7 +1000,7 @@ async function tabChats() {
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
   if (isAdmin()) S.videoWaiting = await OH.videoWaiting(S.house.id).catch(() => S.videoWaiting || 0);   // the number on the Videos tab
-  const body = [houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), await profileBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
@@ -2201,4 +2213,79 @@ function addChannelSheet() {
     close(); toast((r.name || 'Channel') + ' added. Its videos appear under Waiting in a minute.'); go('videochannels');
   }));
   link.focus();
+}
+
+// ---------- Child profiles (18 Dec 2026, Imam) ----------
+// A parent sees the whole profile of their own children, read-only. When something is wrong, a school admin
+// opens ONE box; the parent fills it; it saves only after an admin's tick. Health boxes are seen only by the
+// child's own parents and school admins (the database checks this, not the app).
+async function profileBanner() {
+  if (!isAdmin() && !isParent()) return null;
+  const n = await OH.childCounts(S.house.id).catch(() => null);
+  if (!n) return null;
+  if (isAdmin() && n.waiting) return h('button', { class: 'banner b-warn bbtn', onclick: () => go('children') }, n.waiting === 1 ? 'A parent corrected a pupil\'s details. Tap to tick it.' : n.waiting + ' pupil details from parents are waiting for your tick. Tap to see them.');
+  if (n.open_for_me) return h('button', { class: 'banner b-warn bbtn', onclick: () => go('children') }, 'The school asked you to correct your child\'s details. Tap to fill it.');
+  return null;
+}
+async function tabChildren() {
+  const list = await OH.childList(S.house.id);
+  const admin = isAdmin();
+  if (admin) list.sort((a, b) => b.waiting_fields - a.waiting_fields);
+  const rows = list.map(c => h('button', { class: 'crow', onclick: () => { S.childId = c.id; go('child'); } },
+    h('span', { class: 'av', style: 'background:var(--p)' }, initials(c.full_name)),
+    h('span', { class: 'cmain' },
+      h('span', { class: 'ctop' }, h('span', { class: 'cn' }, c.full_name),
+        !admin && c.open_fields ? h('span', { class: 'tag t-warn' }, 'Please correct') : null,
+        admin && c.waiting_fields ? h('span', { class: 'tag t-warn' }, c.waiting_fields + ' to tick') : null,
+        admin && !c.waiting_fields && c.open_fields ? h('span', { class: 'tag t-off' }, 'Open for parent') : null),
+      h('span', { class: 'cbot' }, h('span', { class: 'cp' }, [c.class_name, c.admission_no].filter(Boolean).join(' · '))))));
+  return frame(admin ? 'Pupils\' profiles' : 'My children', S.house.name, [
+    h('p', { class: 'note', style: 'padding:4px 8px' }, admin ? 'Open a pupil to see their details. Tap "Ask parent to correct" beside a box, and the parent fills it in. It saves only after your tick.'
+      : 'Your children\'s details as the school keeps them. If something is wrong, ask the school to open that box, then fill it here.'),
+    ...rows, list.length ? null : h('p', { class: 'note', style: 'padding:16px' }, admin ? 'No pupils yet.' : 'The school has not linked a child to you yet.')], () => go('chats'));
+}
+async function tabChild() {
+  if (!S.childId) return tabChildren();
+  const p = await OH.childProfile(S.childId);
+  const admin = p.i_am_admin;
+  const req = Object.fromEntries((p.requests || []).map(r => [r.field, r]));
+  const show = v => v ? v : h('span', { class: 'pf-empty' }, 'Not filled');
+  const shown = (f, v) => f === 'date_of_birth' && v ? new Date(v + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : v;
+  const reload = msg => { if (msg) toast(msg); go('child'); };
+  const row = ([f, label]) => {
+    const r = req[f];
+    const val = h('div', { class: 'pf-v' }, show(shown(f, p[f])));
+    const box = h('div', { class: 'pf' + (r ? ' pf-' + r.status : '') }, h('div', { class: 'pf-l' }, label), val);
+    if (r?.status === 'open' && !admin) {                         // the parent fills the opened box
+      const choices = OH.CHILD_CHOICES[f];
+      const input = choices ? h('select', { 'aria-label': label }, h('option', { value: '' }, '— Choose —'), choices.map(c => h('option', { value: c }, c)))
+        : h('input', { type: f === 'date_of_birth' ? 'date' : f.endsWith('gsm') ? 'tel' : 'text', 'aria-label': label, maxlength: '200', max: f === 'date_of_birth' ? new Date().toISOString().slice(0, 10) : null });
+      if (p[f]) input.value = p[f];
+      box.append(r.note ? h('p', { class: 'pf-note' }, 'School: ' + r.note) : h('p', { class: 'pf-note' }, 'The school asked you to correct this.'), input,
+        h('button', { class: 'btn sm', onclick: e => busy(e.currentTarget, async () => { await OH.childFieldSubmit(r.id, input.value); reload('Sent. The school ticks it before it saves.'); }) }, 'Send to school'));
+    } else if (r?.status === 'open') {
+      box.append(h('p', { class: 'pf-note' }, 'Open for the parent to correct.'),
+        h('button', { class: 'btn ghost sm', onclick: e => busy(e.currentTarget, async () => { await OH.childFieldDecide(r.id, false); reload('Closed'); }) }, 'Close it'));
+    } else if (r?.status === 'waiting' && !admin) {
+      box.append(h('p', { class: 'pf-note' }, 'You sent: ' + shown(f, r.new_value) + '. Waiting for the school\'s tick.'));
+    } else if (r?.status === 'waiting') {
+      box.append(h('p', { class: 'pf-note' }, (r.submitted_by || 'The parent') + ' sent: ', h('b', {}, shown(f, r.new_value)), r.old_value ? ' (was ' + shown(f, r.old_value) + ')' : ''),
+        h('div', { class: 'vqb' },
+          h('button', { class: 'btn sm', onclick: e => busy(e.currentTarget, async () => { await OH.childFieldDecide(r.id, true); reload('Saved'); }) }, 'Tick and save'),
+          h('button', { class: 'btn ghost sm', onclick: e => busy(e.currentTarget, async () => { await OH.childFieldDecide(r.id, false); reload('Turned back'); }) }, 'Turn back')));
+    } else if (admin) {
+      box.append(h('button', { class: 'pf-ask', onclick: async () => {
+        if (!await ask('Ask ' + (p.parents?.length ? p.parents.join(' and ') : 'the parent') + ' to correct ' + p.full_name + '\'s ' + label.toLowerCase() + '? It saves only after your tick.', 'Ask parent')) return;
+        await busy(null, async () => { await OH.childFieldOpen(p.id, f, null); reload('The parent can now correct it'); });
+      } }, 'Ask parent to correct'));
+    }
+    return box;
+  };
+  const main = OH.CHILD_FIELDS.filter(([f]) => !OH.HEALTH_FIELDS.includes(f)), health = OH.CHILD_FIELDS.filter(([f]) => OH.HEALTH_FIELDS.includes(f));
+  return frame(p.full_name, [p.class_name, p.admission_no].filter(Boolean).join(' · '), [
+    h('div', { class: 'pf-head' }, h('span', { class: 'av big', style: 'background:var(--p)' }, initials(p.full_name)),
+      h('div', {}, h('div', { class: 'pf-name' }, p.full_name), h('div', { class: 'pf-sub' }, [p.class_name, p.admission_no].filter(Boolean).join(' · ')),
+        p.parents?.length ? h('div', { class: 'pf-sub' }, 'Parent: ' + p.parents.join(', ')) : null)),
+    h('div', { class: 'sec' }, 'Details'), ...main.map(row),
+    h('div', { class: 'sec' }, 'Health'), h('p', { class: 'note', style: 'padding:0 12px 4px' }, 'Only ' + (admin ? 'this child\'s parents' : 'you') + ' and the school admins can see these.'), ...health.map(row)], () => go('children'));
 }

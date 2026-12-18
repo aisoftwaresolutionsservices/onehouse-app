@@ -975,3 +975,15 @@ export function videoInMessage(body) {                        // a shared video:
   const m = /^🎬 (.{1,150})\nhttps:\/\/youtu\.be\/([A-Za-z0-9_-]{11})$/.exec(body || '');
   return m ? { title: m[1], youtube_id: m[2] } : null;
 }
+
+// ---------- Child profiles (18 Dec 2026, Imam): parents see their own children; an admin opens one field to correct ----------
+export const CHILD_FIELDS = [['full_name', 'Full name'], ['gender', 'Gender'], ['date_of_birth', 'Date of birth'], ['home_address', 'Home address'],
+  ['parent_gsm', 'Parent phone'], ['other_gsm', 'Other phone'], ['blood_group', 'Blood group'], ['genotype', 'Genotype'], ['health_status', 'Health or disability']];
+export const HEALTH_FIELDS = ['blood_group', 'genotype', 'health_status'];
+export const CHILD_CHOICES = { gender: ['Male', 'Female'], genotype: ['AA', 'AS', 'SS', 'AC', 'SC', 'CC'], blood_group: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] };
+export const childList        = h => rpcData('child_list', { h }).then(d => d || []);
+export const childProfile     = c => rpcData('child_profile', { c });
+export const childFieldOpen   = (c, f, note) => rpcData('child_field_open', { c, f, p_note: note || null });
+export const childFieldSubmit = (r, val) => rpcData('child_field_submit', { r, val });
+export const childFieldDecide = (r, approve) => rpcData('child_field_decide', { r, approve });
+export const childCounts      = h => rpcData('child_field_counts', { h }).then(d => d || { waiting: 0, open_for_me: 0 });
