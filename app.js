@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=11';
+import * as OH from './onehouse-core.js?v=12';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -338,9 +338,29 @@ function schoolAppButton(big = false) {
 .callrow .cb:active{background:rgba(127,127,127,.14)}
 .ab .callbtn{background:#fff;color:var(--p,#5b34d6);width:40px;height:40px;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .ab .callbtn:active{background:#ece6f6}
+#app.chatmode{height:var(--vvh,100dvh);min-height:0;overflow:hidden}
+#app.chatmode .bd{min-height:0;overscroll-behavior:contain}
 .av{overflow:hidden}.av .avimg{width:100%;height:100%;object-fit:cover;display:block}.av.hasimg{background:#ddd}
 .ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}`;
   document.head.append(st);
+})();
+
+// Chat screen like WhatsApp (18 Dec 2026, Imam): the app is exactly as tall as the visible screen, so when
+// the phone keyboard opens the newest message stays just above the typing box instead of hiding behind it.
+function toBottom() { const b = $('.bd'); if (b) b.scrollTop = b.scrollHeight; }
+(function fitScreen() {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const nearEnd = (() => { const b = $('.bd'); return !!b && b.scrollHeight - b.scrollTop - b.clientHeight < 200; })();
+    document.documentElement.style.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px');
+    if (root()?.classList.contains('chatmode')) {
+      if (scrollY) scrollTo(0, 0);                                // the page itself never scrolls in a chat
+      if (nearEnd || document.activeElement?.matches?.('.comp textarea')) requestAnimationFrame(toBottom);
+    }
+  };
+  fit();
+  (vv || window).addEventListener('resize', fit);
+  vv?.addEventListener('scroll', () => { if (root()?.classList.contains('chatmode') && scrollY) scrollTo(0, 0); });
 })();
 
 // Laid out like WhatsApp (18 Dec 2026, Imam): Chats is the home screen; everything else, the admin
@@ -503,7 +523,7 @@ function houseBanner() {
 }
 
 async function openChat(c) {
-  stopChat(); S.chat = c;
+  stopChat(); S.chat = c; root()?.classList.add('chatmode');
   show(...frame(chatName(c), 'Loading…', h('div', { class: 'center' }, spinner('big'), h('p', { class: 'note' }, 'Loading messages…')), () => go('chats')));
   let state = 'active';
   try {
@@ -560,6 +580,7 @@ async function openChat(c) {
   });
 }
 function stopChat() {
+  root()?.classList.remove('chatmode');
   S.unlisten?.(); S.unlisten = null; S.chat = null;
   S.live?.stop(); S.live = null; S.here = new Set();
   for (const t of S.typers.values()) clearTimeout(t); S.typers = new Map();
@@ -676,7 +697,9 @@ async function sending(draw, kind, body, job) {
 }
 const kindOfFile = f => f.type.startsWith('image/') ? 'photo' : 'file';
 function composer(c, list, draw) {
-  const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message', oninput: () => { if (text.value.trim()) S.live?.typing(); } });
+  const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message',
+    oninput: () => { if (text.value.trim()) S.live?.typing(); toBottom(); },
+    onfocus: () => { setTimeout(toBottom, 50); setTimeout(toBottom, 350); } });   // again once the keyboard has opened
   const asPay = (S.me.role === 'bursar' && c.kind === 'announcement')
     ? h('label', { class: 'paytoggle' }, h('input', { type: 'checkbox', checked: c.admins_only && !isAdmin(), disabled: c.admins_only && !isAdmin() }), ' Payment notice') : null;
   const picker = h('input', { type: 'file', accept: OH.ACCEPT, hidden: true, onchange: async () => {
