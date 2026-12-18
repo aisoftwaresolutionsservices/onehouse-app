@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=14';
+import * as OH from './onehouse-core.js?v=15';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -110,6 +110,163 @@ function someoneTyping(uid) {
 }
 function stopTyping(uid) { if (S.typers.has(uid)) { clearTimeout(S.typers.get(uid)); S.typers.delete(uid); typingBubble(); chatHeader(); } }
 
+// ---------- App lock: PIN or fingerprint, like WhatsApp (18 Dec 2026) ----------
+// Each person can switch it on in Settings. It lives only on this phone (localStorage), so it protects
+// One House from someone who picks up an unlocked phone. The PIN itself is never kept: only a salted
+// PBKDF2 fingerprint of it. Fingerprint or face unlock uses the phone's own sensor through WebAuthn;
+// One House never sees the fingerprint. Forgot PIN = sign out and sign in again with Google.
+const LOCK_KEY = 'onehouse-lock', TE = new TextEncoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = t => Uint8Array.from(atob(t), ch => ch.charCodeAt(0));
+const LOCK_AFTER = [[0, 'Immediately'], [60000, 'After 1 minute'], [1800000, 'After 30 minutes']];
+function lockRead() { try { return JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); } catch { return null; } }
+function lockSave(L) { localStorage.setItem(LOCK_KEY, JSON.stringify(L)); }
+function lockClear() { localStorage.removeItem(LOCK_KEY); hideLock(); }
+function lockFor(uid) {                                          // the lock belongs to the person who set it
+  const L = lockRead(); if (!L) return null;
+  if (L.uid !== uid) { localStorage.removeItem(LOCK_KEY); return null; }
+  return L;
+}
+async function pinHash(pin, salt, iter) {
+  const key = await crypto.subtle.importKey('raw', TE.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: iter }, key, 256));
+}
+async function pinMatches(L, pin) { return (await pinHash(pin, L.salt, L.iter)) === L.hash; }
+async function bioAvailable() {
+  try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; }
+}
+async function bioRegister() {                                   // asks the phone for fingerprint or face, returns the key id
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { name: 'One House' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'One House lock', displayName: S.me?.display_name || 'One House' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+    timeout: 60000, attestation: 'none' } });
+  return b64(cred.rawId);
+}
+async function bioCheck(L) {                                     // true only when the phone confirmed the owner's finger or face
+  try {
+    const r = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64(L.bio) }],
+      userVerification: 'required', timeout: 60000 } });
+    return !!r && b64(r.rawId) === L.bio;
+  } catch { return false; }
+}
+function pinPrompt(title, note) {                                // a small box that asks for 4 to 6 numbers
+  return new Promise(resolve => {
+    const input = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', class: 'pinin', 'aria-label': 'PIN' });
+    const err = h('p', { class: 'note bad', 'aria-live': 'polite' });
+    const close = v => { box.remove(); resolve(v); };
+    const ok = () => { const v = input.value.trim(); if (!/^\d{4,6}$/.test(v)) { err.textContent = 'Use 4 to 6 numbers.'; return; } close(v); };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'sheet' }, h('h3', {}, title), note && h('p', { class: 'note' }, note), input, err,
+        h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => close(null) }, 'Cancel'), h('button', { class: 'btn', onclick: ok }, 'OK'))));
+    document.body.append(box); input.focus();
+  });
+}
+async function proveOwner(L) {                                   // before turning the lock off or changing the PIN
+  if (L.bio && await bioCheck(L)) return true;
+  const pin = await pinPrompt('Type your PIN'); if (!pin) return false;
+  if (await pinMatches(L, pin)) return true;
+  toast('Wrong PIN.', true); return false;
+}
+async function setNewPin(old) {
+  const pin = await pinPrompt(old ? 'Choose a new PIN' : 'Choose a PIN', '4 to 6 numbers. Do not use your birthday or 1234.');
+  if (!pin) return null;
+  if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) { toast('That PIN is too easy to guess. Choose another.', true); return null; }
+  const again = await pinPrompt('Type the same PIN again');
+  if (again !== pin) { if (again) toast('The two PINs were different. Nothing changed.', true); return null; }
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16))), iter = 150000;
+  return { ...(old || { uid: S.me.user_id, after: 60000, bio: null }), salt, iter, hash: await pinHash(pin, salt, iter), len: pin.length, fails: 0, waitUntil: 0 };
+}
+
+let lockBox = null, hiddenAt = 0, awayOk = 0;
+function awayOnPurpose() { awayOk = Date.now() + 180000; }      // picking a file or opening the school app is not "leaving"
+function hideLock() { lockBox?.remove(); lockBox = null; }
+function showLock() {
+  const L = lockRead(); if (!L || lockBox) return;
+  document.activeElement?.blur?.();
+  const input = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: String(L.len || 6), class: 'pinin', 'aria-label': 'PIN' });
+  const msg = h('p', { class: 'note', 'aria-live': 'polite' }, 'Type your PIN' + (L.bio ? ' or use your fingerprint.' : '.'));
+  const unlock = () => { const x = lockRead(); if (x) { x.fails = 0; x.waitUntil = 0; lockSave(x); } hideLock(); };
+  const tryPin = async () => {
+    const x = lockRead(); if (!x) return hideLock();
+    if (Date.now() < (x.waitUntil || 0)) { msg.textContent = 'Too many wrong tries. Wait ' + Math.ceil((x.waitUntil - Date.now()) / 1000) + ' seconds.'; input.value = ''; return; }
+    if (await pinMatches(x, input.value)) return unlock();
+    x.fails = (x.fails || 0) + 1;
+    if (x.fails >= 5) x.waitUntil = Date.now() + Math.min(30000 * 2 ** (x.fails - 5), 600000);
+    lockSave(x); input.value = '';
+    lockBox?.querySelector('.lockcard')?.classList.remove('shake'); void lockBox?.offsetWidth; lockBox?.querySelector('.lockcard')?.classList.add('shake');
+    msg.textContent = x.fails >= 5 ? 'Wrong PIN. Wait ' + Math.ceil((x.waitUntil - Date.now()) / 1000) + ' seconds before trying again.' : 'Wrong PIN. Try again.';
+  };
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); if (input.value.length === (L.len || 6)) tryPin(); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') tryPin(); });
+  const bioBtn = L.bio ? h('button', { class: 'btn', onclick: async () => { if (await bioCheck(lockRead())) unlock(); } }, '👆 Use fingerprint or face') : null;
+  const forgot = h('button', { class: 'link', onclick: async () => {
+    if (!await ask('Forgot your PIN? One House will sign you out on this phone. Sign in again with your Google account, then set a new PIN in Settings. Your messages stay safe.', 'Sign out', true)) return;
+    lockClear(); await signOutHere();
+  } }, 'Forgot PIN?');
+  lockBox = h('div', { id: 'oh-lock', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'One House is locked' },
+    h('div', { class: 'lockcard' }, logoBig(), h('h2', {}, '🔒 One House is locked'), msg, input, bioBtn, forgot));
+  document.body.append(lockBox);
+  if (L.bio && !document.hidden) setTimeout(() => bioBtn?.click(), 350); else setTimeout(() => input.focus(), 100);
+}
+document.addEventListener('visibilitychange', () => {
+  const L = S.me && lockFor(S.me.user_id); if (!L) return;
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    if (L.after === 0 && Date.now() > awayOk && !S.call) showLock();   // also hides the chat in the recent-apps view
+  } else {
+    const purposely = Date.now() < awayOk; awayOk = 0;
+    if (!purposely && !S.call && hiddenAt && Date.now() - hiddenAt >= L.after) showLock();
+    hiddenAt = 0;
+  }
+});
+async function signOutHere() {                                   // used by Sign out and by Forgot PIN
+  S.staffLive?.stop(); S.staffLive = null; S.call?.hangUp(); S.ringLive?.stop(); S.ringLive = null;
+  lockClear();
+  await OH.signOut().catch(() => {}); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn());
+}
+function lockBoxSettings() {                                     // the "App lock" card in Settings
+  const card = h('div', { class: 'card lockset' });
+  const draw = async () => {
+    const L = lockFor(S.me.user_id), bioOk = await bioAvailable();
+    if (!L) return put(card, [h('strong', {}, '🔒 App lock is off'),
+      h('p', { class: 'note' }, 'Ask for a PIN' + (bioOk ? ' or your fingerprint' : '') + ' when One House opens, like WhatsApp. It works on this phone only.'),
+      h('button', { class: 'btn', onclick: () => busy(null, async () => {
+        const N = await setNewPin(null); if (!N) return;
+        lockSave(N);
+        if (bioOk && await ask('Also unlock with your fingerprint or face on this phone?', 'Yes')) {
+          try { N.bio = await bioRegister(); lockSave(N); } catch { toast('Fingerprint was not set. The PIN works.', true); }
+        }
+        toast('App lock is on. It locks after 1 minute away; you can change that below.'); draw();
+      }) }, 'Turn on app lock')], true);
+    const sel = h('select', { 'aria-label': 'Lock after', onchange: () => { const x = lockRead(); x.after = Number(sel.value); lockSave(x); toast('Saved'); } },
+      LOCK_AFTER.map(([ms, t]) => h('option', { value: String(ms), selected: ms === L.after }, t)));
+    put(card, [h('strong', {}, '🔒 App lock is on'),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Lock'), sel),
+      bioOk ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, async () => {
+        const x = lockRead();
+        if (x.bio) { if (!await proveOwner(x)) return; x.bio = null; lockSave(x); toast('Fingerprint unlock is off. The PIN still works.'); }
+        else { if (!await proveOwner(x)) return; try { x.bio = await bioRegister(); lockSave(x); toast('Fingerprint unlock is on.'); } catch { toast('Fingerprint was not set.', true); } }
+        draw();
+      }) }, L.bio ? 'Stop using fingerprint' : 'Use fingerprint or face too') : null,
+      h('button', { class: 'btn ghost wide', onclick: () => busy(null, async () => {
+        const x = lockRead(); if (!await proveOwner(x)) return;
+        const N = await setNewPin(x); if (!N) return; lockSave(N); toast('PIN changed.'); draw();
+      }) }, 'Change PIN'),
+      h('button', { class: 'btn ghost wide danger', onclick: () => busy(null, async () => {
+        const x = lockRead(); if (!await proveOwner(x)) return;
+        lockClear(); toast('App lock is off.'); draw();
+      }) }, 'Turn off app lock')], true);
+  };
+  draw();
+  return card;
+}
+
 // ---------- start ----------
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -118,6 +275,7 @@ async function boot() {
   OH.rememberJoinCode();                                       // opened from a school's join link?
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
+  if (user && lockFor(user.id)) showLock();                     // app lock: cover everything until unlocked
   if (user) enter(); else show(screenSignIn());
 }
 
@@ -227,7 +385,7 @@ function screenWaiting(r) {
       ' is waiting. The school will approve it. Then open One House again.'),
     again, h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
 }
-async function leave() { OH.forgetJoinCode(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
+async function leave() { OH.forgetJoinCode(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
 
 function screenConsent() {
   return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Before you start'),
@@ -353,6 +511,15 @@ function schoolAppButton(big = false) {
 .msgs article.msg{touch-action:pan-y;position:relative}
 .msg.swiping::before{content:'↩';position:absolute;left:-32px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;background:rgba(127,127,127,.25);display:grid;place-items:center;font-size:15px;color:var(--ink)}
 .msg.flash{animation:ohflash 1.7s ease-out}
+#oh-lock{position:fixed;inset:0;z-index:9999;background:var(--bg);display:grid;place-items:center;padding:24px}
+#oh-lock .lockcard{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:320px;width:100%;text-align:center}
+#oh-lock h2{margin:0;font-size:1.2em}
+.pinin{font-size:1.6em;letter-spacing:.5em;text-align:center;width:100%;max-width:240px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.sheet .pinin{display:block;margin:8px auto}
+.note.bad{color:#c0392b}
+.lockset select{padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.shake{animation:ohshake .35s}
+@keyframes ohshake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @keyframes ohflash{0%,45%{box-shadow:0 0 0 3px rgba(31,157,99,.6)}100%{box-shadow:0 0 0 0 rgba(31,157,99,0)}}
 .ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}`;
   document.head.append(st);
@@ -431,7 +598,7 @@ function openMenu() {
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
     ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
-    ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
+    ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Settings', () => go('me')]];
   const key = e => { if (e.key === 'Escape') close(); };
   const menu = h('div', { class: 'menu', role: 'menu' },
@@ -750,7 +917,7 @@ function drawAttachment(m) {
     const icon = a.mime === 'application/pdf' ? '📄 PDF' : a.mime.includes('word') ? '📝 Word' : '📊 Excel';
     const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
       const url = await OH.fileLink(a.storage_path);
-      window.open(url, '_blank', 'noopener');
+      awayOnPurpose(); window.open(url, '_blank', 'noopener');
     }) }, icon + ' · ' + label + ' · ' + sizeText(a.size_bytes));
     wrap.append(btn);
   }
@@ -781,7 +948,7 @@ function composer(c, list, draw) {
     if (f.size > OH.MAX_FILE && !f.type.startsWith('image/')) return toast('This file is over 10 MB. Send a smaller one.', true);
     await busy(attach, () => sending(draw, kindOfFile(f), 'Sending ' + f.name + '…', () => OH.sendFile(S.house.id, c.id, f)));
   } });
-  const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => picker.click() }, '📎');
+  const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => { awayOnPurpose(); picker.click(); } }, '📎');
   const mic = h('button', { class: 'icon', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, '🎤');
   let replyTo = null;
   const rbar = h('div', { class: 'replybar' }); rbar.hidden = true;
@@ -1069,9 +1236,10 @@ async function tabMe() {
   drawAlerts();
   return frame('Settings', S.me.display_name, [
     h('div', { class: 'card center-row' }, photo, h('div', {}, h('div', { class: 'n' }, S.me.display_name), h('div', { class: 'l' }, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : '')))),
-    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => pick.click() }, S.me.photo_path ? 'Change photo' : 'Add a photo (optional)'),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change photo' : 'Add a photo (optional)'),
       S.me.photo_path ? h('button', { class: 'btn ghost', onclick: () => busy(null, async () => { if (!await ask('Remove your photo?', 'Remove', true)) return; await OH.removeMyPhoto(); S.me.photo_path = null; drawPhoto(); toast('Photo removed'); }) }, 'Remove photo') : null, pick),
     alertBox,
+    lockBoxSettings(),
     backupBox(),
     schoolAppButton(true),
     kids.length ? h('h3', {}, 'My children') : null,
@@ -1081,7 +1249,7 @@ async function tabMe() {
     h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
     h('div', { class: 'about' }, h('img', { src: 'img/ais-logo-264.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '64', height: '66' }),
       h('div', {}, h('div', { class: 'n' }, 'About One House'), h('div', { class: 'l' }, 'Powered by AHLIY IMAM Software Solutions (A.I. Software Solutions)'))),
-    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; S.staffLive?.stop(); S.staffLive = null; S.call?.hangUp(); S.ringLive?.stop(); S.ringLive = null; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
+    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); } }, 'Sign out')]);
 }
 
 
