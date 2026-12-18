@@ -116,6 +116,12 @@ function screenSetupNeeded() {
     h('p', { class: 'note' }, 'This copy is not connected yet. Fill in config.js with your Supabase project URL and publishable key (guide step 3.9), then upload again.'));
 }
 function logoBig() { return h('img', { class: 'big-logo', src: 'icons/icon-192.png', alt: 'One House' }); }
+// "from AHLIY IMAM" at the foot of the opening screens, the way WhatsApp shows "from Meta" (18 Dec 2026, Imam)
+function fromBrand() {
+  return h('div', { class: 'from-brand' }, h('span', { class: 'fb-from' }, 'from'),
+    h('img', { src: 'img/ais-logo.webp', alt: '', width: '34', height: '33' }),
+    h('span', { class: 'fb-name' }, 'AHLIY IMAM Software Solutions'));
+}
 
 function screenSignIn(errorText) {
   const btn = h('button', { class: 'btn google', onclick: () => busy(btn, OH.signIn) }, 'Continue with Google');
@@ -126,7 +132,7 @@ function screenSignIn(errorText) {
     joinLine(),
     btn,
     h('p', { class: 'note' }, OH.joinCode() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
-                                           : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'));
+                                           : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'), fromBrand());
 }
 function joinLine() {                                          // "You are asking to join <school>" on the sign-in screen
   const code = OH.joinCode(); if (!code) return null;
@@ -143,7 +149,7 @@ function joinLine() {                                          // "You are askin
 // flash after the first sign-in notice. Now a second call joins the run already going.
 let entering = null;
 function enter() { if (!entering) entering = doEnter(); return entering; }
-function opening() { show(h('main', { class: 'center' }, logoBig(), spinner('big'), h('p', {}, 'Opening your house…'))); }
+function opening() { show(h('main', { class: 'center' }, logoBig(), spinner('big'), h('p', {}, 'Opening your house…'), fromBrand())); }
 async function doEnter() {
   opening();
   let res;
@@ -281,7 +287,11 @@ function schoolAppButton(big = false) {
 .menu button:active,.menu button:focus-visible{background:rgba(127,127,127,.14);outline:none}
 .fab{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));right:max(18px,calc(50vw - 302px));width:58px;height:58px;border-radius:50%;border:0;padding:0;background:var(--p,#5b2fd4);color:#fff;font-size:26px;line-height:58px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:3;-webkit-appearance:none;appearance:none}
 .fab:active{filter:brightness(.92)}
-.bd:has(.fab){padding-bottom:96px}`;
+.bd:has(.fab){padding-bottom:96px}
+.from-brand{margin-top:auto;padding-top:28px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mute,#6b6480);font-size:12px;line-height:1.3}
+.from-brand img{width:34px;height:auto}.from-brand .fb-name{font-weight:600;letter-spacing:.02em}
+.about{display:flex;align-items:center;gap:12px;margin:14px 0 6px;padding:12px;border-radius:12px;background:var(--card,#fff)}
+.about img{width:44px;height:auto;flex:none}.about .l{font-size:13px;color:var(--mute,#6b6480)}`;
   document.head.append(st);
 })();
 
@@ -794,6 +804,8 @@ async function tabMe() {
       k.class_chat && S.chats.some(c => c.id === k.class_chat) ? h('button', { class: 'link', onclick: () => openChat(S.chats.find(c => c.id === k.class_chat)) }, 'Class chat') : null)),
     S.houses.length > 1 ? h('button', { class: 'btn ghost wide', onclick: () => { localStorage.removeItem('onehouse-house'); chooseHouse(); } }, 'Switch house') : null,
     h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
+    h('div', { class: 'about' }, h('img', { src: 'img/ais-logo.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '44', height: '43' }),
+      h('div', {}, h('div', { class: 'n' }, 'About One House'), h('div', { class: 'l' }, 'by AHLIY IMAM Software Solutions (A.I. Software Solutions)'))),
     h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; S.staffLive?.stop(); S.staffLive = null; S.call?.hangUp(); S.ringLive?.stop(); S.ringLive = null; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
 }
 
