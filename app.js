@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=22';
+import * as OH from './onehouse-core.js?v=23';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -270,6 +270,35 @@ function lockBoxSettings() {                                     // the "App loc
   return card;
 }
 
+// ---------- phone back button, like WhatsApp (18 Dec 2026, Imam) ----------
+// The app keeps one extra "page" in the browser history. When the phone's back button uses it up, we decide:
+// close the open menu, box or photo first; then go back one screen (chat -> Chats, Calls -> Chats);
+// only on the Chats list does back leave One House: "Press back again to close One House".
+// A call or the app lock is never closed by back, so nobody hangs up or skips the PIN by mistake.
+let backArmed = false, leaveTimer = 0;
+function armBack() { if (backArmed) return; try { history.pushState({ onehouse: 'back' }, '', location.href); backArmed = true; } catch {} }
+function onPhoneBack() {
+  backArmed = false;
+  if (lockBox || document.querySelector('.callscr')) return armBack();             // lock screen or a call: stay
+  const viewer = document.querySelector('.viewer');
+  if (viewer) { viewer.click(); return armBack(); }                                  // photo viewer closes
+  const menu = document.querySelector('.menu-cover');
+  if (menu) { menu.click(); return armBack(); }                                      // ⋮ menu closes
+  const modal = [...document.querySelectorAll('.modal')].pop();
+  if (modal) {                                                                      // a question box: same as Cancel
+    const cancel = modal.querySelector('.btn.ghost') || modal.querySelector('.btn');
+    cancel ? cancel.click() : modal.remove();
+    return armBack();
+  }
+  const top = document.querySelector('header.ab .back');
+  if (top) { top.click(); return armBack(); }                                       // same as the ‹ arrow on screen
+  if (S.house && S.me && S.tab && S.tab !== 'chats') { go('chats'); return armBack(); }
+  toast('Press back again to close One House');                                     // Chats list or a start screen
+  clearTimeout(leaveTimer); leaveTimer = setTimeout(armBack, 2500);
+}
+addEventListener('popstate', onPhoneBack);
+addEventListener('pointerdown', armBack, true);                                     // arm after the first tap too
+
 // ---------- install One House on the phone (18 Dec 2026, Imam) ----------
 // Android Chrome: the browser hands us an install offer (beforeinstallprompt); our button shows it.
 // iPhone: Safari has no install offer, so the button shows the two steps (Share, then Add to Home Screen).
@@ -322,6 +351,7 @@ async function boot() {
   addEventListener('online', async () => { const n = await OH.flushOutbox(); if (n) { toast(n + ' waiting message(s) sent'); if (S.chat) openChat(S.chat); } });
   if (!OH.configured) return show(screenSetupNeeded());
   OH.rememberJoinCode();                                       // opened from a school's join link?
+  armBack();                                                    // phone back button goes back a screen, not out
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
   if (user && lockFor(user.id)) showLock();                     // app lock: cover everything until unlocked
