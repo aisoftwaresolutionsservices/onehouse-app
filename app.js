@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=23';
+import * as OH from './onehouse-core.js?v=24';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -290,6 +290,7 @@ function onPhoneBack() {
     cancel ? cancel.click() : modal.remove();
     return armBack();
   }
+  if (S.closeEmoji) { S.closeEmoji(); return armBack(); }                          // emoji panel closes
   const top = document.querySelector('header.ab .back');
   if (top) { top.click(); return armBack(); }                                       // same as the ‹ arrow on screen
   if (S.house && S.me && S.tab && S.tab !== 'chats') { go('chats'); return armBack(); }
@@ -656,6 +657,17 @@ function schoolAppButton(big = false) {
 .replybar{flex-basis:100%;display:flex;align-items:center;gap:6px;order:-1}
 .replybar[hidden],.comp .icon[hidden]{display:none}
 .comp textarea{min-width:0}
+.comp.emoopen{flex-wrap:wrap}
+.emo-wrap{flex:0 0 100%;order:9}
+.emo-wrap[hidden]{display:none}
+.emo-panel{display:flex;flex-direction:column;height:min(300px,42vh);background:var(--bg);border-top:1px solid var(--line);margin:6px -8px calc(-8px - env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
+.emo-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));align-content:start;padding:4px 6px}
+.emo-head{grid-column:1/-1;font-size:.85em;color:var(--mute);padding:6px 4px 2px}
+.emo{font-size:28px;line-height:1;height:46px;border:0;background:none;border-radius:10px;cursor:pointer}
+.emo:active{background:var(--soft)}
+.emo-tabs{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:4px 0}
+.emo-tab{font-size:22px;border:0;background:none;width:40px;height:40px;border-radius:50%;cursor:pointer;opacity:.55}
+.emo-tab[aria-selected="true"]{opacity:1;background:var(--soft)}
 .msg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .msg.picked{filter:brightness(.92);box-shadow:0 0 0 3px rgba(91,52,214,.35)}
 .menu-cover.dim{background:rgba(0,0,0,.18)}
@@ -929,6 +941,7 @@ async function openChat(c) {
   });
 }
 function stopChat() {
+  S.closeEmoji = null;
   root()?.classList.remove('chatmode');
   S.unlisten?.(); S.unlisten = null; S.chat = null;
   S.live?.stop(); S.live = null; S.here = new Set();
@@ -1131,6 +1144,41 @@ async function sending(draw, kind, body, job, replyTo = null) {
   } catch (e) { S.msgs = S.msgs.filter(x => x !== temp); draw(); throw e; }
 }
 const kindOfFile = f => f.type.startsWith('image/') ? 'photo' : 'file';
+// ---------- Emoji panel, like WhatsApp, with a School tab first (18 Dec 2026, Imam) ----------
+// Plain emojis that every phone already draws: free, no library, works offline.
+const EMOJI = [
+  ['🏫', 'School', '📚 📖 📕 📗 📘 📙 📓 📒 📝 ✏️ ✒️ 🖊️ 🖋️ 🖍️ 📏 📐 ✂️ 📎 📌 📋 🗂️ 📁 🗒️ 📅 🗓️ ⏰ ⏱️ 🔔 🏫 🎓 🧑‍🏫 👨‍🏫 👩‍🏫 🧑‍🎓 👨‍🎓 👩‍🎓 🎒 🧮 🔢 🔤 💯 🅰️ ✅ ❌ ❓ ❗ ⭐ 🌟 🏆 🥇 🥈 🥉 🏅 🎖️ 📜 🔬 🔭 🧪 🧬 🌍 🗺️ 💻 🖥️ ⌨️ 🖨️ 📊 📈 📉 🧠 💡 🎨 🖌️ ⚽ 🏃 🚌 🍎 🥪 🕌 📿 🤲 📢 📣 ✉️ 📞 💰 🧾'],
+  ['😀', 'Smileys', '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤯 😳 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😮 😲 🥱 😴 😪 😵 🤐 🥴 🤢 🤧 😷 🤒 🤕'],
+  ['👍', 'People and hands', '👍 👎 👌 ✌️ 🤞 🤟 🤙 👈 👉 👆 👇 ☝️ ✋ 🖐️ 👋 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💪 👀 👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵 🧕 👳 🙋 🙇 🤦 🤷 💁 🙆 🙅 👪 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💕 💖 🌹 💐'],
+  ['🌳', 'Nature and food', '🌞 🌙 ⭐ ☁️ 🌧️ ⛈️ 🌈 🔥 💧 🌳 🌴 🌵 🌻 🌺 🌷 🍀 🐪 🐐 🐑 🐄 🐓 🐈 🐕 🦁 🐘 🐟 🐦 🦋 🐝 🍎 🍊 🍋 🍌 🍉 🍇 🍓 🥭 🍍 🥥 🍞 🍚 🍛 🍲 🍗 🍖 🥚 🥛 ☕ 🍵 🧃 🥤 🍰 🎂 🍪 🍬'],
+  ['⚽', 'Activities and travel', '⚽ 🏀 🏐 🏓 🏸 🏃 🚶 🏊 🚴 🎉 🎊 🎈 🎁 🏁 🎤 🎧 🎮 🧩 🚗 🚕 🚌 🚐 🚑 🚒 🚓 🏍️ 🚲 ✈️ 🚀 🏠 🏡 🏢 🏥 🏦 🕌 ⛺ ⏳ ⌛'],
+  ['✅', 'Symbols', '✅ ☑️ ✔️ ❌ ❎ ➕ ➖ ✖️ ➗ 🟢 🟡 🔴 🔵 ⚪ ⚫ 🔺 🔻 ▶️ ⏸️ 🔁 🔄 ⬆️ ⬇️ ⬅️ ➡️ ↩️ 🆗 🆕 🆓 🆘 ℹ️ ⚠️ 🚫 ⛔ ♻️ 💯 🔟 #️⃣ 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ ☪️ ✨ 💬 💭'],
+  ['🇳🇬', 'Flags', '🇳🇬 🇬🇭 🇨🇲 🇳🇪 🇹🇩 🇧🇯 🇸🇦 🇦🇪 🇪🇬 🇲🇦 🇬🇧 🇺🇸 🏳️ 🏁 🚩'],
+].map(([icon, name, list]) => ({ icon, name, list: list.split(' ').filter(Boolean) }));
+const EMOJI_RECENT = 'onehouse-emoji-recent';
+function emojiRecent() { try { return JSON.parse(localStorage.getItem(EMOJI_RECENT) || '[]'); } catch { return []; } }
+function emojiPanel(onPick) {                                        // the grid and the tabs at the bottom
+  const grid = h('div', { class: 'emo-grid', role: 'listbox', 'aria-label': 'Emojis' });
+  const tabs = h('div', { class: 'emo-tabs', role: 'tablist' });
+  const all = [{ icon: '🕘', name: 'Recent', list: null }, ...EMOJI];
+  let current = emojiRecent().length ? 0 : 1;
+  const draw = () => {
+    const cat = all[current];
+    const list = cat.list || emojiRecent();
+    grid.replaceChildren(h('div', { class: 'emo-head' }, cat.name),
+      ...(list.length ? list.map(e => h('button', { class: 'emo', type: 'button', onclick: () => {
+        const r = [e, ...emojiRecent().filter(x => x !== e)].slice(0, 32);
+        localStorage.setItem(EMOJI_RECENT, JSON.stringify(r)); onPick(e);
+      } }, e)) : [h('p', { class: 'note' }, 'Emojis you use show here.')]));
+    grid.scrollTop = 0;
+    [...tabs.children].forEach((t, i) => t.setAttribute('aria-selected', String(i === current)));
+  };
+  all.forEach((cat, i) => tabs.append(h('button', { class: 'emo-tab', type: 'button', role: 'tab', 'aria-label': cat.name, title: cat.name,
+    onclick: () => { current = i; draw(); } }, cat.icon)));
+  draw();
+  return h('div', { class: 'emo-panel' }, grid, tabs);
+}
+
 function composer(c, list, draw) {
   const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message',
     oninput: () => { if (text.value.trim()) S.live?.typing(); micShow(); toBottom(); },
@@ -1166,8 +1214,26 @@ function composer(c, list, draw) {
     if (m.queued) { toast('No network: it will send when you are back online.'); draw(); }
     if (m.money_flag === 'bad') toast('Your message mentions an account that is not the official one. It is marked as a warning for everyone.', true);
   }) }, '➤');
+  // Emoji button (18 Dec 2026, Imam): opens the panel in place of the keyboard; tap the box to type again.
+  let caret = null;
+  const keepCaret = () => { caret = [text.selectionStart, text.selectionEnd]; };
+  text.addEventListener('blur', keepCaret);
+  const panel = emojiPanel(e => {
+    const [a, b] = caret || [text.value.length, text.value.length];
+    text.value = text.value.slice(0, a) + e + text.value.slice(b);
+    caret = [a + e.length, a + e.length];
+    micShow(); S.live?.typing();
+  });
+  const emoWrap = h('div', { class: 'emo-wrap' }, panel); emoWrap.hidden = true;
+  const emoBtn = h('button', { class: 'icon', 'aria-label': 'Emojis', onclick: () => emoWrap.hidden ? openEmoji() : closeEmoji(true) }, '😊');
+  const openEmoji = () => { keepCaret(); text.blur(); emoWrap.hidden = false; emoBtn.textContent = '⌨️'; emoBtn.setAttribute('aria-label', 'Keyboard'); bar.classList.add('emoopen'); S.closeEmoji = () => closeEmoji(false); setTimeout(toBottom, 50); };
+  const closeEmoji = typeAgain => {
+    emoWrap.hidden = true; emoBtn.textContent = '😊'; emoBtn.setAttribute('aria-label', 'Emojis'); bar.classList.remove('emoopen'); S.closeEmoji = null;
+    if (typeAgain) { text.focus(); if (caret) text.setSelectionRange(caret[0], caret[1]); }
+  };
+  text.addEventListener('focus', () => { if (!emoWrap.hidden) closeEmoji(false); });
   // Like WhatsApp: the typing box takes the row; the mic shows only while the box is empty (18 Dec 2026, Imam).
-  const bar = h('footer', { class: 'comp' }, rbar, text, attach, mic, send, picker);
+  const bar = h('footer', { class: 'comp' }, rbar, emoBtn, text, attach, mic, send, picker, emoWrap);
   return asPay ? h('div', {}, h('div', { class: 'payrow' }, asPay), bar) : bar;
 }
 
