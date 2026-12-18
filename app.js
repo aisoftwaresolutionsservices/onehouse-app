@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=8';
+import * as OH from './onehouse-core.js?v=9';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -279,6 +279,7 @@ function schoolAppButton(big = false) {
 .pic{width:min(260px,100%);border-radius:10px;overflow:hidden}.pic.loading{height:170px;display:grid;place-items:center;background:rgba(127,127,127,.15)}
 .pic .photo{width:100%;max-height:320px;object-fit:cover}
 .viewer{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:12px;cursor:zoom-out}.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer-save{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#fff;color:#1b1430;border-radius:99px;padding:12px 26px;font:700 16px Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .viewer-x{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px}
 .ab .kebab{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:26px;line-height:44px;text-align:center;margin-right:-6px;-webkit-appearance:none;appearance:none}
 .ab .kebab:active{background:rgba(255,255,255,.18)}
@@ -293,7 +294,8 @@ function schoolAppButton(big = false) {
 .from-brand img{width:88px;height:auto}.from-brand .fb-name{font-weight:600;letter-spacing:.02em}
 .about{display:flex;align-items:center;gap:14px;margin:14px 0 6px;padding:12px;border-radius:12px;background:var(--card,#fff)}
 .about img{width:64px;height:auto;flex:none}.about .l{font-size:13px;color:var(--mute,#6b6480)}
-.ab .tt{min-width:0}.ab .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab .tt{min-width:0}.ab .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.ab:has(~.bd.home) .t{font-size:15.5px;line-height:1.2}
 .ab .ico{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:20px;line-height:44px;text-align:center;-webkit-appearance:none;appearance:none}
 .ab .ico:active{background:rgba(255,255,255,.18)}
 .ab .appbtn{padding:6px 10px;font-size:12px}
@@ -339,7 +341,6 @@ function frame(title, sub, body, backTo) {
   const bar = h('header', { class: 'ab' },
     backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, '‹') : houseLogo(S.house),
     h('div', { class: 'tt' }, h('div', { class: 't', title }, title), sub && h('div', { class: 's' }, sub)),
-    schoolAppButton(),
     home ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, '🔍') : null,
     home ? h('button', { class: 'kebab', 'aria-label': 'Menu', 'aria-haspopup': 'menu', onclick: openMenu }, '⋮') : null);
   const main = h('main', { class: 'bd' + (home ? ' home' : '') }, body);
@@ -592,10 +593,15 @@ function photoBlob(path) {
 function keepBottom() {                                           // a picture that grows keeps the newest message in view
   const b = $('.bd'); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 500) b.scrollTop = b.scrollHeight;
 }
-function viewPhoto(url, label) {                                  // full-size viewer; tap anywhere or press Esc to close
+function viewPhoto(url, label, mime) {                            // full-size viewer; tap anywhere or press Esc to close
   const key = e => { if (e.key === 'Escape') shut(); };
+  const ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[mime] || 'jpg';
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+  // Save button, like WhatsApp (18 Dec 2026, Imam): saves the photo to the phone's Downloads, where the gallery finds it.
+  const save = h('a', { class: 'viewer-save', href: url, download: `OneHouse-photo-${stamp}.${ext}`, 'aria-label': 'Save photo to this phone',
+    onclick: e => { e.stopPropagation(); setTimeout(() => toast('Photo saved to this phone (Downloads)'), 300); } }, '⬇ Save');
   const box = h('div', { class: 'viewer', role: 'dialog', 'aria-label': label, onclick: () => shut() },
-    h('img', { src: url, alt: label }), h('button', { class: 'viewer-x', 'aria-label': 'Close' }, '✕'));
+    h('img', { src: url, alt: label }), h('button', { class: 'viewer-x', 'aria-label': 'Close' }, '✕'), save);
   const shut = () => { box.remove(); document.removeEventListener('keydown', key); };
   document.addEventListener('keydown', key); document.body.append(box);
 }
@@ -609,7 +615,7 @@ function drawAttachment(m) {
   if (m.kind === 'photo') {
     const path = a.storage_path, tag = 'Photo: ' + label;
     const pic = h('div', { class: 'pic' });
-    const show = url => pic.replaceChildren(h('img', { class: 'photo', src: url, alt: tag, onload: keepBottom, onclick: () => viewPhoto(url, tag) }));
+    const show = url => pic.replaceChildren(h('img', { class: 'photo', src: url, alt: tag, onload: keepBottom, onclick: () => viewPhoto(url, tag, a.mime) }));
     const failed = () => {
       const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => show(await photoBlob(path))) }, '🖼 Photo · ' + sizeText(a.size_bytes) + ' · tap to try again');
       pic.replaceChildren(btn);
