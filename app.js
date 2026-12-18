@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=21';
+import * as OH from './onehouse-core.js?v=22';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1255,7 +1255,8 @@ function joinLinkCard(code) {
 }
 async function approveSheet(r) {
   // Everyone already reads the announcements channel; these are the extra groups. Teachers get staff groups pre-ticked.
-  const groups = S.chats.filter(c => c.kind === 'group').map(c => h('label', { class: 'tickrow' },
+  // 18 Dec 2026, Imam: a parent is never offered Staff room (or any staff group).
+  const groups = S.chats.filter(c => c.kind === 'group' && !(r.role === 'parent' && /staff/i.test(c.name))).map(c => h('label', { class: 'tickrow' },
     h('input', { type: 'checkbox', value: c.id, checked: r.role === 'teacher' && /staff/i.test(c.name) }), ' ' + c.name));
   let kids = [];
   const kidsBox = h('div', {});
@@ -1375,7 +1376,8 @@ async function inviteForm() {
   const email = h('input', { type: 'email', placeholder: 'name@gmail.com', autocomplete: 'off' });
   const role = h('select', {}, ['parent', 'teacher', 'bursar', 'member', ...(S.me.role === 'owner' ? ['admin'] : [])].map(r => h('option', { value: r }, ROLE[r])));
   const title = h('input', { maxlength: '60', placeholder: 'e.g. Class teacher JSS 2 (optional)' });
-  const groups = S.chats.filter(c => c.kind === 'group').map(c => h('label', { class: 'tickrow' }, h('input', { type: 'checkbox', value: c.id }), ' ' + c.name));
+  const groups = S.chats.filter(c => c.kind === 'group').map(c => h('label', { class: 'tickrow', 'data-staff': /staff/i.test(c.name) ? '1' : '' }, h('input', { type: 'checkbox', value: c.id }), ' ' + c.name));
+  const staffForParents = () => groups.forEach(g => { if (!g.dataset.staff) return; const off = role.value === 'parent'; g.hidden = off; if (off) g.querySelector('input').checked = false; });
   const kidsBox = h('div', {});
   let kids = [];
   const search = h('input', { placeholder: 'Search pupils by name or admission number' });
@@ -1392,9 +1394,10 @@ async function inviteForm() {
     if (!kidsPart.hidden && !kids.length) { kids = await OH.allChildren(S.house.id).catch(() => []); drawKids(); }
   };
   role.addEventListener('change', showKids);
+  role.addEventListener('change', staffForParents);
   const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
     const m = { full_name: name.value, email: email.value, role: role.value, title: title.value,
-                group_ids: groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value),
+                group_ids: groups.filter(g => !(role.value === 'parent' && g.dataset.staff)).map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value),
                 child_ids: role.value === 'parent' ? kids.filter(k => k._on).map(k => k.id) : [] };
     if (!m.full_name.trim()) throw new Error('Type their full name.');
     if (!/^[^@\s]+@gmail\.com$/i.test(m.email.trim())) throw new Error('Type their Gmail address (it must end @gmail.com).');
@@ -1406,7 +1409,7 @@ async function inviteForm() {
     h('label', { class: 'fl' }, 'Role', role), h('label', { class: 'fl' }, 'Title', title),
     kidsPart, groups.length ? h('h3', {}, 'Other groups') : null, groups,
     h('p', { class: 'note' }, 'No phone number is needed or kept. You send the invite from your own email.'), save], () => go('members')));
-  showKids();
+  showKids(); staffForParents();
 }
 function inviteReady(m) {
   const msg = OH.inviteMessage(S.house.name, m);
