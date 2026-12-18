@@ -165,7 +165,7 @@ export async function canPost(conversationId) {
 
 export async function loadMessages(conversationId) {
   const { data, error } = await sb.from('messages')
-    .select('id, sender_id, kind, body, money_flag, flag_reason, created_at, deleted_at')
+    .select('id, sender_id, kind, body, money_flag, flag_reason, created_at, deleted_at, reply_to')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false }).limit(50);
   fail(error);
@@ -179,17 +179,26 @@ export async function loadMessages(conversationId) {
   return msgs;
 }
 
-export async function sendMessage(houseId, conversationId, body, kind = 'text') {
-  if (!navigator.onLine) { const item = queueOffline({ houseId, conversationId, body, kind }); return { queued: true, ...item }; }
+// The message a reply points to, when it is older than the 50 messages on screen. The database rules
+// still decide: you only get it back if you are a member of that chat.
+export async function quotedMessage(id) {
+  const { data } = await sb.from('messages').select('id, sender_id, kind, body, deleted_at, created_at').eq('id', id).maybeSingle();
+  return data || null;
+}
+
+export async function sendMessage(houseId, conversationId, body, kind = 'text', replyTo = null) {
+  if (!navigator.onLine) { const item = queueOffline({ houseId, conversationId, body, kind, replyTo }); return { queued: true, ...item }; }
+  const row = { house_id: houseId, conversation_id: conversationId, body, kind };
+  if (replyTo) row.reply_to = replyTo;                       // WhatsApp-style reply: the database checks it is in the same chat
   const { data, error } = await sb.from('messages')
-    .insert({ house_id: houseId, conversation_id: conversationId, body, kind })
+    .insert(row)
     .select().single();
   if (error) {
     // 42501 = the database security rules said no (announcements, locked house, payment notice...)
     if (error.code === '42501') throw new Error(kind === 'payment_notice'
       ? 'Refused: only the Bursar can send payment notices.'
       : 'You cannot post here. The chat may be for admins only, the house may be locked, or its subscription has expired.');
-    if (error.code === '23514') throw new Error('The message is too long (4,000 letters at most).');
+    if (error.code === '23514') throw new Error(/same chat/.test(error.message) ? error.message : 'The message is too long (4,000 letters at most).');
     throw new Error('Not sent: ' + error.message);
   }
   return data;                                               // includes money_flag set by the database
@@ -841,7 +850,7 @@ export const outboxFor = conversationId => readOutbox().filter(i => i.conversati
 export async function flushOutbox() {
   const q = readOutbox(); const left = [];
   for (const it of q) {
-    try { await sendMessage(it.houseId, it.conversationId, it.body, it.kind); }
+    try { await sendMessage(it.houseId, it.conversationId, it.body, it.kind, it.replyTo || null); }
     catch (e) { if (!navigator.onLine) left.push(it); else console.warn('Outbox message refused:', e.message); }
   }
   localStorage.setItem(OUTBOX, JSON.stringify(left));

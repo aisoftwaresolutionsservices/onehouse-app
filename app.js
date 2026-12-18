@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=13';
+import * as OH from './onehouse-core.js?v=14';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -341,6 +341,19 @@ function schoolAppButton(big = false) {
 #app.chatmode{height:var(--vvh,100dvh);min-height:0;overflow:hidden}
 #app.chatmode .bd{min-height:0;overscroll-behavior:contain}
 .av{overflow:hidden}.av .avimg{width:100%;height:100%;object-fit:cover;display:block}.av.hasimg{background:#ddd}
+.quote{display:block;border-left:4px solid #1f9d63;background:rgba(127,127,127,.14);border-radius:8px;padding:5px 9px;margin:2px 0 6px;font-size:.86em;line-height:1.3;cursor:pointer;overflow:hidden}
+.quote strong{display:block;color:#1a8a55;font-size:.95em}
+.quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;word-break:break-word;opacity:.85}
+.quote.mine{border-left-color:#6d4ee0}.quote.mine strong{color:#6d4ee0}
+.comp.hasreply{flex-wrap:wrap}
+.replybar{flex-basis:100%;display:flex;align-items:center;gap:6px;order:-1}
+.replybar .quote{flex:1;margin:0;cursor:default}
+.replybar .rx{flex:none}
+#app.chatmode .bd{overflow-x:hidden}
+.msgs article.msg{touch-action:pan-y;position:relative}
+.msg.swiping::before{content:'↩';position:absolute;left:-32px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;background:rgba(127,127,127,.25);display:grid;place-items:center;font-size:15px;color:var(--ink)}
+.msg.flash{animation:ohflash 1.7s ease-out}
+@keyframes ohflash{0%,45%{box-shadow:0 0 0 3px rgba(31,157,99,.6)}100%{box-shadow:0 0 0 0 rgba(31,157,99,0)}}
 .ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}`;
   document.head.append(st);
 })();
@@ -536,7 +549,7 @@ async function openChat(c) {
   OH.markRead(c.id); S.unread[c.id] = 0;
   const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
   const draw = () => {
-    const pending = OH.outboxFor(c.id).map(q => ({ id: q.localId, sender_id: S.me.user_id, kind: q.kind, body: q.body, created_at: q.at, queued: true, money_flag: 'none' }));
+    const pending = OH.outboxFor(c.id).map(q => ({ id: q.localId, sender_id: S.me.user_id, kind: q.kind, body: q.body, created_at: q.at, queued: true, money_flag: 'none', reply_to: q.replyTo || null }));
     list.replaceChildren(...[...S.msgs, ...pending].map(drawMessage));
     for (const m of S.msgs) delete m.fresh;                       // only a new message slides in, once
     requestAnimationFrame(() => { const m = $('.bd'); if (m) m.scrollTop = m.scrollHeight; });
@@ -585,16 +598,76 @@ function stopChat() {
   S.live?.stop(); S.live = null; S.here = new Set();
   for (const t of S.typers.values()) clearTimeout(t); S.typers = new Map();
   if (S.recorder) { S.recorder.cancel(); S.recorder = null; }
+  S.setReply = null;
+}
+
+// ---------- Reply to a message, like WhatsApp (18 Dec 2026) ----------
+// Swipe a message to the right (or double-click it on a computer) to answer it. A bar above the typing box
+// shows what you are answering, with ✕ to cancel. The sent reply carries the original inside its bubble;
+// tap that to jump to the original. The database refuses a reply to a message from another chat.
+const quoteCache = new Map();                                     // older originals fetched once while the app is open
+const quoteName = q => !q ? '' : q.sender_id === S.me.user_id ? 'You' : (S.members.get(q.sender_id)?.display_name || 'Former member');
+function quoteText(q) {
+  if (!q) return 'Original message';
+  if (q.deleted_at) return 'This message was deleted.';
+  return ({ photo: '📷 Photo', voice: '🎤 Voice message', file: '📄 ' + (q.body || 'Document'), payment_notice: '💳 Official payment notice' })[q.kind] || q.body || '';
+}
+function quoteBlock(id, tappable) {
+  const name = h('strong', {}), txt = h('span', {});
+  const box = h('div', { class: 'quote' }, name, txt);
+  const fill = q => { name.textContent = quoteName(q); txt.textContent = quoteText(q).slice(0, 160); box.classList.toggle('mine', q?.sender_id === S.me.user_id); };
+  const q = S.msgs.find(x => x.id === id) || quoteCache.get(id);
+  fill(q);
+  if (!q) OH.quotedMessage(id).then(r => { if (r) { quoteCache.set(id, r); fill(r); } }).catch(() => {});
+  if (tappable) box.addEventListener('click', e => { e.stopPropagation(); jumpTo(id); });
+  return box;
+}
+function jumpTo(id) {
+  const typing = document.activeElement?.matches?.('.comp textarea');
+  if (typing) document.activeElement.blur();                     // let the keyboard close first, then scroll
+  setTimeout(() => {
+    const el = document.querySelector('article.msg[data-id="' + CSS.escape(id) + '"]');
+    if (!el) return toast('That message is older than the ones shown in this chat.');
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1700);
+  }, typing ? 350 : 0);
+}
+function swipeToReply(box, m) {
+  if (m.deleted_at || String(m.id).startsWith('sending-')) return;
+  let x0 = null, y0 = 0, dx = 0, way = null;
+  box.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; way = null; box.style.transition = 'none';
+  }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (x0 === null) return;
+    const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+    if (way === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) way = (mx > 0 && Math.abs(mx) > Math.abs(my) * 1.3) ? 'x' : 'y';
+    if (way !== 'x') return;
+    dx = Math.max(0, Math.min(mx, 90));
+    box.style.transform = 'translateX(' + dx + 'px)';
+    box.classList.toggle('swiping', dx >= 60);
+  }, { passive: true });
+  const end = () => {
+    if (x0 === null) return;
+    if (way === 'x' && dx >= 60) { S.setReply?.(m); navigator.vibrate?.(15); }
+    box.style.transition = 'transform .2s'; box.style.transform = ''; box.classList.remove('swiping'); x0 = null;
+  };
+  box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+  box.addEventListener('dblclick', () => S.setReply?.(m));       // on a computer
 }
 
 function drawMessage(m) {
   const mine = m.sender_id === S.me.user_id;
   const who = S.members.get(m.sender_id);
-  const box = h('article', { class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') + (m.sending ? ' sending' : '') + (m.fresh ? ' fresh' : '') });
+  const box = h('article', { 'data-id': m.id, class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') + (m.sending ? ' sending' : '') + (m.fresh ? ' fresh' : '') });
   if (!mine) box.append(h('div', { class: 'who' }, who?.display_name || 'Former member', who && h('span', { class: 'role' }, labelFor(who))));
   if (m.deleted_at) { box.append(h('p', { class: 'del' }, 'This message was deleted.')); return box; }
   if (m.money_flag === 'bad') box.append(h('p', { class: 'banner b-bad' }, '⚠ Danger: this asks for money to an account that is NOT the school\'s official account. Do not pay. ' + (m.flag_reason || '')));
   else if (m.money_flag === 'warn') box.append(h('p', { class: 'banner b-warn' }, '⚠ This message talks about money. Pay only to the official account. ' + (m.flag_reason || '')));
+  if (m.reply_to) box.append(quoteBlock(m.reply_to, true));     // the message this one answers, like WhatsApp
+  if (S.setReply && !m.sending && !m.queued) swipeToReply(box, m);
   if (m.kind === 'payment_notice') box.append(h('div', { class: 'paycard' },
     h('strong', {}, 'Official payment notice'),
     h('div', {}, 'Bank: ' + (S.house.official_bank || '—')),
@@ -685,8 +758,8 @@ function drawAttachment(m) {
 }
 
 // Show the message at once with a small spinner, then swap in the saved one (or take it away on error).
-async function sending(draw, kind, body, job) {
-  const temp = { id: 'sending-' + Date.now(), sender_id: S.me.user_id, kind, body, created_at: new Date().toISOString(), money_flag: 'none', sending: true, fresh: true };
+async function sending(draw, kind, body, job, replyTo = null) {
+  const temp = { id: 'sending-' + Date.now(), sender_id: S.me.user_id, kind, body, reply_to: replyTo, created_at: new Date().toISOString(), money_flag: 'none', sending: true, fresh: true };
   S.msgs.push(temp); draw();
   try {
     const m = await job();
@@ -710,17 +783,27 @@ function composer(c, list, draw) {
   } });
   const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => picker.click() }, '📎');
   const mic = h('button', { class: 'icon', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, '🎤');
+  let replyTo = null;
+  const rbar = h('div', { class: 'replybar' }); rbar.hidden = true;
+  S.setReply = m => {                                             // show or clear "Replying to…" above the box
+    replyTo = m || null;
+    bar.classList.toggle('hasreply', !!m); rbar.hidden = !m;
+    if (!m) return rbar.replaceChildren();
+    rbar.replaceChildren(quoteBlock(m.id, false), h('button', { class: 'icon rx', 'aria-label': 'Cancel reply', onclick: () => S.setReply(null) }, '✕'));
+    text.focus();
+  };
   const send = h('button', { class: 'icon send', 'aria-label': 'Send', onclick: () => busy(send, async () => {
     const body = text.value.trim(); if (!body) return;
     const kind = asPay?.querySelector('input').checked ? 'payment_notice' : 'text';
-    text.value = '';
+    const q = replyTo, rid = q?.id || null;
+    text.value = ''; S.setReply(null);
     let m;
-    try { m = await sending(draw, kind, body, () => OH.sendMessage(S.house.id, c.id, body, kind)); }
-    catch (e) { text.value = body; throw e; }                     // give the words back so nothing is lost
+    try { m = await sending(draw, kind, body, () => OH.sendMessage(S.house.id, c.id, body, kind, rid), rid); }
+    catch (e) { text.value = body; if (q) S.setReply(q); throw e; }   // give the words and the quote back so nothing is lost
     if (m.queued) { toast('No network: it will send when you are back online.'); draw(); }
     if (m.money_flag === 'bad') toast('Your message mentions an account that is not the official one. It is marked as a warning for everyone.', true);
   }) }, '➤');
-  const bar = h('footer', { class: 'comp' }, attach, mic, text, send, picker);
+  const bar = h('footer', { class: 'comp' }, rbar, attach, mic, text, send, picker);
   return asPay ? h('div', {}, h('div', { class: 'payrow' }, asPay), bar) : bar;
 }
 
