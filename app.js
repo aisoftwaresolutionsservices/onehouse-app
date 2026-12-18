@@ -388,18 +388,48 @@ function drawMessage(m) {
   return box;
 }
 
-// Files open through a link that works for 5 minutes, made only when tapped.
+// Photos show inside the chat like WhatsApp (18 Dec 2026). Each photo is fetched once through the same
+// 5-minute private link, kept in this phone's memory while the app is open, and opens full size on tap.
+const photoReady = new Map();   // storage path -> picture kept in memory (blob link)
+const photoLoads = new Map();   // storage path -> download still running
+function photoBlob(path) {
+  if (photoReady.has(path)) return Promise.resolve(photoReady.get(path));
+  if (!photoLoads.has(path)) photoLoads.set(path, (async () => {
+    const res = await fetch(await OH.fileLink(path));
+    if (!res.ok) throw new Error('The photo could not be loaded. Check the network and try again.');
+    const url = URL.createObjectURL(await res.blob());
+    photoReady.set(path, url); return url;
+  })().finally(() => photoLoads.delete(path)));
+  return photoLoads.get(path);
+}
+function keepBottom() {                                           // a picture that grows keeps the newest message in view
+  const b = $('.bd'); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 500) b.scrollTop = b.scrollHeight;
+}
+function viewPhoto(url, label) {                                  // full-size viewer; tap anywhere or press Esc to close
+  const key = e => { if (e.key === 'Escape') shut(); };
+  const box = h('div', { class: 'viewer', role: 'dialog', 'aria-label': label, onclick: () => shut() },
+    h('img', { src: url, alt: label }), h('button', { class: 'viewer-x', 'aria-label': 'Close' }, '✕'));
+  const shut = () => { box.remove(); document.removeEventListener('keydown', key); };
+  document.addEventListener('keydown', key); document.body.append(box);
+}
+
+// Files and voice notes open through a link that works for 5 minutes, made only when tapped.
 function drawAttachment(m) {
   const a = m.attachment;
   const wrap = h('div', { class: 'att' });
   if (!a) { wrap.append(h('span', { class: 'note' }, m.kind === 'voice' ? '🎤 Voice note (still arriving…)' : '📎 File (still arriving…)')); return wrap; }
   const label = m.body || 'File';
   if (m.kind === 'photo') {
-    const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
-      const url = await OH.fileLink(a.storage_path);
-      btn.replaceWith(h('img', { class: 'photo', src: url, alt: 'Photo: ' + label, onclick: () => window.open(url, '_blank', 'noopener') }));
-    }) }, '🖼 Photo · ' + sizeText(a.size_bytes) + ' · tap to view');
-    wrap.append(btn);
+    const path = a.storage_path, tag = 'Photo: ' + label;
+    const pic = h('div', { class: 'pic' });
+    const show = url => pic.replaceChildren(h('img', { class: 'photo', src: url, alt: tag, onload: keepBottom, onclick: () => viewPhoto(url, tag) }));
+    const failed = () => {
+      const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => show(await photoBlob(path))) }, '🖼 Photo · ' + sizeText(a.size_bytes) + ' · tap to try again');
+      pic.replaceChildren(btn);
+    };
+    if (photoReady.has(path)) show(photoReady.get(path));
+    else { pic.classList.add('loading'); pic.append(spinner('sm')); photoBlob(path).then(u => { pic.classList.remove('loading'); show(u); }, () => { pic.classList.remove('loading'); failed(); }); }
+    wrap.append(pic);
   } else if (m.kind === 'voice') {
     const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
       const url = await OH.fileLink(a.storage_path);
