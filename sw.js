@@ -1,7 +1,7 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v24';
-const SHELL = ['./', './index.html', './app.js', './app.js?v=24', './onehouse-core.js?v=24', './config.js', './manifest.webmanifest',
+const CACHE = 'onehouse-v25';
+const SHELL = ['./', './index.html', './app.js', './app.js?v=25', './onehouse-core.js?v=25', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/apple-touch-icon.png', './icons/maskable-192.png', './icons/maskable-512.png', './img/minhaj-logo.webp', './img/ais-logo-264.webp'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });   // 'reload' skips the browser's old copies
@@ -21,12 +21,21 @@ self.addEventListener('fetch', e => {
 // A phone alert arrives: show "New message from <house>". The text of the message is never in it.
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { /* plain alert */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'One House', {
+  e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'One House', {
     body: d.body || 'You have a new message', icon: './icons/icon-192.png', badge: './icons/icon-192.png',
     tag: d.tag || 'onehouse', renotify: true, silent: false,         // never silent: the phone plays its alert sound
     vibrate: [200, 100, 200], timestamp: Date.now(), data: { chat: d.chat || '' }
-  }));
+  }), delivered(d)]));
 });
+// The alert reached this phone: tell One House, so the sender sees two ticks (18 Dec 2026). The note is
+// signed by the server for this one person and message, so nobody can fake it. Sent only to our own Supabase.
+const DELIVERED_URL = 'https://actrdjzxwswordhuvivx.supabase.co/functions/v1/delivered';
+function delivered(d) {
+  const id = /^[0-9a-f-]{36}$/i;
+  if (!id.test(d.m || '') || !id.test(d.u || '') || !/^[0-9a-f]{64}$/.test(d.t || '')) return Promise.resolve();
+  return fetch(DELIVERED_URL, { method: 'POST', mode: 'no-cors', headers: { 'content-type': 'text/plain' },
+                                body: JSON.stringify({ m: d.m, u: d.u, t: d.t }) }).catch(() => {});
+}
 // Tapping the alert opens One House at that chat (or brings the open app to the front).
 self.addEventListener('notificationclick', e => {
   e.notification.close();

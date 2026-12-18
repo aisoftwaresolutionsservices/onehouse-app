@@ -225,9 +225,28 @@ export async function seenBy(messageId) {
   if (error) return null;                                      // not allowed or not an announcement: show nothing
   return data;
 }
-// Sent tick: one grey tick once the database has the message (it has an id); a small clock while it
-// waits in the offline outbox. There are no "read" ticks for ordinary messages, by design.
-export const tickFor = msg => msg.queued ? '🕓' : '✓';
+// Ticks like WhatsApp, green instead of blue (18 Dec 2026, Imam): 🕓 waiting for network, ✓ sent,
+// ✓✓ grey delivered (it reached their phone), ✓✓ green seen. In a group: ✓✓ when it reached everyone,
+// green when everyone has seen it. state: 1 sent, 2 delivered, 3 seen (database step 19).
+export const tickFor = (msg, state) => msg.queued ? '🕓' : state >= 2 ? '✓✓' : '✓';
+export const tickTitle = (msg, state) => msg.queued ? 'Waiting for network' : state === 3 ? 'Seen' : state === 2 ? 'Delivered' : 'Sent';
+// The tick of each of my messages in one chat: { messageId: 1|2|3 }. Nothing on error (ticks just stay).
+export async function tickState(conversationId) {
+  const { data, error } = await sb.rpc('tick_state', { c: conversationId });
+  if (error) return null;
+  return Object.fromEntries(data.map(r => [r.message_id, r.state]));
+}
+// The chat list: { conversationId: 1|2|3 } for chats whose last message is mine.
+export async function chatTicks(houseId) {
+  const { data, error } = await sb.rpc('chat_ticks', { h: houseId });
+  if (error) return {};
+  return Object.fromEntries(data.map(r => [r.conversation_id, r.state]));
+}
+// This phone has One House open: everything in my chats has reached me (the sender's second grey tick).
+export async function markDelivered() {
+  const { error } = await sb.rpc('mark_delivered');
+  if (error) console.warn('mark_delivered failed', error.message);
+}
 
 // ---------- 4. Live delivery (Realtime) ----------
 export function listen(conversationId, onNewMessage) {

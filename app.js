@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=24';
+import * as OH from './onehouse-core.js?v=25';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -60,7 +60,7 @@ async function busy(btn, job) {                                // disable a butt
 }
 
 // ---------- state ----------
-const S = { houses: [], house: null, me: null, members: new Map(), chats: [], unread: {}, tab: 'chats',
+const S = { houses: [], house: null, me: null, members: new Map(), chats: [], unread: {}, tab: 'chats', ticks: {}, tickTimer: 0, listTicks: {},
             chat: null, msgs: [], unlisten: null, recorder: null,
             online: new Set(), here: new Set(), typers: new Map(), staffLive: null, live: null, chatPeople: [], subBase: '',
             ringLive: null, call: null, incoming: null };
@@ -218,6 +218,7 @@ function showLock() {
   if (L.bio && !document.hidden) setTimeout(() => bioBtn?.click(), 350); else setTimeout(() => input.focus(), 100);
 }
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && S.me && S.house) OH.markDelivered();   // back on screen: senders get their second tick
   const L = S.me && lockFor(S.me.user_id); if (!L) return;
   if (document.hidden) {
     hiddenAt = Date.now();
@@ -570,7 +571,8 @@ async function openHouse(id) {
 }
 async function refreshChats() {
   S.chats = await OH.listChats(S.house.id);
-  [S.unread, S.previews] = await Promise.all([OH.unreadCounts().catch(() => ({})), OH.chatPreviews(S.house.id).catch(() => ({}))]);
+  OH.markDelivered();                                             // this phone has the chats now: second tick for senders
+  [S.unread, S.previews, S.listTicks] = await Promise.all([OH.unreadCounts().catch(() => ({})), OH.chatPreviews(S.house.id).catch(() => ({})), OH.chatTicks(S.house.id).catch(() => ({}))]);
 }
 
 // ---------- frame: top bar, school app button, tabs ----------
@@ -665,6 +667,8 @@ function schoolAppButton(big = false) {
 .emo-head{grid-column:1/-1;font-size:.85em;color:var(--mute);padding:6px 4px 2px}
 .emo{font-size:28px;line-height:1;height:46px;border:0;background:none;border-radius:10px;cursor:pointer}
 .emo:active{background:var(--soft)}
+.tick.t1,.tick.t2,.tick.t0{color:var(--mute)}.tick.t3{color:light-dark(#0a9c4a,#5ee08c)}
+.tick.t2,.tick.t3{letter-spacing:-.42em;margin-right:.42em}.cbot .tick{margin:0 5px 0 0;flex:none}
 .emo-tabs{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:4px 0}
 .emo-tab{font-size:22px;border:0;background:none;width:40px;height:40px;border-radius:50%;cursor:pointer;opacity:.55}
 .emo-tab[aria-selected="true"]{opacity:1;background:var(--soft)}
@@ -825,7 +829,7 @@ function chatRow(c) {
     h('span', { class: 'cmain' },
       h('span', { class: 'ctop' }, h('span', { class: 'cn' }, chatName(c)), ann ? h('span', { class: 'tag t-off' }, 'Official') : other ? roleTag(other.role) : null,
         h('span', { class: 'sp' }), h('span', { class: 'ct' + (n ? ' new' : '') }, whenLabel(m?.created_at))),
-      h('span', { class: 'cbot' }, h('span', { class: 'cp' }, previewText(c)),
+      h('span', { class: 'cbot' }, m && !m.deleted && m.sender_id === S.me.user_id && S.listTicks?.[c.id] ? tickSpan({}, S.listTicks[c.id]) : null, h('span', { class: 'cp' }, previewText(c)),
         n ? h('span', { class: 'ub', 'aria-label': n + ' unread' }, n) : null)));
 }
 async function tabChats() {
@@ -930,6 +934,7 @@ async function openChat(c) {
       h('button', { class: 'callbtn', 'aria-label': 'Video call', title: 'Video call', onclick: () => placeCall(c, other, true) }, '🎥')), bar.querySelector('.appbtn'));
   if (liveAllowed) S.live = OH.chatLive(c.id, S.me.user_id, set => { S.here = set; refreshOnline(); }, someoneTyping);   // same rule as database step 10
   chatHeader();
+  watchTicks(c);
   S.unlisten = OH.listen(c.id, async m => {
     if (S.msgs.some(x => x.id === m.id)) return;
     if (['photo', 'file', 'voice'].includes(m.kind) && !m.attachment) {
@@ -942,6 +947,7 @@ async function openChat(c) {
 }
 function stopChat() {
   S.closeEmoji = null;
+  clearInterval(S.tickTimer); S.tickTimer = 0; S.ticks = {};
   root()?.classList.remove('chatmode');
   S.unlisten?.(); S.unlisten = null; S.chat = null;
   S.live?.stop(); S.live = null; S.here = new Set();
@@ -1007,6 +1013,35 @@ function swipeToReply(box, m) {
   box.addEventListener('dblclick', () => S.setReply?.(m));       // on a computer
 }
 
+// ---------- Ticks like WhatsApp, green when seen (18 Dec 2026, Imam) ----------
+// ✓ sent · ✓✓ grey delivered · ✓✓ green seen. While a chat is open the ticks are checked every few
+// seconds until all of mine are green, and only the tick itself changes (the chat does not jump).
+function tickSpan(m, state = S.ticks?.[m.id] || 1) {
+  return h('span', { class: 'tick t' + (m.queued ? 0 : state), title: OH.tickTitle(m, state), 'aria-label': OH.tickTitle(m, state) }, OH.tickFor(m, state));
+}
+function paintTicks() {
+  for (const m of S.msgs) {
+    if (m.sender_id !== S.me.user_id || m.queued || m.sending || m.deleted_at) continue;
+    const old = document.querySelector(`article[data-id="${m.id}"] .tick`);
+    const want = S.ticks?.[m.id] || 1;
+    if (old && !old.classList.contains('t' + want)) old.replaceWith(tickSpan(m, want));
+  }
+}
+async function loadTicks(c) {
+  const t = await OH.tickState(c.id);
+  if (!t || S.chat !== c) return;
+  S.ticks = t; paintTicks();
+}
+function watchTicks(c) {
+  clearInterval(S.tickTimer);
+  loadTicks(c);
+  S.tickTimer = setInterval(() => {
+    if (S.chat !== c) return clearInterval(S.tickTimer);
+    if (document.hidden) return;
+    const waiting = S.msgs.some(m => m.sender_id === S.me.user_id && !m.queued && !m.sending && !m.deleted_at && (S.ticks?.[m.id] || 1) < 3);
+    if (waiting) loadTicks(c);
+  }, 3000);
+}
 function drawMessage(m) {
   const mine = m.sender_id === S.me.user_id;
   const who = person(m.sender_id);
@@ -1025,8 +1060,7 @@ function drawMessage(m) {
   else if (['photo', 'file', 'voice'].includes(m.kind)) box.append(drawAttachment(m));
   else box.append(h('p', { class: 'body' }, m.body || ''));
   const foot = h('div', { class: 'tm' }, dayOf(m.created_at) + ' ' + timeOf(m.created_at));
-  if (mine) foot.append(m.sending ? h('span', { class: 'tick', title: 'Sending' }, spinner('sm'))
-                                  : h('span', { class: 'tick', title: m.queued ? 'Waiting for network' : 'Sent' }, OH.tickFor(m)));
+  if (mine) foot.append(m.sending ? h('span', { class: 'tick', title: 'Sending' }, spinner('sm')) : tickSpan(m));
   box.append(foot);
   // Press and hold a message (right-click on a computer) for its menu, like WhatsApp:
   // Reply, Copy, Seen by (announcements) and Delete. Nothing sits under the bubble any more (18 Dec 2026, Imam).
