@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=27';
+import * as OH from './onehouse-core.js?v=28';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -787,7 +787,62 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .vtrack::before{content:"";position:absolute;inset:-12px 0}
 .vfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:var(--p)}
 .vdot{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--p)}
-.vtime{font-size:12px;color:var(--mute);min-width:32px;text-align:right}`;
+.vtime{font-size:12px;color:var(--mute);min-width:32px;text-align:right}
+/* Videos (18 Dec 2026) */
+#app.vmode{height:var(--vvh,100dvh);min-height:0;overflow:hidden}
+#app.vmode .bd{flex:1;min-height:0;padding:0;overflow:hidden;background:#0d0820;position:relative}
+.vwrap{position:absolute;inset:0;color:#fff}
+.vfeed{position:absolute;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
+.vfeed::-webkit-scrollbar{display:none}
+.vchips{position:absolute;top:0;left:0;right:0;z-index:4;display:flex;gap:6px;overflow-x:auto;padding:10px 8px 16px;background:linear-gradient(rgba(13,8,32,.7),rgba(13,8,32,0));scrollbar-width:none}
+.vchips::-webkit-scrollbar{display:none}
+.vchips button{flex:none;border:0;border-radius:99px;padding:7px 13px;background:rgba(255,255,255,.18);color:#fff;font-size:13.5px;font-weight:500}
+.vchips button[aria-pressed=true]{background:#fff;color:#2b1673}
+.vchips .vwait{background:#f5b301;color:#1b1430;font-weight:600}
+.vslide{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:#0d0820}
+.vbg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(26px) brightness(.45)}
+.vstage{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);aspect-ratio:16/9;background:#000}
+.vslide.short .vstage{top:0;bottom:0;transform:none;aspect-ratio:auto}
+.vstage img,.vstage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.vplay{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff}
+.vplay .ic{width:40px;height:40px}
+.vrail{position:absolute;right:6px;bottom:96px;z-index:3;display:flex;flex-direction:column;gap:14px;align-items:center}
+.vrail button,.vrail .vstat{border:0;background:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.6);padding:0}
+.vrail .rb{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center}
+.vrail .on .rb{color:#ff4d6d}.vrail .vadd .rb{background:var(--p)}
+.vinfo{position:absolute;left:0;right:64px;bottom:0;z-index:2;padding:40px 12px 16px;background:linear-gradient(rgba(13,8,32,0),rgba(13,8,32,.85))}
+.vcat{display:inline-block;background:var(--p);border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600}
+.vtest{display:inline-block;margin-left:6px;background:#f5b301;color:#1b1430;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700}
+.vtt{font-size:16px;font-weight:500;margin:6px 0 3px}.vby{font-size:13px;opacity:.82;margin:0}
+.vempty{height:100%;display:grid;place-content:center;gap:10px;text-align:center;padding:70px 26px 20px;color:#fff}
+.vempty .vbig{font-size:19px;font-weight:500;margin:0}.vempty p{margin:0;opacity:.85}
+.vsheet-cover{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.vsheet{width:100%;max-width:640px;background:var(--bg);color:var(--ink);border-radius:18px 18px 0 0;padding:12px 16px calc(18px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto}
+.vsheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
+.vsheet h2{font-size:18px;font-weight:500;margin:2px 0 10px}
+.vsheet .lbl{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.vsheet input,.vsheet select{width:100%}
+.vsheet .btn{width:100%;margin-top:12px}
+.vlevels{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.vprev{display:flex;gap:10px;align-items:center;margin-top:8px}.vprev img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.note.bad{color:var(--red)}
+.vrow{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--ink);padding:9px 2px;border-bottom:1px solid var(--line);text-align:left;font-size:15.5px}
+.vrow .av{width:42px;height:42px;flex:none}
+.vplayer{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column;justify-content:center;color:#fff}
+.vplayer .back{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;z-index:2}
+.vpframe{width:100%;aspect-ratio:16/9}.vpframe.short{aspect-ratio:9/16;max-height:80dvh;margin:0 auto;width:auto;height:80dvh}
+.vpframe iframe{width:100%;height:100%;border:0}
+.vptitle{padding:12px 16px;font-size:15px}
+.vqtop{display:flex;gap:8px;padding:6px 8px;flex-wrap:wrap}.vqtop select{flex:1;min-width:180px}
+.vq{display:flex;gap:10px;padding:10px 8px;border-bottom:1px solid var(--line)}
+.vqthumb{position:relative;flex:none;width:128px;aspect-ratio:16/9;border:0;padding:0;border-radius:8px;overflow:hidden;background:#000;color:#fff}
+.vqthumb img{width:100%;height:100%;object-fit:cover;display:block}.vqthumb .ic{position:absolute;inset:0;width:34px;height:34px}
+.vqmain{min-width:0;flex:1}.vqt{margin:0;font-size:14.5px;font-weight:500}.vqs{margin:3px 0 6px;font-size:12.5px;color:var(--mute)}
+.vqb{display:flex;gap:6px}.btn.sm{min-height:34px;padding:4px 14px;font-size:14px}
+.vcardmsg{display:block;width:min(260px,70vw);border:0;padding:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.vcth{position:relative;display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;color:#fff}
+.vcth img{width:100%;height:100%;object-fit:cover;display:block}.vcth .ic{position:absolute;inset:0;width:44px;height:44px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.vctt{display:block;font-weight:500;margin:5px 0 1px}.vcsub{display:block;font-size:12px;color:var(--mute)}`;
   document.head.append(st);
 })();
 
@@ -813,7 +868,7 @@ function toBottom() { const b = $('.bd'); if (b) b.scrollTop = b.scrollHeight; }
 // pages included, sits in the three-dot menu at the top right and opens with a back arrow.
 // Home (Chats and Calls) is like WhatsApp's first screen: school logo and name on one line, search,
 // three dots, and the Chats / Calls tabs at the bottom (18 Dec 2026, Imam).
-const HOME = ['chats', 'calls'];
+const HOME = ['chats', 'videos', 'calls'];
 function frame(title, sub, body, backTo) {
   if (!backTo && !HOME.includes(S.tab)) backTo = () => go('chats');
   const home = !backTo && S.house && S.me;
@@ -828,7 +883,7 @@ function frame(title, sub, body, backTo) {
   const unread = Object.values(S.unread || {}).filter(n => n > 0).length;
   const tab = (id, icon, label, n) => h('button', { 'aria-current': String(S.tab === id), onclick: () => S.tab !== id && go(id) },
     h('span', { class: 'ti', 'aria-hidden': 'true' }, icon), label, n ? h('span', { class: 'tb-n', 'aria-label': n + ' chats unread' }, n) : null);
-  return [bar, main, h('nav', { class: 'tabs', 'aria-label': 'Home' }, tab('chats', '💬', 'Chats', unread), tab('calls', '📞', 'Calls'))];
+  return [bar, main, h('nav', { class: 'tabs', 'aria-label': 'Home' }, tab('chats', '💬', 'Chats', unread), tab('videos', '🎬', 'Videos', isAdmin() ? S.videoWaiting : 0), tab('calls', '📞', 'Calls'))];
 }
 // Search, like WhatsApp: the top bar turns into a search box that filters chats and people.
 function openSearch(bar) {
@@ -863,7 +918,7 @@ function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
-    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ...(!installed() && (installOffer || onIphone()) ? [['Install One House app', () => installOffer ? installNow() : iphoneSteps()]] : []),
     ['Settings', () => go('me')]];
@@ -875,8 +930,8 @@ function openMenu() {
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 async function go(tab) {
-  stopChat(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
-  const screens = { chats: tabChats, calls: tabCalls, members: tabMembers, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  stopChat(); stopVideos(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
+  const screens = { chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
@@ -926,6 +981,7 @@ async function tabChats() {
   const lastAt = c => S.previews?.[c.id]?.created_at || c.created_at || '';
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
+  if (isAdmin()) S.videoWaiting = await OH.videoWaiting(S.house.id).catch(() => S.videoWaiting || 0);   // the number on the Videos tab
   const body = [houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
@@ -1147,6 +1203,12 @@ function drawMessage(m) {
     h('div', {}, 'Account: ' + (S.house.official_account_no || '—'))));
   if (m.sending && m.kind !== 'text' && m.kind !== 'payment_notice') box.append(h('p', { class: 'body' }, m.body));
   else if (['photo', 'file', 'voice'].includes(m.kind)) box.append(drawAttachment(m));
+  else if (m.kind === 'text' && OH.videoInMessage(m.body)) {           // a video shared from Videos shows as a card
+    const sv = OH.videoInMessage(m.body);
+    box.append(h('button', { class: 'body vcardmsg', 'aria-label': 'Watch ' + sv.title, onclick: () => videoPlayer(sv) },
+      h('span', { class: 'vcth' }, h('img', { src: OH.videoThumb(sv.youtube_id), alt: '', loading: 'lazy' }), icon('play')),
+      h('span', { class: 'vctt' }, sv.title), h('span', { class: 'vcsub' }, 'One House video · tap to watch')));
+  }
   else box.append(h('p', { class: 'body' }, m.body || ''));
   const foot = h('div', { class: 'tm', title: dayOf(m.created_at) }, timeOf(m.created_at));   // the day is on the chip above, like WhatsApp
   if (mine) foot.append(m.sending ? h('span', { class: 'tick', title: 'Sending' }, spinner('sm')) : tickSpan(m));
@@ -1572,7 +1634,7 @@ async function noMasterBanner() {
 }
 async function tabClasses() {
   if (!isAdmin()) throw new Error('Only the school admins can choose class masters.');
-  const [list, people] = await Promise.all([OH.classList(S.house.id), OH.listMembers(S.house.id)]);
+  const [list, people, streams] = await Promise.all([OH.classList(S.house.id), OH.listMembers(S.house.id), OH.classStreams(S.house.id).catch(() => [])]);
   S.members = new Map(people.map(p => [p.user_id, p]));
   const staff = people.filter(p => p.status === 'active' && p.role !== 'parent').sort((a, b) => a.display_name.localeCompare(b.display_name));
   const missing = list.filter(r => !r.class_master).length;
@@ -1588,10 +1650,18 @@ async function tabClasses() {
       if (!await ask(q, u ? 'Make class master' : 'Clear', !u)) { pick.value = r.class_master || ''; return; }
       await busy(pick, async () => { await OH.setClassMaster(S.house.id, r.class_name, u); await refreshChats().catch(() => {}); toast(u ? name + ' is now class master of ' + r.class_name : 'Class master cleared'); go('classes'); });
     });
+    const st = streams.find(x => x.class_name === r.class_name);
+    const isSS = st && (st.levels || []).some(l => l.startsWith('ss_'));
+    const stream = isSS ? h('select', { 'aria-label': 'Stream for ' + r.class_name },
+      h('option', { value: '' }, 'Stream not set (sees Science and Arts videos)'), h('option', { value: 'science' }, 'Science stream'), h('option', { value: 'arts' }, 'Arts stream')) : null;
+    if (stream) {
+      stream.value = st.stream || '';
+      stream.addEventListener('change', () => busy(stream, async () => { await OH.setClassStream(S.house.id, r.class_name, stream.value || null); toast(r.class_name + ': ' + (stream.value ? stream.value + ' stream' : 'stream cleared')); }));
+    }
     return h('div', { class: 'row classrow' },
       h('span', { class: 'av', style: 'background:var(--p)' }, '🏫'),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, r.class_name, ' ', r.class_master ? null : h('span', { class: 'tag t-warn' }, 'No class master')),
-        h('span', { class: 'l' }, r.pupils + (r.pupils === 1 ? ' pupil' : ' pupils') + ' · ' + r.parents + (r.parents === 1 ? ' parent' : ' parents') + (r.conversation_id ? '' : ' · group made when you choose')), pick));
+        h('span', { class: 'l' }, r.pupils + (r.pupils === 1 ? ' pupil' : ' pupils') + ' · ' + r.parents + (r.parents === 1 ? ' parent' : ' parents') + (r.conversation_id ? '' : ' · group made when you choose')), pick, stream));
   });
   return frame('Classes', S.house.name, [
     missing ? h('p', { class: 'banner b-warn' }, missing === 1 ? 'One class has no class master yet.' : missing + ' classes have no class master yet.') : null,
@@ -1877,3 +1947,243 @@ function backupBox() {
 }
 
 boot();
+
+// ---------- Videos: a TikTok-style feed of the school's YouTube videos (18 Dec 2026, Imam) ----------
+// Swipe up for the next one. Only links live in One House; the videos stay on YouTube, so it costs nothing.
+// Parents see the levels of their own children's classes; staff see every level. New videos from the
+// school's channels wait for an admin's tick ("Waiting") before anyone else sees them.
+ICONS.heart = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+ICONS.eye = 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
+ICONS.share = 'M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z';
+ICONS.plus = 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z';
+ICONS.hide = 'M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2z';
+const levelText = levels => (levels || []).map(l => OH.VIDEO_LEVELS[l] || l).join(', ');
+const vcount = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.0', '') + 'K' : String(n || 0);
+const V = { active: null, sound: false, viewTimer: 0, io: null, cat: 'All' };
+function stopVideos() {                                          // leaving Videos: stop whatever is playing
+  clearTimeout(V.viewTimer); V.io?.disconnect(); V.io = null; V.active = null;
+  root()?.classList.remove('vmode');
+}
+
+async function tabVideos() {
+  const [list, waiting] = await Promise.all([OH.videoFeed(S.house.id), isAdmin() ? OH.videoWaiting(S.house.id).catch(() => 0) : 0]);
+  S.videoWaiting = waiting;
+  const out = frame(S.house.name, null, videoFeedView(list, waiting));
+  root()?.classList.add('vmode');
+  return out;
+}
+function videoFeedView(list, waiting) {
+  const cats = ['All', ...OH.VIDEO_CATS.filter(c => list.some(v => v.category === c))];
+  if (!cats.includes(V.cat)) V.cat = 'All';
+  const feed = h('div', { class: 'vfeed', 'aria-label': 'Videos. Swipe up for the next one.' });
+  const chips = h('div', { class: 'vchips', role: 'group', 'aria-label': 'Subjects' },
+    isAdmin() && waiting ? h('button', { class: 'vwait', onclick: () => go('videoqueue') }, 'Waiting for your tick · ' + waiting) : null,
+    cats.map(c => h('button', { 'aria-pressed': String(c === V.cat), onclick: e => {
+      V.cat = c; chips.querySelectorAll('[aria-pressed]').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); fill();
+    } }, c)));
+  const fill = () => {
+    V.io?.disconnect(); V.active = null; clearTimeout(V.viewTimer);
+    const shown = list.filter(v => V.cat === 'All' || v.category === V.cat);
+    feed.replaceChildren(); feed.scrollTop = 0;
+    if (!shown.length) {
+      feed.append(h('div', { class: 'vempty' },
+        h('p', { class: 'vbig' }, 'No videos here yet'),
+        h('p', {}, isAdmin() ? (waiting ? waiting + ' videos from your chosen channels are waiting for your tick.' : 'Add a YouTube link, or add channels in the menu under Video channels.')
+          : 'Your school adds lessons, Qur\'an recitations and parenting tips here.'),
+        isAdmin() && waiting ? h('button', { class: 'btn', onclick: () => go('videoqueue') }, 'See videos waiting') : null,
+        isStaff() ? h('button', { class: 'btn ghost', onclick: () => addVideoSheet() }, 'Add a YouTube link') : null));
+      return;
+    }
+    V.io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.6) activateSlide(e.target); }, { root: feed, threshold: [0.6] });
+    shown.forEach(v => { const s = videoSlide(v); feed.append(s); V.io.observe(s); });
+  };
+  fill();
+  return [h('div', { class: 'vwrap' }, feed, chips)];
+}
+const isStaff = () => S.me && S.me.role !== 'parent';
+function videoSlide(v) {
+  const stage = h('div', { class: 'vstage' });
+  const s = h('section', { class: 'vslide' + (v.is_short ? ' short' : ''), 'data-id': v.id },
+    h('div', { class: 'vbg', style: 'background-image:url(' + OH.videoThumb(v.youtube_id) + ')' }), stage);
+  s._v = v; s._stage = stage;
+  posterOn(s);
+  const like = h('button', { class: v.liked ? 'on' : '', 'aria-pressed': String(!!v.liked), 'aria-label': 'Like' }, h('span', { class: 'rb' }, icon('heart')), h('span', { class: 'n' }, vcount(v.likes)));
+  like.addEventListener('click', async () => {
+    const on = !v.liked; v.liked = on; v.likes += on ? 1 : -1;
+    like.classList.toggle('on', on); like.setAttribute('aria-pressed', String(on)); like.querySelector('.n').textContent = vcount(v.likes);
+    try { v.likes = await OH.videoLike(v.id, on); like.querySelector('.n').textContent = vcount(v.likes); } catch (e) { toast(e.message, true); }
+  });
+  s.append(h('div', { class: 'vrail' },
+    like,
+    h('span', { class: 'vstat', 'aria-label': v.views + ' views' }, h('span', { class: 'rb' }, icon('eye')), h('span', { class: 'n vviews' }, vcount(v.views))),
+    h('button', { 'aria-label': 'Share to a chat', onclick: () => shareVideo(v) }, h('span', { class: 'rb' }, icon('share')), h('span', { class: 'n' }, 'Share')),
+    isStaff() ? h('button', { class: 'vadd', 'aria-label': 'Add a video', onclick: () => addVideoSheet() }, h('span', { class: 'rb' }, icon('plus')), h('span', { class: 'n' }, 'Add')) : null,
+    isAdmin() ? h('button', { 'aria-label': 'Hide this video', onclick: async () => {
+      if (!await ask('Hide "' + v.title + '" from Videos? It stays on YouTube.', 'Hide', true)) return;
+      await busy(null, async () => { await OH.videoDecide(v.id, false); toast('Hidden'); go('videos'); });
+    } }, h('span', { class: 'rb' }, icon('hide')), h('span', { class: 'n' }, 'Hide')) : null),
+    h('div', { class: 'vinfo' },
+      h('span', { class: 'vcat' }, v.category), v.is_test ? h('span', { class: 'vtest' }, 'TEST') : null,
+      h('p', { class: 'vtt' }, v.title),
+      h('p', { class: 'vby' }, (v.channel_name || 'YouTube') + ' · ' + levelText(v.levels))));
+  return s;
+}
+function posterOn(s) {
+  const v = s._v;
+  s._stage.replaceChildren(h('img', { src: OH.videoThumb(v.youtube_id), alt: '', loading: 'lazy' }),
+    h('button', { class: 'vplay', 'aria-label': 'Play ' + v.title, onclick: () => { V.sound = true; playSlide(s); } }, icon('play')));
+}
+function activateSlide(s) {
+  if (V.active === s) return;
+  if (V.active) posterOn(V.active);
+  V.active = s; clearTimeout(V.viewTimer);
+  if (V.sound) playSlide(s);
+}
+function playSlide(s) {
+  if (V.active && V.active !== s) posterOn(V.active);
+  V.active = s;
+  const v = s._v;
+  if (s._stage.querySelector('iframe')) return;
+  s._stage.replaceChildren(h('iframe', { src: OH.videoEmbed(v.youtube_id, true), title: v.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' }));
+  clearTimeout(V.viewTimer);
+  V.viewTimer = setTimeout(async () => {                         // one view per person, after 3 seconds of watching
+    try { const n = await OH.videoView(v.id); if (n) { v.views = n; const el = s.querySelector('.vviews'); if (el) el.textContent = vcount(n); } } catch {}
+  }, 3000);
+}
+function videoPlayer(v) {                                        // one video full screen (from a chat or the waiting list)
+  const close = () => { cover.remove(); document.removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  const cover = h('div', { class: 'vplayer', role: 'dialog', 'aria-label': v.title },
+    h('button', { class: 'back', 'aria-label': 'Close', onclick: close }, icon('back')),
+    h('div', { class: 'vpframe' + (v.is_short ? ' short' : '') }, h('iframe', { src: OH.videoEmbed(v.youtube_id, true), title: v.title, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })),
+    h('p', { class: 'vptitle' }, v.title));
+  document.addEventListener('keydown', key); document.body.append(cover);
+}
+function sheet(title, ...body) {                                 // a panel that slides up from the bottom
+  const close = () => cover.remove();
+  const cover = h('div', { class: 'vsheet-cover', onclick: e => { if (e.target === cover) close(); } },
+    h('div', { class: 'vsheet', role: 'dialog', 'aria-label': title }, h('div', { class: 'grab' }), h('h2', {}, title), ...body));
+  document.body.append(cover);
+  return close;
+}
+function shareVideo(v) {
+  const chats = S.chats.filter(c => c.kind !== 'announcement' || isAdmin());
+  const close = sheet('Share to a chat',
+    chats.length ? null : h('p', { class: 'note' }, 'You have no chats to share to yet.'),
+    chats.map(c => h('button', { class: 'vrow', onclick: e => busy(e.currentTarget, async () => {
+      await OH.sendMessage(S.house.id, c.id, OH.videoShareText(v));
+      close(); toast('Sent to ' + chatName(c));
+    }) }, h('span', { class: 'av', style: 'background:var(--p)' }, c.kind === 'direct' ? initials(chatName(c)) : c.kind === 'announcement' ? '📢' : '👥'), h('span', {}, chatName(c)))));
+}
+function levelPicker(pre = ['all']) {
+  return h('div', { class: 'vlevels' }, Object.entries(OH.VIDEO_LEVELS).map(([k, t]) =>
+    h('label', { class: 'tickrow' }, h('input', { type: 'checkbox', value: k, checked: pre.includes(k) }), ' ' + t)));
+}
+const pickedLevels = box => [...box.querySelectorAll('input:checked')].map(i => i.value);
+function addVideoSheet() {
+  const link = h('input', { type: 'url', inputmode: 'url', placeholder: 'Paste a YouTube link', 'aria-label': 'YouTube link', autocomplete: 'off' });
+  const title = h('input', { maxlength: '200', placeholder: 'Title people will see', 'aria-label': 'Title' });
+  const cat = h('select', { 'aria-label': 'Subject' }, OH.VIDEO_CATS.map(c => h('option', { value: c }, c)));
+  const levels = levelPicker(['all']);
+  const prev = h('div', { class: 'vprev' });
+  const save = h('button', { class: 'btn', disabled: true }, isAdmin() ? 'Add to Videos' : 'Send for the admin\'s tick');
+  let found = null, asked = '';
+  const ready = () => { save.disabled = !found || !title.value.trim() || !pickedLevels(levels).length; };
+  const check = async () => {
+    found = OH.youtubeVideo(link.value); prev.replaceChildren(); ready();
+    if (!found) { if (link.value.trim()) prev.append(h('p', { class: 'note' }, 'That is not a YouTube video link yet.')); return; }
+    prev.append(h('img', { src: OH.videoThumb(found.id), alt: '' }), h('p', { class: 'note' }, found.short ? 'YouTube Short: fills the screen.' : 'YouTube video'));
+    if (title.value.trim() || asked === found.id) return;
+    asked = found.id; title.placeholder = 'Getting the title from YouTube…';
+    try {
+      const r = await OH.youtubeLookup(S.house.id, 'video', found.id);
+      if (r.status === 'ok' && !title.value.trim()) title.value = r.title || '';
+      else if (r.status === 'fail' && (r.code === 401 || r.code === 403)) prev.append(h('p', { class: 'note bad' }, 'The owner of this video does not allow it to play inside other apps. Choose another one.'));
+    } catch {}
+    title.placeholder = 'Title people will see'; ready();
+  };
+  link.addEventListener('input', check); title.addEventListener('input', ready); levels.addEventListener('change', ready);
+  const close = sheet('Add a video',
+    h('label', { class: 'lbl' }, 'YouTube link'), link, prev,
+    h('label', { class: 'lbl' }, 'Title'), title,
+    h('label', { class: 'lbl' }, 'Subject'), cat,
+    h('label', { class: 'lbl' }, 'Who sees it'), levels,
+    h('p', { class: 'note' }, 'Only the link is saved in One House. The video stays on YouTube, so it costs the school nothing.' + (isAdmin() ? '' : ' A school admin ticks it before parents see it.')),
+    save);
+  save.addEventListener('click', () => busy(save, async () => {
+    const st = await OH.videoAdd(S.house.id, found.id, found.short, title.value.trim(), cat.value, pickedLevels(levels));
+    close(); toast(st === 'approved' ? 'Added to Videos' : 'Sent. An admin ticks it before parents see it.'); go('videos');
+  }));
+  link.focus();
+}
+
+// Admins: videos from the chosen channels wait here for a tick
+async function tabVideoQueue() {
+  if (!isAdmin()) throw new Error('Only school admins can see this.');
+  const list = await OH.videoQueue(S.house.id);
+  const channels = [...new Set(list.map(v => v.channel_name || 'Added by the school'))].sort();
+  const pick = h('select', { 'aria-label': 'Show videos from' }, h('option', { value: '' }, 'All channels (' + list.length + ')'),
+    channels.map(c => h('option', { value: c }, c + ' (' + list.filter(v => (v.channel_name || 'Added by the school') === c).length + ')')));
+  const box = h('div', { class: 'vqueue' });
+  const draw = () => box.replaceChildren(...list.filter(v => !pick.value || (v.channel_name || 'Added by the school') === pick.value).map(qRow));
+  const qRow = v => {
+    const row = h('div', { class: 'vq' },
+      h('button', { class: 'vqthumb', 'aria-label': 'Watch ' + v.title, onclick: () => videoPlayer(v) }, h('img', { src: OH.videoThumb(v.youtube_id), alt: '', loading: 'lazy' }), icon('play')),
+      h('div', { class: 'vqmain' },
+        h('p', { class: 'vqt' }, v.title),
+        h('p', { class: 'vqs' }, (v.channel_name || 'Added by the school') + (v.added_by_name ? ' · from ' + v.added_by_name : '') + ' · ' + v.category + ' · ' + levelText(v.levels)),
+        h('div', { class: 'vqb' },
+          h('button', { class: 'btn sm', onclick: e => busy(e.currentTarget, async () => { await OH.videoDecide(v.id, true); gone(); toast('Parents can see it now'); }) }, 'Allow'),
+          h('button', { class: 'btn ghost sm', onclick: e => busy(e.currentTarget, async () => { await OH.videoDecide(v.id, false); gone(); }) }, 'Hide'))));
+    const gone = () => { list.splice(list.indexOf(v), 1); row.remove(); const t = $('.ab .s'); if (t) t.textContent = list.length + ' waiting'; };
+    return row;
+  };
+  pick.addEventListener('change', draw); draw();
+  const check = h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, async () => {
+    await OH.videoCheckNow(S.house.id); await new Promise(r => setTimeout(r, 5000)); const n = await OH.videoCheckNow(S.house.id);
+    toast(n ? n + ' new videos found' : 'No new videos yet'); go('videoqueue');
+  }) }, 'Check the channels now');
+  return frame('Videos waiting', list.length + ' waiting', [
+    h('p', { class: 'note', style: 'padding:4px 8px' }, 'New videos from your chosen YouTube channels wait here. Tap a picture to watch it, then Allow or Hide. Parents only see the videos you allow, and only for their children\'s levels. One House checks the channels every 3 hours by itself.'),
+    h('div', { class: 'vqtop' }, pick, check),
+    list.length ? box : h('p', { class: 'note', style: 'padding:16px' }, 'Nothing is waiting. New videos appear here when your channels post them.')], () => go('videos'));
+}
+
+// Admins: the YouTube channels the school trusts, each with a subject and the levels that see it
+async function tabVideoChannels() {
+  if (!isAdmin()) throw new Error('Only school admins can manage video channels.');
+  const list = await OH.videoChannels(S.house.id);
+  const rows = list.map(c => h('div', { class: 'row' },
+    h('span', { class: 'av', style: 'background:var(--p)' }, '▶'),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, c.name),
+      h('span', { class: 'l' }, c.category + ' · ' + levelText(c.levels) + ' · ' + c.approved + ' allowed, ' + c.waiting + ' waiting')),
+    h('button', { class: 'btn ghost sm', onclick: async () => {
+      if (!await ask('Remove ' + c.name + '? Its waiting videos go. Videos you already allowed stay until you hide them.', 'Remove', true)) return;
+      await busy(null, async () => { await OH.videoChannelDrop(c.id); toast('Removed'); go('videochannels'); });
+    } }, 'Remove')));
+  return frame('Video channels', S.house.name, [
+    h('p', { class: 'note', style: 'padding:4px 8px' }, 'One House reads each channel\'s free public list of new videos every 3 hours. New videos wait for your tick under Videos. Only the links are saved, so it costs nothing.'),
+    h('div', { style: 'padding:6px 8px' }, h('button', { class: 'btn', onclick: addChannelSheet }, 'Add a channel')),
+    ...rows, list.length ? null : h('p', { class: 'note', style: 'padding:16px' }, 'No channels yet.')], () => go('videos'));
+}
+function addChannelSheet() {
+  const link = h('input', { type: 'url', placeholder: 'youtube.com/@channelname', 'aria-label': 'Channel link', autocomplete: 'off' });
+  const cat = h('select', { 'aria-label': 'Subject' }, OH.VIDEO_CATS.filter(c => c !== 'School events').map(c => h('option', { value: c }, c)));
+  const levels = levelPicker([]);
+  const save = h('button', { class: 'btn' }, 'Add channel');
+  const close = sheet('Add a YouTube channel',
+    h('label', { class: 'lbl' }, 'Channel link'), link,
+    h('label', { class: 'lbl' }, 'Subject'), cat,
+    h('label', { class: 'lbl' }, 'Who sees its videos'), levels,
+    h('p', { class: 'note' }, 'Choose channels you trust. Their new videos still wait for your tick.'), save);
+  save.addEventListener('click', () => busy(save, async () => {
+    const ch = OH.youtubeChannel(link.value);
+    if (!ch) throw new Error('Paste a channel link like youtube.com/@channelname');
+    if (!pickedLevels(levels).length) throw new Error('Tick at least one level');
+    const r = await OH.youtubeLookup(S.house.id, 'channel', ch);
+    if (r.status !== 'ok' || !r.channel_id) throw new Error('YouTube did not answer for that channel. Check the link and try again.');
+    await OH.videoChannelAdd(S.house.id, r.channel_id, r.name || ch, cat.value, pickedLevels(levels));
+    close(); toast((r.name || 'Channel') + ' added. Its videos appear under Waiting in a minute.'); go('videochannels');
+  }));
+  link.focus();
+}

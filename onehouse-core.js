@@ -914,3 +914,64 @@ export async function flushOutbox() {
   localStorage.setItem(OUTBOX, JSON.stringify(left));
   return q.length - left.length;                               // how many went
 }
+
+// ---------- Videos (18 Dec 2026, Imam): YouTube links in a TikTok-style feed ----------
+// Only links and titles are stored. New videos from the school's channels wait for an admin's tick.
+async function rpcData(name, args) { const { data, error } = await sb.rpc(name, args); fail(error); return data; }
+export const VIDEO_CATS = ["Qur'an", 'Maths', 'English', 'Science', 'Lessons', 'Parenting', 'School events'];
+export const VIDEO_LEVELS = { all: 'All levels', nursery: 'Nursery', primary: 'Primary', jss: 'JSS', ss_science: 'SS Science', ss_arts: 'SS Arts' };
+export const videoFeed        = h => rpcData('video_feed', { h }).then(d => d || []);
+export const videoQueue       = h => rpcData('video_queue', { h }).then(d => d || []);
+export const videoWaiting     = h => rpcData('video_waiting_count', { h }).then(n => n || 0);
+export const videoDecide      = (v, allow) => rpcData('video_decide', { v, allow });
+export const videoAdd         = (h, yt, short, title, category, levels) => rpcData('video_add', { h, yt, short, p_title: title, p_category: category, p_levels: levels });
+export const videoLike        = (v, on) => rpcData('video_like', { v, on_off: on });
+export const videoView        = v => rpcData('video_view', { v });
+export const videoChannels    = h => rpcData('video_channels_list', { h }).then(d => d || []);
+export const videoChannelAdd  = (h, cid, name, category, levels) => rpcData('video_channel_add', { h, cid, p_name: name, p_category: category, p_levels: levels });
+export const videoChannelDrop = c => rpcData('video_channel_remove', { c });
+export const videoCheckNow    = h => rpcData('video_check_now', { h });
+export const classStreams     = h => rpcData('class_streams_list', { h }).then(d => d || []);
+export const setClassStream   = (h, cls, stream) => rpcData('set_class_stream', { h, p_class: cls, p_stream: stream });
+// Ask YouTube (through our database, which builds the address itself) for a video's title or a channel's id.
+export async function youtubeLookup(houseId, kind, val) {
+  const req = await rpcData('video_lookup_start', { h: houseId, kind, val });
+  for (let i = 0; i < 10; i++) {
+    await new Promise(r => setTimeout(r, 700));
+    const res = await rpcData('video_lookup_result', { req });
+    if (res?.status !== 'wait') return res;
+  }
+  return { status: 'fail' };
+}
+// Any YouTube link people paste: youtu.be/ID, watch?v=ID, /shorts/ID, /embed/ID, /live/ID
+export function youtubeVideo(link) {
+  let u; try { u = new URL(String(link).trim()); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = null, short = false;
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const p = u.pathname.split('/').filter(Boolean);
+    if (p[0] === 'watch') id = u.searchParams.get('v');
+    else if (['shorts', 'embed', 'live', 'v'].includes(p[0])) { id = p[1]; short = p[0] === 'shorts'; }
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { id, short } : null;
+}
+// A channel link: youtube.com/@name, youtube.com/channel/UC..., or just @name
+export function youtubeChannel(link) {
+  const t = String(link).trim();
+  if (/^@[A-Za-z0-9._-]{3,30}$/.test(t)) return t;
+  if (/^UC[A-Za-z0-9_-]{22}$/.test(t)) return t;
+  let u; try { u = new URL(t); } catch { return null; }
+  if (!/^(www\.|m\.)?youtube\.com$/.test(u.hostname)) return null;
+  const p = u.pathname.split('/').filter(Boolean);
+  if (p[0]?.startsWith('@') && /^@[A-Za-z0-9._-]{3,30}$/.test(p[0])) return p[0];
+  if (p[0] === 'channel' && /^UC[A-Za-z0-9_-]{22}$/.test(p[1] || '')) return p[1];
+  return null;
+}
+export const videoThumb = id => 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
+export const videoEmbed = (id, autoplay) => 'https://www.youtube-nocookie.com/embed/' + id + '?playsinline=1&rel=0&modestbranding=1' + (autoplay ? '&autoplay=1' : '');
+export const videoShareText = v => '🎬 ' + v.title.replace(/\s+/g, ' ').slice(0, 150) + '\nhttps://youtu.be/' + v.youtube_id;
+export function videoInMessage(body) {                        // a shared video: "🎬 title" then the youtu.be link
+  const m = /^🎬 (.{1,150})\nhttps:\/\/youtu\.be\/([A-Za-z0-9_-]{11})$/.exec(body || '');
+  return m ? { title: m[1], youtube_id: m[2] } : null;
+}
