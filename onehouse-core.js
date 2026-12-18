@@ -157,6 +157,46 @@ export function listen(conversationId, onNewMessage) {
   return () => sb.removeChannel(ch);                          // call this when leaving the chat
 }
 
+// ---------- 4b. Who is online and the typing dots (Realtime presence and broadcast) ----------
+// Nothing here is saved anywhere: it lives only while the app is open. The channels are PRIVATE, so the
+// database rules of step 10 decide who may join: staff:<house> (staff show as online, every member may see
+// them) and chat:<chat> (members of that chat; parents only in their private chats with the school).
+// If a rule says no, the channel simply stays quiet and the app works as before.
+function joinLive(topic, me, canTrack, onSync, onTyping) {
+  const ch = sb.channel(topic, { config: { private: true, presence: { key: me } } });
+  let joined = false;
+  const show = () => { if (joined && canTrack && document.visibilityState === 'visible') ch.track({ at: Date.now() }).catch(() => {}); };
+  const hide = () => { if (joined) ch.untrack().catch(() => {}); };
+  const onVis = () => (document.visibilityState === 'visible' ? show() : hide());   // a locked phone is not "online"
+  ch.on('presence', { event: 'sync' }, () => onSync(new Set(Object.keys(ch.presenceState()))));
+  if (onTyping) ch.on('broadcast', { event: 'typing' }, ({ payload }) => { if (payload?.user_id && payload.user_id !== me) onTyping(payload.user_id); });
+  ch.subscribe(status => {
+    if (status === 'SUBSCRIBED') { joined = true; show(); }
+    else if (status === 'CHANNEL_ERROR' && !joined) sb.removeChannel(ch);   // a rule said no: stay quiet, no retries
+  });
+  document.addEventListener('visibilitychange', onVis);
+  return {
+    ch,
+    stop() { document.removeEventListener('visibilitychange', onVis); sb.removeChannel(ch); }
+  };
+}
+// Staff who have One House open in this house. Parents only watch; staff also show themselves.
+export function staffOnline(houseId, me, iAmStaff, onChange) {
+  return joinLive('staff:' + houseId, me, iAmStaff, onChange);
+}
+// One open chat: who has it open now, and who is typing. typing() sends at most once every 2.5 seconds.
+export function chatLive(conversationId, me, onHere, onTyping) {
+  const live = joinLive('chat:' + conversationId, me, true, onHere, onTyping);
+  let last = 0;
+  return {
+    typing() {
+      const now = Date.now(); if (now - last < 2500) return; last = now;
+      live.ch.send({ type: 'broadcast', event: 'typing', payload: { user_id: me } }).catch(() => {});
+    },
+    stop: live.stop
+  };
+}
+
 // ---------- 5. Photos, documents, voice notes (private bucket 'attachments') ----------
 // The same list as the bucket and the attachments table (guide 3.7). No programs, no web pages,
 // no old Word/Excel files that can carry macros.

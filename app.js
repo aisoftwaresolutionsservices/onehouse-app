@@ -44,13 +44,14 @@ function ask(question, yes = 'Yes', danger = false) {        // "are you sure" b
   });
 }
 async function busy(btn, job) {                                // disable a button while it works, show errors
-  if (btn) btn.disabled = true;
-  try { return await job(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; }
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try { return await job(); } catch (e) { toast(e.message, true); } finally { if (btn) { btn.disabled = false; btn.classList.remove('busy'); } }
 }
 
 // ---------- state ----------
 const S = { houses: [], house: null, me: null, members: new Map(), chats: [], unread: {}, tab: 'chats',
-            chat: null, msgs: [], unlisten: null, recorder: null };
+            chat: null, msgs: [], unlisten: null, recorder: null,
+            online: new Set(), here: new Set(), typers: new Map(), staffLive: null, live: null, chatPeople: [], subBase: '' };
 const isAdmin = () => OH.isAdminRole(S.me?.role);
 const isParent = () => S.me?.role === 'parent';
 // How a person is shown: names only. Staff also see which child a parent belongs to.
@@ -58,6 +59,44 @@ const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of
 const chatName = c => c.kind === 'direct' ? (c.name.split(' and ').find(n => n !== S.me?.display_name) || c.name) : c.name;
 const root = () => $('#app');
 function show(...nodes) { const r = root(); put(r, nodes, true); r.scrollTop = 0; }
+const spinner = (cls = '') => h('span', { class: 'spinner ' + cls, 'aria-hidden': 'true' });
+
+// ---------- online dots and typing ----------
+const isOnline = uid => uid !== S.me?.user_id && (S.online.has(uid) || S.here.has(uid));
+function dotFor(uid) { return h('span', { class: 'dot' + (isOnline(uid) ? ' on' : ''), 'data-uid': uid, 'aria-hidden': 'true' }); }
+function refreshOnline() {                                     // called whenever presence changes
+  for (const d of document.querySelectorAll('.dot[data-uid]')) d.classList.toggle('on', isOnline(d.dataset.uid));
+  chatHeader();
+}
+function chatHeader() {                                        // the line under the chat name
+  const sub = document.querySelector('.ab .s'); if (!S.chat || !sub) return;
+  const typers = [...S.typers.keys()];
+  sub.classList.toggle('live', !!typers.length);
+  if (typers.length) {
+    if (S.chat.kind === 'direct') sub.textContent = 'typing…';
+    else sub.textContent = (S.members.get(typers[0])?.display_name?.split(' ')[0] || 'Someone') + (typers.length > 1 ? ' and others are' : ' is') + ' typing…';
+    return;
+  }
+  const others = S.chatPeople.filter(u => u !== S.me.user_id);
+  if (S.chat.kind === 'direct') { sub.textContent = others.some(isOnline) ? 'online' : S.subBase; sub.classList.toggle('live', others.some(isOnline)); return; }
+  const n = others.filter(isOnline).length;
+  sub.textContent = S.subBase + (n ? ' · ' + n + ' online' : '');
+}
+function typingBubble() {                                      // three moving dots at the bottom of the chat
+  const box = document.querySelector('.typing-row'); if (!box) return;
+  const typers = [...S.typers.keys()];
+  if (!typers.length) return box.replaceChildren();
+  const name = S.chat?.kind === 'direct' ? null : (S.members.get(typers[0])?.display_name || 'Someone');
+  box.replaceChildren(h('div', { class: 'msg typing', 'aria-label': (name || 'They') + ' typing' },
+    name && h('div', { class: 'who' }, name), h('span', { class: 'dots' }, h('i'), h('i'), h('i'))));
+  const m = $('.bd'); if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 160) m.scrollTop = m.scrollHeight;
+}
+function someoneTyping(uid) {
+  clearTimeout(S.typers.get(uid));
+  S.typers.set(uid, setTimeout(() => { S.typers.delete(uid); typingBubble(); chatHeader(); }, 4000));
+  typingBubble(); chatHeader();
+}
+function stopTyping(uid) { if (S.typers.has(uid)) { clearTimeout(S.typers.get(uid)); S.typers.delete(uid); typingBubble(); chatHeader(); } }
 
 // ---------- start ----------
 async function boot() {
@@ -91,7 +130,7 @@ function screenSignIn(errorText) {
 // flash after the first sign-in notice. Now a second call joins the run already going.
 let entering = null;
 function enter() { if (!entering) entering = doEnter(); return entering; }
-function opening() { show(h('main', { class: 'center' }, logoBig(), h('p', {}, 'Opening your house…'))); }
+function opening() { show(h('main', { class: 'center' }, logoBig(), spinner('big'), h('p', {}, 'Opening your house…'))); }
 async function doEnter() {
   opening();
   let res;
@@ -128,6 +167,8 @@ async function openHouse(id) {
   try {
     S.house = await OH.house(id);
     S.me = await OH.myMembership(id);
+    S.staffLive?.stop(); S.online = new Set();
+    S.staffLive = OH.staffOnline(id, S.me.user_id, S.me.role !== 'parent', set => { S.online = set; refreshOnline(); });
     const people = await OH.listMembers(id);
     S.members = new Map(people.map(p => [p.user_id, p]));
     S.kids = new Map();                                            // parent id -> 'Child (Class)' for staff
@@ -189,18 +230,21 @@ function houseBanner() {
 
 async function openChat(c) {
   stopChat(); S.chat = c;
-  show(...frame(c.name, 'Loading…', h('p', { class: 'note' }, 'Loading messages…'), () => go('chats')));
+  show(...frame(chatName(c), 'Loading…', h('div', { class: 'center' }, spinner('big'), h('p', { class: 'note' }, 'Loading messages…')), () => go('chats')));
   let state = 'active';
   try {
     S.house = await OH.house(S.house.id);
     state = (await OH.subscription(S.house.id).catch(() => ({ state: 'active' }))).state;
     S.msgs = await OH.loadMessages(c.id);
+    S.chatPeople = await OH.chatMembers(c.id).catch(() => []);
   } catch (e) { toast(e.message, true); return go('chats'); }
+  if (S.chat !== c) return;                                       // they left while it loaded
   OH.markRead(c.id); S.unread[c.id] = 0;
   const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
   const draw = () => {
     const pending = OH.outboxFor(c.id).map(q => ({ id: q.localId, sender_id: S.me.user_id, kind: q.kind, body: q.body, created_at: q.at, queued: true, money_flag: 'none' }));
     list.replaceChildren(...[...S.msgs, ...pending].map(drawMessage));
+    for (const m of S.msgs) delete m.fresh;                       // only a new message slides in, once
     requestAnimationFrame(() => { const m = $('.bd'); if (m) m.scrollTop = m.scrollHeight; });
   };
   draw();
@@ -212,26 +256,34 @@ async function openChat(c) {
             : S.house.locked && !isAdmin() ? 'The school has locked the house for now. You can read, not post.'
             : c.admins_only && !isAdmin() && S.me.role !== 'bursar' ? 'Only the school admins post here.' : null;
   const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : (c.admins_only ? 'Only admins post' : 'Group chat');
-  const [bar, main] = frame(chatName(c), sub, [state === 'grace' ? h('p', { class: 'banner b-warn' }, 'The subscription payment is late. Posting stops when the grace days end.') : null, list], () => go('chats'));
+  const [bar, main] = frame(chatName(c), sub, [state === 'grace' ? h('p', { class: 'banner b-warn' }, 'The subscription payment is late. Posting stops when the grace days end.') : null, list, h('div', { class: 'typing-row', 'aria-live': 'polite' })], () => go('chats'));
+  main.classList.add('wm');                                       // the faint ais pattern behind the chat
   show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
+  S.subBase = sub; S.here = new Set(); S.typers = new Map();
+  const liveAllowed = S.chatPeople.includes(S.me.user_id) && (c.kind === 'direct' || (!isParent() && c.kind !== 'announcement'));
+  if (liveAllowed) S.live = OH.chatLive(c.id, S.me.user_id, set => { S.here = set; refreshOnline(); }, someoneTyping);   // same rule as database step 10
+  chatHeader();
   S.unlisten = OH.listen(c.id, async m => {
     if (S.msgs.some(x => x.id === m.id)) return;
     if (['photo', 'file', 'voice'].includes(m.kind) && !m.attachment) {
       m.attachment = null;
       setTimeout(async () => { m.attachment = await OH.attachmentFor(m.id); draw(); }, 1500);
     }
-    S.msgs.push(m); draw(); OH.markRead(c.id);
+    stopTyping(m.sender_id);
+    m.fresh = true; S.msgs.push(m); draw(); OH.markRead(c.id);
   });
 }
 function stopChat() {
   S.unlisten?.(); S.unlisten = null; S.chat = null;
+  S.live?.stop(); S.live = null; S.here = new Set();
+  for (const t of S.typers.values()) clearTimeout(t); S.typers = new Map();
   if (S.recorder) { S.recorder.cancel(); S.recorder = null; }
 }
 
 function drawMessage(m) {
   const mine = m.sender_id === S.me.user_id;
   const who = S.members.get(m.sender_id);
-  const box = h('article', { class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') });
+  const box = h('article', { class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') + (m.sending ? ' sending' : '') + (m.fresh ? ' fresh' : '') });
   if (!mine) box.append(h('div', { class: 'who' }, who?.display_name || 'Former member', who && h('span', { class: 'role' }, labelFor(who))));
   if (m.deleted_at) { box.append(h('p', { class: 'del' }, 'This message was deleted.')); return box; }
   if (m.money_flag === 'bad') box.append(h('p', { class: 'banner b-bad' }, '⚠ Danger: this asks for money to an account that is NOT the school\'s official account. Do not pay. ' + (m.flag_reason || '')));
@@ -240,17 +292,19 @@ function drawMessage(m) {
     h('strong', {}, 'Official payment notice'),
     h('div', {}, 'Bank: ' + (S.house.official_bank || '—')),
     h('div', {}, 'Account: ' + (S.house.official_account_no || '—'))));
-  if (['photo', 'file', 'voice'].includes(m.kind)) box.append(drawAttachment(m));
+  if (m.sending && m.kind !== 'text' && m.kind !== 'payment_notice') box.append(h('p', { class: 'body' }, m.body));
+  else if (['photo', 'file', 'voice'].includes(m.kind)) box.append(drawAttachment(m));
   else box.append(h('p', { class: 'body' }, m.body || ''));
   const foot = h('div', { class: 'tm' }, dayOf(m.created_at) + ' ' + timeOf(m.created_at));
-  if (mine) foot.append(h('span', { class: 'tick', title: m.queued ? 'Waiting for network' : 'Sent' }, OH.tickFor(m)));
+  if (mine) foot.append(m.sending ? h('span', { class: 'tick', title: 'Sending' }, spinner('sm'))
+                                  : h('span', { class: 'tick', title: m.queued ? 'Waiting for network' : 'Sent' }, OH.tickFor(m)));
   box.append(foot);
   const acts = h('div', { class: 'macts' });
   if (S.chat?.kind === 'announcement' && (mine || isAdmin()) && !m.queued) {
     const seen = h('button', { class: 'link', onclick: async () => { const n = await OH.seenBy(m.id); seen.replaceWith(h('span', { class: 'note' }, n == null ? '' : 'Seen by ' + n)); } }, 'Seen by…');
     acts.append(seen);
   }
-  if (mine && !m.queued) acts.append(h('button', { class: 'link', onclick: async () => {
+  if (mine && !m.queued && !m.sending) acts.append(h('button', { class: 'link', onclick: async () => {
     if (!await ask('Delete this message for everyone?', 'Delete', true)) return;
     await busy(null, async () => { await OH.deleteMyMessage(m.id); m.deleted_at = new Date().toISOString(); m.body = null; openChat(S.chat); });
   } }, 'Delete'));
@@ -288,30 +342,39 @@ function drawAttachment(m) {
   return wrap;
 }
 
+// Show the message at once with a small spinner, then swap in the saved one (or take it away on error).
+async function sending(draw, kind, body, job) {
+  const temp = { id: 'sending-' + Date.now(), sender_id: S.me.user_id, kind, body, created_at: new Date().toISOString(), money_flag: 'none', sending: true, fresh: true };
+  S.msgs.push(temp); draw();
+  try {
+    const m = await job();
+    S.msgs = S.msgs.filter(x => x !== temp);
+    if (!m.queued && !S.msgs.some(x => x.id === m.id)) S.msgs.push(m);   // live delivery may have added it already
+    draw(); return m;
+  } catch (e) { S.msgs = S.msgs.filter(x => x !== temp); draw(); throw e; }
+}
+const kindOfFile = f => f.type.startsWith('image/') ? 'photo' : 'file';
 function composer(c, list, draw) {
-  const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message' });
+  const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message', oninput: () => { if (text.value.trim()) S.live?.typing(); } });
   const asPay = (S.me.role === 'bursar' && c.kind === 'announcement')
     ? h('label', { class: 'paytoggle' }, h('input', { type: 'checkbox', checked: c.admins_only && !isAdmin(), disabled: c.admins_only && !isAdmin() }), ' Payment notice') : null;
   const picker = h('input', { type: 'file', accept: OH.ACCEPT, hidden: true, onchange: async () => {
     const f = picker.files[0]; picker.value = '';
     if (!f) return;
     if (f.size > OH.MAX_FILE && !f.type.startsWith('image/')) return toast('This file is over 10 MB. Send a smaller one.', true);
-    await busy(attach, async () => {
-      toast('Sending ' + f.name + '…');
-      const m = await OH.sendFile(S.house.id, c.id, f);
-      S.msgs.push(m); draw();
-    });
+    await busy(attach, () => sending(draw, kindOfFile(f), 'Sending ' + f.name + '…', () => OH.sendFile(S.house.id, c.id, f)));
   } });
   const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => picker.click() }, '📎');
   const mic = h('button', { class: 'icon', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, '🎤');
   const send = h('button', { class: 'icon send', 'aria-label': 'Send', onclick: () => busy(send, async () => {
     const body = text.value.trim(); if (!body) return;
     const kind = asPay?.querySelector('input').checked ? 'payment_notice' : 'text';
-    const m = await OH.sendMessage(S.house.id, c.id, body, kind);
     text.value = '';
-    if (m.queued) toast('No network: it will send when you are back online.'); else S.msgs.push(m);
+    let m;
+    try { m = await sending(draw, kind, body, () => OH.sendMessage(S.house.id, c.id, body, kind)); }
+    catch (e) { text.value = body; throw e; }                     // give the words back so nothing is lost
+    if (m.queued) { toast('No network: it will send when you are back online.'); draw(); }
     if (m.money_flag === 'bad') toast('Your message mentions an account that is not the official one. It is marked as a warning for everyone.', true);
-    draw();
   }) }, '➤');
   const bar = h('footer', { class: 'comp' }, attach, mic, text, send, picker);
   return asPay ? h('div', {}, h('div', { class: 'payrow' }, asPay), bar) : bar;
@@ -329,8 +392,7 @@ async function voiceNote(c, draw, bar) {
     const out = await rec.stop(); S.recorder = null; bar.replaceChildren(...original);
     if (!out) return;
     if (out.seconds < 1 || out.file.size < 500) return toast('Too short. Hold on and speak a little longer.', true);
-    const m = await OH.sendFile(S.house.id, c.id, out.file, OH.voiceLabel(out.seconds));
-    S.msgs.push(m); draw();
+    await sending(draw, 'voice', 'Sending ' + OH.voiceLabel(out.seconds).toLowerCase() + '…', () => OH.sendFile(S.house.id, c.id, out.file, OH.voiceLabel(out.seconds)));
   }) }, 'Send voice note');
   bar.replaceChildren(clock, cancel, stop);
 }
@@ -380,7 +442,7 @@ async function tabMembers() {
       acts.append(h('button', { class: 'link danger', onclick: () => memberAct(`Remove ${p.display_name} from ${S.house.name}? To come back they need a new invite.`, 'Remove', () => OH.removeMember(S.house.id, p.user_id)) }, 'Remove'));
     }
     if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Remove ${p.display_name}'s photo? It is noted in the security log.`, 'Remove photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Remove photo'));
-    return h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
+    return h('div', { class: 'row' }, h('span', { class: 'avw' }, h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)), dotFor(p.user_id)),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · FROZEN' : ''))), acts);
   });
   const inv = invites.map(i => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '✉'),
@@ -520,7 +582,7 @@ async function tabMe() {
       k.class_chat && S.chats.some(c => c.id === k.class_chat) ? h('button', { class: 'link', onclick: () => openChat(S.chats.find(c => c.id === k.class_chat)) }, 'Class chat') : null)),
     S.houses.length > 1 ? h('button', { class: 'btn ghost wide', onclick: () => { localStorage.removeItem('onehouse-house'); chooseHouse(); } }, 'Switch house') : null,
     h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
-    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
+    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; S.staffLive?.stop(); S.staffLive = null; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
 }
 
 boot();
