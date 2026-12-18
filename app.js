@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=28';
+import * as OH from './onehouse-core.js?v=29';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -780,14 +780,20 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .msg.media>.tm{position:absolute;right:9px;bottom:7px;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.6);margin:0}
 .msg.media>.tm .tick{color:#fff}
 .msg.media>.who{padding:3px 6px 2px}
-.att.voice{display:flex;align-items:center;gap:10px;min-width:220px;padding:4px 2px}
-.vplay{width:38px;height:38px;flex:none;border-radius:50%;border:0;background:var(--p);color:#fff;cursor:pointer}
-.vplay .ic{width:22px;height:22px}
-.vtrack{position:relative;flex:1;height:4px;border-radius:2px;background:light-dark(#cfc5e6,#4a3d7a);cursor:pointer}
-.vtrack::before{content:"";position:absolute;inset:-12px 0}
-.vfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:var(--p)}
-.vdot{position:absolute;top:50%;left:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--p)}
-.vtime{font-size:12px;color:var(--mute);min-width:32px;text-align:right}
+.att.voice{display:flex;align-items:center;gap:6px;width:min(290px,68vw);padding:4px 0 0}
+.vplay{width:36px;height:40px;flex:none;border:0;background:none;color:var(--mute);padding:0;cursor:pointer}
+.vplay .ic{width:34px;height:34px}
+.vmid{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-top:12px}
+.vtrack{position:relative;height:26px;display:flex;align-items:center;gap:2px;cursor:pointer}
+.vtrack i{flex:1;min-width:2px;border-radius:2px;background:light-dark(#c7bedc,#5b4d8a)}
+.vtrack i.done{background:var(--p)}
+.vdot{position:absolute;top:50%;left:0;width:13px;height:13px;margin:-6.5px 0 0 -3px;border-radius:50%;background:var(--ok)}
+.vtime{font-size:12px;color:var(--mute);line-height:1}
+.vface{position:relative;flex:none;margin-left:6px}
+.vface .av{width:52px;height:52px;font-size:18px}
+.vmic{position:absolute;left:-6px;bottom:-2px;width:20px;height:20px;color:var(--ok)}
+.vmic .ic{width:20px;height:20px}
+.msg:has(.att.voice)>.tm{margin-top:-15px}
 /* Videos (18 Dec 2026) */
 #app.vmode{height:var(--vvh,100dvh);min-height:0;overflow:hidden}
 #app.vmode .bd{flex:1;min-height:0;padding:0;overflow:hidden;background:#0d0820;position:relative}
@@ -804,8 +810,8 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .vstage{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);aspect-ratio:16/9;background:#000}
 .vslide.short .vstage{top:0;bottom:0;transform:none;aspect-ratio:auto}
 .vstage img,.vstage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
-.vplay{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff}
-.vplay .ic{width:40px;height:40px}
+.vposter{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff}
+.vposter .ic{width:40px;height:40px}
 .vrail{position:absolute;right:6px;bottom:96px;z-index:3;display:flex;flex-direction:column;gap:14px;align-items:center}
 .vrail button,.vrail .vstat{border:0;background:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.6);padding:0}
 .vrail .rb{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center}
@@ -1300,13 +1306,22 @@ function drawAttachment(m) {
     else { pic.classList.add('loading'); pic.append(spinner('sm')); photoBlob(path).then(u => { pic.classList.remove('loading'); show(u); }, () => { pic.classList.remove('loading'); failed(); }); }
     wrap.append(pic);
   } else if (m.kind === 'voice') {
-    // Like WhatsApp: a round play button, a line that fills as it plays, and the length (18 Dec 2026).
+    // Like WhatsApp (18 Dec 2026, Imam's screenshot): play triangle, a dot on sound bars that fill as it plays,
+    // the length under the bars, and the sender's photo with a small mic on the right.
     const len = (label.match(/\d+:\d\d/) || ['0:00'])[0];
     const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-    const fill = h('span', { class: 'vfill' }), dot = h('span', { class: 'vdot' }), time = h('span', { class: 'vtime' }, len);
-    const track = h('span', { class: 'vtrack' }, fill, dot);
+    let seed = 0; for (const ch of String(m.id)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const bars = Array.from({ length: 30 }, (_, i) => { seed = (seed * 1103515245 + 12345) >>> 0; const v = 0.25 + (seed % 1000) / 1333; return h('i', { style: 'height:' + Math.round((i % 7 === 3 ? 0.3 : v) * 100) + '%' }); });
+    const dot = h('span', { class: 'vdot' }), time = h('span', { class: 'vtime' }, len);
+    const track = h('span', { class: 'vtrack' }, ...bars, dot);
+    const who = S.members.get(m.sender_id) || (m.sender_id === S.me?.user_id ? S.me : null);
     let au = null;
-    const paint = () => { const p = au && au.duration ? au.currentTime / au.duration : 0; fill.style.width = (p * 100) + '%'; dot.style.left = (p * 100) + '%'; time.textContent = au && !au.paused ? fmt(au.currentTime) : len; };
+    const paint = () => {
+      const p = au && au.duration ? au.currentTime / au.duration : 0;
+      dot.style.left = (p * 100) + '%';
+      bars.forEach((b, i) => b.classList.toggle('done', (i + 0.5) / bars.length <= p));
+      time.textContent = au && (!au.paused || au.currentTime) ? fmt(au.currentTime) : len;
+    };
     const play = h('button', { class: 'vplay', 'aria-label': 'Play voice note', onclick: () => busy(play, async () => {
       if (!au) {
         au = new Audio(await OH.fileLink(a.storage_path)); au.preload = 'auto';
@@ -1319,7 +1334,7 @@ function drawAttachment(m) {
     }) }, icon('play'));
     track.addEventListener('click', e => { if (!au || !au.duration) return; const r = track.getBoundingClientRect(); au.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * au.duration; paint(); });
     wrap.classList.add('voice');
-    wrap.append(play, track, time);
+    wrap.append(play, h('span', { class: 'vmid' }, track, time), h('span', { class: 'vface' }, avatar(who, who?.display_name || '?', { bg: 'var(--p)' }), h('span', { class: 'vmic' }, icon('mic'))));
   } else {
     const icon = a.mime === 'application/pdf' ? '📄 PDF' : a.mime.includes('word') ? '📝 Word' : '📊 Excel';
     const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
@@ -2031,7 +2046,7 @@ function videoSlide(v) {
 function posterOn(s) {
   const v = s._v;
   s._stage.replaceChildren(h('img', { src: OH.videoThumb(v.youtube_id), alt: '', loading: 'lazy' }),
-    h('button', { class: 'vplay', 'aria-label': 'Play ' + v.title, onclick: () => { V.sound = true; playSlide(s); } }, icon('play')));
+    h('button', { class: 'vposter', 'aria-label': 'Play ' + v.title, onclick: () => { V.sound = true; playSlide(s); } }, icon('play')));
 }
 function activateSlide(s) {
   if (V.active === s) return;
