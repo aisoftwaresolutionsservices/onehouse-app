@@ -263,6 +263,28 @@ function schoolAppButton(big = false) {
   return h('a', { class: big ? 'btn ghost wide' : 'appbtn', href: url, target: '_blank', rel: 'noopener noreferrer',
                   title: 'Results, attendance and fees are in the school app' }, big ? 'Open the school app (results, attendance, fees)' : 'School app ↗');
 }
+// Styles for the newer pieces (photo previews, the three-dot menu, the round new-chat button) ship with
+// this file, so a phone that still holds an older index.html never shows them unstyled (18 Dec 2026 fix).
+(function uiStyle() {
+  if (document.getElementById('oh-ui')) return;
+  const st = document.createElement('style'); st.id = 'oh-ui';
+  st.textContent = `
+.pic{width:min(260px,100%);border-radius:10px;overflow:hidden}.pic.loading{height:170px;display:grid;place-items:center;background:rgba(127,127,127,.15)}
+.pic .photo{width:100%;max-height:320px;object-fit:cover}
+.viewer{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:12px;cursor:zoom-out}.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer-x{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px}
+.ab .kebab{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:26px;line-height:44px;text-align:center;margin-right:-6px;-webkit-appearance:none;appearance:none}
+.ab .kebab:active{background:rgba(255,255,255,.18)}
+.menu-cover{position:fixed;inset:0;z-index:9;background:transparent}
+.menu{position:absolute;top:calc(10px + env(safe-area-inset-top));right:max(8px,calc(50vw - 312px));min-width:210px;background:var(--bg,#fff);color:var(--ink,#1b1430);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px 0;display:flex;flex-direction:column}
+.menu button{display:block;width:100%;background:none;border:0;border-radius:0;color:inherit;text-align:left;font:16px/1.3 Inter,system-ui,sans-serif;padding:13px 20px;min-height:48px;-webkit-appearance:none;appearance:none}
+.menu button:active,.menu button:focus-visible{background:rgba(127,127,127,.14);outline:none}
+.fab{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));right:max(18px,calc(50vw - 302px));width:58px;height:58px;border-radius:50%;border:0;padding:0;background:var(--p,#5b2fd4);color:#fff;font-size:26px;line-height:58px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:3;-webkit-appearance:none;appearance:none}
+.fab:active{filter:brightness(.92)}
+.bd:has(.fab){padding-bottom:96px}`;
+  document.head.append(st);
+})();
+
 // Laid out like WhatsApp (18 Dec 2026, Imam): Chats is the home screen; everything else, the admin
 // pages included, sits in the three-dot menu at the top right and opens with a back arrow.
 function frame(title, sub, body, backTo) {
@@ -276,6 +298,8 @@ function frame(title, sub, body, backTo) {
   return [bar, h('main', { class: 'bd' }, body)];
 }
 function openMenu() {
+  const open = document.querySelector('.menu-cover');
+  if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
     ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ['Settings', () => go('me')]];
@@ -287,7 +311,7 @@ function openMenu() {
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 async function go(tab) {
-  stopChat(); S.tab = tab;
+  stopChat(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
   const screens = { chats: tabChats, members: tabMembers, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
