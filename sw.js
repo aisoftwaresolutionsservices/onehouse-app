@@ -1,7 +1,7 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v12';
-const SHELL = ['./', './index.html', './app.js', './app.js?v=12', './onehouse-core.js?v=12', './config.js', './manifest.webmanifest',
+const CACHE = 'onehouse-v13';
+const SHELL = ['./', './index.html', './app.js', './app.js?v=13', './onehouse-core.js?v=13', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './img/minhaj-logo.webp', './img/ais-logo-264.webp'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });   // 'reload' skips the browser's old copies
@@ -23,7 +23,8 @@ self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { /* plain alert */ }
   e.waitUntil(self.registration.showNotification(d.title || 'One House', {
     body: d.body || 'You have a new message', icon: './icons/icon-192.png', badge: './icons/icon-192.png',
-    tag: d.tag || 'onehouse', renotify: true, data: { chat: d.chat || '' }
+    tag: d.tag || 'onehouse', renotify: true, silent: false,         // never silent: the phone plays its alert sound
+    vibrate: [200, 100, 200], timestamp: Date.now(), data: { chat: d.chat || '' }
   }));
 });
 // Tapping the alert opens One House at that chat (or brings the open app to the front).
