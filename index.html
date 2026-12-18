@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="One House">
 <!-- Only this site, Supabase and the supabase-js file may load anything. Pictures and voice notes come
      from Supabase signed links. Change YOUR-PROJECT-REF to your project (guide 6.1). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; img-src 'self' https://*.supabase.co data: blob:; media-src 'self' https://*.supabase.co blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://www.googleapis.com; frame-src https://accounts.google.com/gsi/; img-src 'self' https://*.supabase.co data: blob:; media-src 'self' https://*.supabase.co blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; object-src 'none'; base-uri 'self'; frame-ancestors 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#120a2e);--ink:light-dark(#1b1430,#eeeaff);--mute:light-dark(#5d567a,#b3abd6);

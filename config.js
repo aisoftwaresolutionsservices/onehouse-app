@@ -9,3 +9,8 @@ export const APP_LINK = 'https://aisoftwaresolutionsservices.github.io/onehouse-
 // Phone alerts (guide 6.4): the PUBLIC half of the alert key pair, made inside Supabase on 18 Dec 2026.
 // The private half stays in Supabase Vault and never comes here.
 export const VAPID_PUBLIC_KEY = 'BEfRsyEZy9Mg2z1CYz5FGt9AN_oZJbDwITPrCZZM9B0JdgY_eRXqBGxKd4HdK1r34cv6pOZSxd4cBModUmSumpI';
+
+// Google Drive backup (Me > Back up my chats). Paste the OAuth "Client ID" from Google Cloud here, e.g.
+// '1234567890-abc123.apps.googleusercontent.com'. It is a public id, not a secret. Leave '' until then:
+// the Backup button still works with "Save a copy to this phone".
+export const GOOGLE_CLIENT_ID = '';

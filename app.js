@@ -583,6 +583,7 @@ async function tabMe() {
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => pick.click() }, S.me.photo_path ? 'Change photo' : 'Add a photo (optional)'),
       S.me.photo_path ? h('button', { class: 'btn ghost', onclick: () => busy(null, async () => { if (!await ask('Remove your photo?', 'Remove', true)) return; await OH.removeMyPhoto(); S.me.photo_path = null; drawPhoto(); toast('Photo removed'); }) }, 'Remove photo') : null, pick),
     alertBox,
+    backupBox(),
     schoolAppButton(true),
     kids.length ? h('h3', {}, 'My children') : null,
     kids.map(k => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, k.full_name), h('span', { class: 'l' }, k.class_name)),
@@ -689,6 +690,31 @@ async function incomingCall(p) {
 function callCancelled(callId) {
   if (S.incoming?.call_id !== callId) return;
   const name = S.incoming.name; S.incoming.close(); toast('Missed call from ' + name);
+}
+
+
+// ---------- My backup (Me tab): my own chats and files, to my own Google Drive or this phone ----------
+function backupBox() {
+  const step = h('p', { class: 'note', 'aria-live': 'polite' });
+  const nameOf = id => id === S.me.user_id ? S.me.display_name : (S.members.get(id)?.display_name || 'Former member');
+  const make = () => OH.buildBackup(S.house.name, S.chats.map(c => ({ id: c.id, name: chatName(c), kind: c.kind })), nameOf, t => { step.textContent = t; });
+  const done = r => { step.textContent = `Backup made${r.skipped ? `. ${r.skipped} file(s) were too big or could not be read and were left out` : ''}.`; };
+  const toDrive = h('button', { class: 'btn wide', onclick: () => busy(toDrive, async () => {
+    const token = await OH.driveAccess();                      // first, while the tap still counts
+    const r = await make();
+    step.textContent = 'Sending to your Google Drive…';
+    await OH.saveToDrive(token, r.blob, r.name);
+    done(r); toast('Backed up to your Google Drive, folder "One House backups"');
+  }) }, 'Back up to my Google Drive');
+  const toPhone = h('button', { class: 'btn ghost wide', onclick: () => busy(toPhone, async () => {
+    const r = await make();
+    const how = await OH.saveToPhone(r.blob, r.name);
+    if (how === 'cancelled') { step.textContent = 'Not saved.'; return; }
+    done(r); toast(how === 'shared' ? 'Backup handed to your phone' : 'Backup downloaded');
+  }) }, 'Save a copy to this phone');
+  return h('div', { class: 'card' }, h('h3', {}, 'Back up my chats'),
+    h('p', { class: 'note' }, 'Your chats are already kept safe by the school. This makes your own copy of the chats and files you can see here in ' + S.house.name + '.'),
+    OH.driveBackupReady() ? toDrive : null, toPhone, step);
 }
 
 boot();

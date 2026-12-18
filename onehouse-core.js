@@ -3,7 +3,7 @@
 // Your project details live in config.js. Every rule that matters (who may read, post, invite...)
 // is enforced by the database (RLS and the checked actions), never only by this file.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_LINK, VAPID_PUBLIC_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_LINK, VAPID_PUBLIC_KEY, GOOGLE_CLIENT_ID } from './config.js';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);   // keeps people signed in: it renews the session by itself
 export const configured = !SUPABASE_URL.includes('YOUR-PROJECT-REF');     // false until config.js is filled in
@@ -423,6 +423,136 @@ export async function fileLink(path) {                       // a link that work
   const { data, error } = await sb.storage.from('attachments').createSignedUrl(path, 300);
   if (error) throw new Error('The file could not be opened: ' + error.message);
   return data.signedUrl;
+}
+
+// ---------- 5b. My backup: my own chats and files, to my own Google Drive or my phone ----------
+// Everything is already kept safe centrally in the school's One House; this is each person's own copy,
+// like a WhatsApp backup. It holds only what the database lets this person read (the same rules as the app).
+// The copy is one .zip file: chats.html (open it to read), chats.json (for a future restore) and files/.
+// Google Drive: only the "drive.file" permission, so One House can see and change ONLY the files it made,
+// never anything else in the person's Drive. It needs GOOGLE_CLIENT_ID in config.js (a public id, not a secret).
+export const driveBackupReady = () => !!GOOGLE_CLIENT_ID;
+const BACKUP_MAX = 150 * 1024 * 1024;                          // stop adding files after 150 MB (phone memory)
+const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const safeName = t => String(t || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 60);
+
+async function allMessages(conversationId) {                 // every message I may read in one chat, oldest first
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('messages')
+      .select('id, sender_id, kind, body, created_at, deleted_at')
+      .eq('conversation_id', conversationId).order('created_at', { ascending: true }).range(from, from + 999);
+    fail(error); out.push(...data);
+    if (data.length < 1000) break;
+  }
+  const ids = out.filter(m => ['photo', 'file', 'voice'].includes(m.kind)).map(m => m.id);
+  const byMsg = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await sb.from('attachments').select('message_id, storage_path, mime, size_bytes').in('message_id', ids.slice(i, i + 200));
+    (data || []).forEach(a => { byMsg[a.message_id] = a; });
+  }
+  out.forEach(m => { m.attachment = byMsg[m.id] || null; });
+  return out;
+}
+
+// Build the .zip. chats = [{id, name, kind}], nameOf(user_id) -> display name. onStep(text) shows progress.
+export async function buildBackup(houseName, chats, nameOf, onStep = () => {}) {
+  const { default: JSZip } = await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm');
+  const zip = new JSZip(), when = new Date();
+  const json = { app: 'One House', house: houseName, made_at: when.toISOString(), chats: [] };
+  let html = '', total = 0, skipped = 0, n = 0;
+  for (const c of chats) {
+    onStep(`Reading ${++n} of ${chats.length}: ${c.name}`);
+    const msgs = await allMessages(c.id);
+    const rows = [];
+    for (const m of msgs) {
+      let file = null;
+      if (m.attachment && !m.deleted_at) {
+        const a = m.attachment, ext = (a.storage_path.split('.').pop() || 'bin').slice(0, 5);
+        if (total + (a.size_bytes || 0) > BACKUP_MAX) skipped++;
+        else {
+          try {
+            const res = await fetch(await fileLink(a.storage_path));
+            if (res.ok) {
+              const blob = await res.blob(); total += blob.size;
+              file = `files/${safeName(c.name)}/${m.created_at.slice(0, 10)}-${m.id.slice(0, 8)}.${ext}`;
+              zip.file(file, blob, { binary: true, compression: 'STORE' });
+            } else skipped++;
+          } catch { skipped++; }
+        }
+      }
+      const who = nameOf(m.sender_id);
+      rows.push({ at: m.created_at, from: who, kind: m.kind, text: m.deleted_at ? null : m.body, file });
+    }
+    json.chats.push({ name: c.name, kind: c.kind, messages: rows });
+    html += `<h2>${esc(c.name)}</h2>` + (rows.length ? rows.map(r =>
+      `<p><b>${esc(r.from)}</b> <small>${esc(new Date(r.at).toLocaleString())}</small><br>${r.text == null ? '<i>(deleted)</i>' : esc(r.text)}` +
+      (r.file ? ` <a href="${esc(r.file)}">${esc(r.kind === 'voice' ? 'voice note' : r.kind)}</a>` : '') + '</p>').join('') : '<p><i>No messages</i></p>');
+  }
+  zip.file('chats.json', JSON.stringify(json, null, 1));
+  zip.file('chats.html', `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">` +
+    `<title>One House backup</title><style>body{font:15px system-ui;max-width:760px;margin:auto;padding:16px}h2{color:#2b1673;border-bottom:1px solid #ddd}small{color:#777}</style>` +
+    `<h1>${esc(houseName)} · One House backup</h1><p>Made ${esc(when.toLocaleString())}. Files are in the files folder of this zip.</p>${html}`);
+  onStep('Packing the backup…');
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  const name = `OneHouse-${safeName(houseName).replace(/ /g, '-')}-${when.toISOString().slice(0, 10)}.zip`;
+  return { blob, name, skipped, files: total };
+}
+
+// Google sign-in for Drive only (Google Identity Services). Call it straight from the button tap, BEFORE
+// the slow work, or the phone blocks the Google window. Returns an access token that lasts about an hour.
+let gisLoaded = null;
+export function driveAccess() {
+  gisLoaded = gisLoaded || new Promise((ok, bad) => {
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = ok; s.onerror = () => { gisLoaded = null; bad(new Error('Google could not be reached. Check the internet.')); };
+    document.head.append(s);
+  });
+  return gisLoaded.then(() => new Promise((ok, bad) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: 'https://www.googleapis.com/auth/drive.file', prompt: '',
+      callback: r => (r?.access_token && google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/drive.file')
+        ? ok(r.access_token) : bad(new Error('Google Drive was not allowed, so nothing was saved.'))),
+      error_callback: () => bad(new Error('The Google window was closed, so nothing was saved.'))
+    });
+    client.requestAccessToken();
+  }));
+}
+// Put the zip in a "One House backups" folder in the person's own Drive (a folder One House made itself).
+export async function saveToDrive(token, blob, name) {
+  const api = (url, opt = {}) => fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
+  const q = encodeURIComponent("name = 'One House backups' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  let r = await api(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&spaces=drive`);
+  if (!r.ok) throw new Error('Google Drive said no (' + r.status + ').');
+  let folder = (await r.json()).files?.[0]?.id;
+  if (!folder) {
+    r = await api('https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'One House backups', mimeType: 'application/vnd.google-apps.folder' }) });
+    if (!r.ok) throw new Error('The backup folder could not be made in Google Drive (' + r.status + ').');
+    folder = (await r.json()).id;
+  }
+  r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', { method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/zip', 'X-Upload-Content-Length': String(blob.size) },
+    body: JSON.stringify({ name, parents: [folder], mimeType: 'application/zip' }) });
+  const where = r.headers.get('Location');
+  if (!r.ok || !where) throw new Error('Google Drive did not accept the backup (' + r.status + ').');
+  r = await fetch(where, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: blob });
+  if (!r.ok) throw new Error('The upload to Google Drive stopped (' + r.status + '). Try again on a better connection.');
+  return true;
+}
+// No Google set up yet, or the person prefers: hand the zip to the phone (Share sheet, so they can pick
+// Drive, WhatsApp to themselves, Files...) or download it on a computer.
+export async function saveToPhone(blob, name) {
+  const file = new File([blob], name, { type: 'application/zip' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return 'shared'; }
+    catch (e) { if (e?.name === 'AbortError') return 'cancelled'; }
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return 'downloaded';
 }
 
 // ---------- 6. Admin actions ----------
