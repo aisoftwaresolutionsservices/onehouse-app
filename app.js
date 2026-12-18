@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=16';
+import * as OH from './onehouse-core.js?v=17';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -66,6 +66,9 @@ const S = { houses: [], house: null, me: null, members: new Map(), chats: [], un
             ringLive: null, call: null, incoming: null };
 const isAdmin = () => OH.isAdminRole(S.me?.role);
 const isParent = () => S.me?.role === 'parent';
+// Class groups (18 Dec 2026, Imam): the class master runs the class group; school admins run every group.
+const isGroupAdmin = c => !!c && c.kind === 'group' && (isAdmin() || (!!c.class_name && c.class_master === S.me?.user_id && !isParent()));
+const person = id => S.members.get(id) || S.groupPeople?.get(id);   // names inside an open group too
 // How a person is shown: names only. Staff also see which child a parent belongs to.
 const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of ' + S.kids.get(p.user_id) : (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : '');
 const chatName = c => c.kind === 'direct' ? (c.name.split(' and ').find(n => n !== S.me?.display_name) || c.name) : c.name;
@@ -86,7 +89,7 @@ function chatHeader() {                                        // the line under
   sub.classList.toggle('live', !!typers.length);
   if (typers.length) {
     if (S.chat.kind === 'direct') sub.textContent = 'typing…';
-    else sub.textContent = (S.members.get(typers[0])?.display_name?.split(' ')[0] || 'Someone') + (typers.length > 1 ? ' and others are' : ' is') + ' typing…';
+    else sub.textContent = (person(typers[0])?.display_name?.split(' ')[0] || 'Someone') + (typers.length > 1 ? ' and others are' : ' is') + ' typing…';
     return;
   }
   const others = S.chatPeople.filter(u => u !== S.me.user_id);
@@ -98,7 +101,7 @@ function typingBubble() {                                      // three moving d
   const box = document.querySelector('.typing-row'); if (!box) return;
   const typers = [...S.typers.keys()];
   if (!typers.length) return box.replaceChildren();
-  const name = S.chat?.kind === 'direct' ? null : (S.members.get(typers[0])?.display_name || 'Someone');
+  const name = S.chat?.kind === 'direct' ? null : (person(typers[0])?.display_name || 'Someone');
   box.replaceChildren(h('div', { class: 'msg typing', 'aria-label': (name || 'They') + ' typing' },
     name && h('div', { class: 'who' }, name), h('span', { class: 'dots' }, h('i'), h('i'), h('i'))));
   const m = $('.bd'); if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 160) m.scrollTop = m.scrollHeight;
@@ -527,6 +530,10 @@ function schoolAppButton(big = false) {
 .tag{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:2px 7px;border-radius:99px;background:var(--pl,#efe9ff);color:var(--p,#5b34d6)}
 .tag.t-parent{background:rgba(23,138,85,.14);color:var(--ok,#178a55)}.tag.t-admin{background:rgba(245,179,1,.22);color:#7a5600}
 .tag.t-off{background:var(--deep,#2b1673);color:#fff}
+.tag.t-warn{background:rgba(214,69,65,.14);color:#b3261e}
+.ab .tt.tap{cursor:pointer}
+.banner.tapline{display:block;width:calc(100% - 16px);margin:8px;text-align:left;border:0;font:inherit;cursor:pointer}
+.classrow .grow select{display:block;margin-top:6px;width:100%;max-width:340px;padding:8px;border-radius:10px;border:1px solid var(--line,#ddd);font:inherit;background:#fff}
 .sec{font-size:13px;font-weight:700;color:var(--mute,#6b6480);margin:14px 8px 4px;text-transform:none}
 .tabs{position:sticky;bottom:0;z-index:2;display:flex;background:var(--bg,#fff);border-top:1px solid var(--line,#e4def5);padding-bottom:env(safe-area-inset-bottom)}
 .tabs button{flex:1;min-height:60px;border:0;border-radius:0;background:none;color:var(--mute,#6b6480);font:600 13px/1.2 Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;-webkit-appearance:none;appearance:none}
@@ -645,7 +652,7 @@ function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
-    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Settings', () => go('me')]];
   const key = e => { if (e.key === 'Escape') close(); };
@@ -657,7 +664,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
-  const screens = { chats: tabChats, calls: tabCalls, members: tabMembers, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { chats: tabChats, calls: tabCalls, members: tabMembers, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
@@ -707,7 +714,7 @@ async function tabChats() {
   const lastAt = c => S.previews?.[c.id]?.created_at || c.created_at || '';
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
-  const body = [houseBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), await noMasterBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
@@ -759,6 +766,7 @@ async function openChat(c) {
     state = (await OH.subscription(S.house.id).catch(() => ({ state: 'active' }))).state;
     S.msgs = await OH.loadMessages(c.id);
     S.chatPeople = await OH.chatMembers(c.id).catch(() => []);
+    S.groupPeople = c.kind === 'group' ? new Map((await OH.groupPeople(c.id).catch(() => [])).map(p => [p.user_id, p])) : null;
   } catch (e) { toast(e.message, true); return go('chats'); }
   if (S.chat !== c) return;                                       // they left while it loaded
   OH.markRead(c.id); S.unread[c.id] = 0;
@@ -772,14 +780,20 @@ async function openChat(c) {
   draw();
   const parentsApart = !isParent() || c.kind === 'direct' || await OH.canPost(c.id);   // the database has the last word
   const canPost = state !== 'expired' && (!S.house.locked || isAdmin()) && parentsApart &&
-                  (!c.admins_only || isAdmin() || (S.me.role === 'bursar' && c.kind === 'announcement'));
+                  (!c.admins_only || isAdmin() || isGroupAdmin(c) || (S.me.role === 'bursar' && c.kind === 'announcement'));
   const why = state === 'expired' ? 'The subscription has ended, so the house is read-only. Old messages stay.'
             : !parentsApart ? 'The school speaks here and parents read. To reply, message the school privately from Chats.'
             : S.house.locked && !isAdmin() ? 'The school has locked the house for now. You can read, not post.'
-            : c.admins_only && !isAdmin() && S.me.role !== 'bursar' ? 'Only the school admins post here.' : null;
-  const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : (c.admins_only ? 'Only admins post' : 'Group chat');
+            : c.admins_only && !isGroupAdmin(c) && !isAdmin() && S.me.role !== 'bursar' ? (c.class_name ? 'Only the class master and the school admins can send here for now.' : 'Only the school admins post here.') : null;
+  const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : (c.admins_only ? 'Only admins can send' : c.class_name ? 'Class group · tap for info' : 'Group chat · tap for info');
   const [bar, main] = frame(chatName(c), sub, [state === 'grace' ? h('p', { class: 'banner b-warn' }, 'The subscription payment is late. Posting stops when the grace days end.') : null, list, h('div', { class: 'typing-row', 'aria-live': 'polite' })], () => go('chats'));
   main.classList.add('wm');                                       // the faint ais pattern behind the chat
+  if (c.kind === 'group') {                                       // tap the name for group info, like WhatsApp
+    const tt = bar.querySelector('.tt');
+    tt.classList.add('tap'); tt.setAttribute('role', 'button'); tt.setAttribute('tabindex', '0');
+    tt.addEventListener('click', () => groupInfo(c));
+    tt.addEventListener('keydown', e => { if (e.key === 'Enter') groupInfo(c); });
+  }
   const headWho = c.kind === 'direct' ? S.members.get(S.chatPeople.find(u => u !== S.me.user_id)) : null;
   if (headWho) {                                                  // their photo beside the name, like WhatsApp; tap to see it big
     const pic = avatar(headWho, chatName(c));
@@ -813,7 +827,7 @@ function stopChat() {
   S.live?.stop(); S.live = null; S.here = new Set();
   for (const t of S.typers.values()) clearTimeout(t); S.typers = new Map();
   if (S.recorder) { S.recorder.cancel(); S.recorder = null; }
-  S.setReply = null;
+  S.setReply = null; S.groupPeople = null;
 }
 
 // ---------- Reply to a message, like WhatsApp (18 Dec 2026) ----------
@@ -821,7 +835,7 @@ function stopChat() {
 // shows what you are answering, with ✕ to cancel. The sent reply carries the original inside its bubble;
 // tap that to jump to the original. The database refuses a reply to a message from another chat.
 const quoteCache = new Map();                                     // older originals fetched once while the app is open
-const quoteName = q => !q ? '' : q.sender_id === S.me.user_id ? 'You' : (S.members.get(q.sender_id)?.display_name || 'Former member');
+const quoteName = q => !q ? '' : q.sender_id === S.me.user_id ? 'You' : (person(q.sender_id)?.display_name || 'Former member');
 function quoteText(q) {
   if (!q) return 'Original message';
   if (q.deleted_at) return 'This message was deleted.';
@@ -875,7 +889,7 @@ function swipeToReply(box, m) {
 
 function drawMessage(m) {
   const mine = m.sender_id === S.me.user_id;
-  const who = S.members.get(m.sender_id);
+  const who = person(m.sender_id);
   const box = h('article', { 'data-id': m.id, class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') + (m.sending ? ' sending' : '') + (m.fresh ? ' fresh' : '') });
   if (!mine) box.append(h('div', { class: 'who' }, who?.display_name || 'Former member', who && h('span', { class: 'role' }, labelFor(who))));
   if (m.deleted_at) { box.append(h('p', { class: 'del' }, 'This message was deleted.')); return box; }
@@ -899,9 +913,11 @@ function drawMessage(m) {
     const seen = h('button', { class: 'link', onclick: async () => { const n = await OH.seenBy(m.id); seen.replaceWith(h('span', { class: 'note' }, n == null ? '' : 'Seen by ' + n)); } }, 'Seen by…');
     acts.append(seen);
   }
-  if (mine && !m.queued && !m.sending) acts.append(h('button', { class: 'link', onclick: async () => {
-    if (!await ask('Delete this message for everyone?', 'Delete', true)) return;
-    await busy(null, async () => { await OH.deleteMyMessage(m.id); m.deleted_at = new Date().toISOString(); m.body = null; openChat(S.chat); });
+  const canDel = !m.queued && !m.sending && (mine || isGroupAdmin(S.chat));   // the class master and admins can delete any message in a group
+  if (canDel) acts.append(h('button', { class: 'link', onclick: async () => {
+    const q = mine ? 'Delete this message for everyone?' : `Delete this message from ${who?.display_name || 'this member'} for everyone? It is noted in the security log.`;
+    if (!await ask(q, 'Delete', true)) return;
+    await busy(null, async () => { await (mine ? OH.deleteMyMessage(m.id) : OH.groupDeleteMessage(m.id)); m.deleted_at = new Date().toISOString(); m.body = null; openChat(S.chat); });
   } }, 'Delete'));
   if (acts.childNodes.length) box.append(acts);
   return box;
@@ -1173,6 +1189,79 @@ async function approveSheet(r) {
     h('p', { class: 'note' }, 'No typing needed. Only Teacher or Parent can be asked for; you can change a role later by inviting again.'), ok,
     h('button', { class: 'btn ghost wide', onclick: () => go('members') }, 'Back')], () => go('members')));
 }
+// ---------- Group info (18 Dec 2026): who is in the group, the class master, and the group admin tools ----------
+async function groupInfo(c) {
+  stopChat();
+  const people = await OH.groupPeople(c.id).catch(e => { toast(e.message, true); return []; });
+  const boss = isGroupAdmin(c);
+  const master = people.find(p => p.is_master);
+  const head = h('div', { class: 'card' }, h('h3', {}, chatName(c)),
+    c.class_name ? h('p', {}, 'Class group for ', h('strong', {}, c.class_name), '. Class master: ', master ? h('strong', {}, master.display_name) : h('em', {}, 'not chosen yet')) : h('p', {}, 'Group chat'),
+    h('p', { class: 'note' }, people.length + (people.length === 1 ? ' member' : ' members') + (c.admins_only ? ' · only admins can send' : ' · everyone can send')));
+  const tools = [];
+  if (boss) {
+    const sw = h('button', { class: 'btn wide' + (c.admins_only ? '' : ' ghost'), onclick: async () => {
+      const on = !c.admins_only;
+      if (!await ask(on ? 'Only admins can send? Parents and other members can still read.' : 'Let everyone in the group send again?', on ? 'Only admins' : 'Everyone can send', false)) return;
+      await busy(sw, async () => { await OH.setGroupAdminsOnly(c.id, on); c.admins_only = on; const l = S.chats.find(x => x.id === c.id); if (l) l.admins_only = on; toast(on ? 'Only admins can send now' : 'Everyone can send now'); groupInfo(c); });
+    } }, c.admins_only ? 'Let everyone send again' : 'Only admins can send');
+    tools.push(h('div', { class: 'card' }, h('h3', {}, 'Group settings'),
+      h('p', { class: 'note' }, c.class_name ? 'You run this group as ' + (isAdmin() ? 'a school admin' : 'the class master') + '. You can delete any message (open the chat and tap Delete under it), remove a member, and switch who can send.' : 'You can delete any message, remove a member, and switch who can send.'),
+      sw, isAdmin() && c.class_name ? h('button', { class: 'link', onclick: () => go('classes') }, 'Change the class master') : null));
+  }
+  const rows = people.map(p => {
+    const acts = h('div', { class: 'macts' });
+    if (boss && !p.is_master && p.user_id !== S.me.user_id)
+      acts.append(h('button', { class: 'link danger', onclick: async () => {
+        if (!await ask(`Remove ${p.display_name} from ${chatName(c)}? They stay in the house, but leave this group.`, 'Remove', true)) return;
+        await busy(null, async () => { await OH.groupRemoveMember(c.id, p.user_id); toast('Removed from the group'); groupInfo(c); });
+      } }, 'Remove'));
+    return h('div', { class: 'row' }, avatar(p, null, { bg: 'var(--p)' }),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.user_id === S.me.user_id ? 'You' : p.display_name, ' ', p.is_master ? h('span', { class: 'tag t-admin' }, 'Class master') : roleTag(p.role)),
+        h('span', { class: 'l' }, p.title || (TAG[p.role] || ''))), acts);
+  });
+  show(...frame(chatName(c), 'Group info', [head, ...tools, h('h3', {}, 'Members'), ...rows], () => openChat(c)));
+}
+
+// ---------- Classes and class masters (admins): every class gets a class master from the start ----------
+async function noMasterBanner() {
+  if (!isAdmin()) return null;
+  const list = await OH.classList(S.house.id).catch(() => []);
+  const missing = list.filter(r => !r.class_master);
+  if (!missing.length) return null;
+  return h('button', { class: 'banner b-warn tapline', onclick: () => go('classes') },
+    (missing.length === 1 ? missing[0].class_name + ' has' : missing.length + ' classes have') + ' no class master yet. Tap to choose.');
+}
+async function tabClasses() {
+  if (!isAdmin()) throw new Error('Only the school admins can choose class masters.');
+  const [list, people] = await Promise.all([OH.classList(S.house.id), OH.listMembers(S.house.id)]);
+  S.members = new Map(people.map(p => [p.user_id, p]));
+  const staff = people.filter(p => p.status === 'active' && p.role !== 'parent').sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const missing = list.filter(r => !r.class_master).length;
+  const rows = list.map(r => {
+    const pick = h('select', { 'aria-label': 'Class master for ' + r.class_name },
+      h('option', { value: '' }, '— Choose the class master —'),
+      ...staff.map(p => h('option', { value: p.user_id }, p.display_name + (p.title ? ' · ' + p.title : ''))));
+    pick.value = r.class_master || '';
+    pick.addEventListener('change', async () => {
+      const u = pick.value || null, name = u ? S.members.get(u)?.display_name : null;
+      const q = u ? `Make ${name} the class master of ${r.class_name}? They run the ${r.class_name} class group.` + (r.class_master ? ` ${r.master_name || 'The old class master'} stops running it and leaves the group.` : '')
+                  : `Clear the class master of ${r.class_name}? Only school admins will run the group until you choose one.`;
+      if (!await ask(q, u ? 'Make class master' : 'Clear', !u)) { pick.value = r.class_master || ''; return; }
+      await busy(pick, async () => { await OH.setClassMaster(S.house.id, r.class_name, u); await refreshChats().catch(() => {}); toast(u ? name + ' is now class master of ' + r.class_name : 'Class master cleared'); go('classes'); });
+    });
+    return h('div', { class: 'row classrow' },
+      h('span', { class: 'av', style: 'background:var(--p)' }, '🏫'),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, r.class_name, ' ', r.class_master ? null : h('span', { class: 'tag t-warn' }, 'No class master')),
+        h('span', { class: 'l' }, r.pupils + (r.pupils === 1 ? ' pupil' : ' pupils') + ' · ' + r.parents + (r.parents === 1 ? ' parent' : ' parents') + (r.conversation_id ? '' : ' · group made when you choose')), pick));
+  });
+  return frame('Classes', S.house.name, [
+    missing ? h('p', { class: 'banner b-warn' }, missing === 1 ? 'One class has no class master yet.' : missing + ' classes have no class master yet.') : null,
+    h('p', { class: 'note', style: 'padding:4px 8px' }, 'Each class has one group with its pupils\' parents. The class master you choose runs it: they can delete any message, remove a member, and switch the group to "Only admins can send". Parents talk to the class there; they still cannot chat with other parents privately.'),
+    list.length ? null : h('p', { class: 'note', style: 'padding:16px' }, 'No classes yet. Classes come from the pupils you add to the house.'),
+    ...rows, !staff.length ? h('p', { class: 'note' }, 'Invite your teachers first: only staff can be class masters.') : null]);
+}
+
 async function memberAct(question, yes, job, danger = true) {
   if (!await ask(question, yes, danger)) return;
   await busy(null, async () => { await job(); toast('Done'); go('members'); });

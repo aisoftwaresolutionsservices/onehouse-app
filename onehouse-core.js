@@ -122,7 +122,7 @@ export const isAdminRole = role => role === 'owner' || role === 'admin';
 // ---------- 3. Chats and messages ----------
 export async function listChats(houseId) {
   const { data, error } = await sb.from('conversations')
-    .select('id, name, kind, admins_only, created_at').eq('house_id', houseId).order('created_at');
+    .select('id, name, kind, admins_only, class_name, class_master, created_at').eq('house_id', houseId).order('created_at');
   fail(error); return data;
 }
 
@@ -711,6 +711,20 @@ export async function addToChat(conversationId, userIds) {
   const { error } = await sb.from('conversation_members')
     .insert(userIds.map(u => ({ conversation_id: conversationId, user_id: u })));
   fail(error, 'Only admins can add people to a chat.');
+}
+// Class groups (database step 16, 18 Dec 2026): each class has a group run by its class master.
+export async function classList(houseId) {
+  const { data, error } = await sb.rpc('class_list', { h: houseId }); fail(error); return data || [];
+}
+export async function setClassMaster(houseId, className, userId) {
+  const { data, error } = await sb.rpc('set_class_master', { h: houseId, p_class: className, p_user: userId || null });
+  fail(error); return data;
+}
+export const groupDeleteMessage = m => rpcOrFail('group_delete_message', { m });
+export const groupRemoveMember  = (c, u) => rpcOrFail('group_remove_member', { c, u });
+export const setGroupAdminsOnly = (c, on) => rpcOrFail('set_group_admins_only', { c, on_off: on });
+export async function groupPeople(conversationId) {           // names inside a group (a class group shows everyone in it)
+  const { data, error } = await sb.rpc('group_people', { c: conversationId }); fail(error); return data || [];
 }
 export async function chatMembers(conversationId) {
   const { data, error } = await sb.from('conversation_members')
