@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=30';
+import * as OH from './onehouse-core.js?v=31';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -860,7 +860,24 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .pf-open,.pf-waiting{background:light-dark(#fff8e1,#3a2f10)}
 .pf-note{font-size:13.5px;margin:6px 0}
 .pf input,.pf select{width:100%;margin:2px 0 8px}
-.pf-ask{border:0;background:none;color:var(--p);font:500 13.5px Roboto,system-ui,sans-serif;padding:6px 0 0;cursor:pointer}`;
+.pf-ask{border:0;background:none;color:var(--p);font:500 13.5px Roboto,system-ui,sans-serif;padding:6px 0 0;cursor:pointer}
+/* Premium child card (18 Dec 2026, Imam: "the photos looking premium") */
+.pf-card{margin:12px;padding:24px 16px 20px;border-radius:26px;text-align:center;color:#fff;background:radial-gradient(120% 90% at 50% 0%,#7a54f0 0%,var(--p) 45%,var(--deep) 100%);box-shadow:0 10px 28px rgba(43,22,115,.28)}
+.pf-photo{display:block;margin:0 auto 14px;width:176px;height:176px;border-radius:36px;object-fit:cover;border:4px solid rgba(255,255,255,.92);box-shadow:0 8px 22px rgba(0,0,0,.28);background:#fff;cursor:zoom-in}
+.pf-ini{display:grid;place-items:center;font-size:52px;font-weight:600;color:var(--p);cursor:default}
+.pf-card .pf-name{font-size:22px;font-weight:600;letter-spacing:.2px}
+.pf-chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0 4px}
+.pf-chips span{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);border-radius:99px;padding:4px 12px;font-size:13px}
+.pf-card .pf-sub{color:rgba(255,255,255,.85);margin-top:6px}
+.pf-sec{padding:14px 18px 6px;font-size:13px;font-weight:600;color:var(--p);text-transform:uppercase;letter-spacing:.6px}
+.pf-list{margin:0 12px 6px;border-radius:18px;overflow:hidden;background:var(--bg);box-shadow:0 1px 3px rgba(27,20,48,.12)}
+.pf-list .pf:last-child{border-bottom:0}
+.kidav{object-fit:cover;padding:0;border-radius:14px!important}
+.kidgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:12px}
+.kidcard{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;border-radius:22px;padding:14px 10px 14px;background:var(--bg);box-shadow:0 2px 10px rgba(43,22,115,.14);color:var(--ink);font:inherit;cursor:pointer}
+.kidpic{width:120px;height:120px;border-radius:28px;object-fit:cover;border:3px solid #fff;box-shadow:0 4px 14px rgba(43,22,115,.25);margin-bottom:6px;background:var(--pl)}
+.kidini{display:grid;place-items:center;font-size:36px;font-weight:600;color:var(--p)}
+.kidname{font-weight:600;font-size:15px;text-align:center}.kidclass{font-size:13px;color:var(--mute)}`;
   document.head.append(st);
 })();
 
@@ -2231,8 +2248,18 @@ async function tabChildren() {
   const list = await OH.childList(S.house.id);
   const admin = isAdmin();
   if (admin) list.sort((a, b) => b.waiting_fields - a.waiting_fields);
-  const rows = list.map(c => h('button', { class: 'crow', onclick: () => { S.childId = c.id; go('child'); } },
-    h('span', { class: 'av', style: 'background:var(--p)' }, initials(c.full_name)),
+  const open = c => { S.childId = c.id; go('child'); };
+  const face = c => c.thumb ? h('img', { class: 'av kidav', src: c.thumb, alt: '' }) : h('span', { class: 'av', style: 'background:var(--p)' }, initials(c.full_name));
+  if (!admin && list.length) {                                    // parents: a photo card for each child
+    const full = await Promise.all(list.map(c => OH.childProfile(c.id).catch(() => null)));
+    const cards = list.map((c, i) => h('button', { class: 'kidcard', onclick: () => open(c) },
+      full[i]?.photo ? h('img', { class: 'kidpic', src: full[i].photo, alt: 'Photo of ' + c.full_name }) : h('span', { class: 'kidpic kidini' }, initials(c.full_name)),
+      h('span', { class: 'kidname' }, c.full_name), h('span', { class: 'kidclass' }, c.class_name || ''),
+      c.open_fields ? h('span', { class: 'tag t-warn' }, 'Please correct') : null));
+    return frame('My children', S.house.name, [h('p', { class: 'note', style: 'padding:8px 12px 0' }, 'Tap a child to see their details as the school keeps them.'), h('div', { class: 'kidgrid' }, cards)], () => go('chats'));
+  }
+  const rows = list.map(c => h('button', { class: 'crow', onclick: () => open(c) },
+    face(c),
     h('span', { class: 'cmain' },
       h('span', { class: 'ctop' }, h('span', { class: 'cn' }, c.full_name),
         !admin && c.open_fields ? h('span', { class: 'tag t-warn' }, 'Please correct') : null,
@@ -2283,9 +2310,12 @@ async function tabChild() {
   };
   const main = OH.CHILD_FIELDS.filter(([f]) => !OH.HEALTH_FIELDS.includes(f)), health = OH.CHILD_FIELDS.filter(([f]) => OH.HEALTH_FIELDS.includes(f));
   return frame(p.full_name, [p.class_name, p.admission_no].filter(Boolean).join(' · '), [
-    h('div', { class: 'pf-head' }, h('span', { class: 'av big', style: 'background:var(--p)' }, initials(p.full_name)),
-      h('div', {}, h('div', { class: 'pf-name' }, p.full_name), h('div', { class: 'pf-sub' }, [p.class_name, p.admission_no].filter(Boolean).join(' · ')),
-        p.parents?.length ? h('div', { class: 'pf-sub' }, 'Parent: ' + p.parents.join(', ')) : null)),
-    h('div', { class: 'sec' }, 'Details'), ...main.map(row),
-    h('div', { class: 'sec' }, 'Health'), h('p', { class: 'note', style: 'padding:0 12px 4px' }, 'Only ' + (admin ? 'this child\'s parents' : 'you') + ' and the school admins can see these.'), ...health.map(row)], () => go('children'));
+    h('div', { class: 'pf-card' },
+      p.photo ? h('img', { class: 'pf-photo', src: p.photo, alt: 'Photo of ' + p.full_name, onclick: () => viewPhoto(p.photo, p.full_name, 'image/webp') })
+        : h('div', { class: 'pf-photo pf-ini' }, initials(p.full_name)),
+      h('div', { class: 'pf-name' }, p.full_name),
+      h('div', { class: 'pf-chips' }, p.class_name ? h('span', {}, p.class_name) : null, p.admission_no ? h('span', {}, p.admission_no) : null),
+      p.parents?.length ? h('div', { class: 'pf-sub' }, 'Parent: ' + p.parents.join(', ')) : null),
+    h('div', { class: 'pf-sec' }, 'Details'), h('div', { class: 'pf-list' }, main.map(row)),
+    h('div', { class: 'pf-sec' }, 'Health'), h('p', { class: 'note', style: 'padding:0 16px 6px' }, 'Only ' + (admin ? 'this child\'s parents' : 'you') + ' and the school admins can see these.'), h('div', { class: 'pf-list' }, health.map(row))], () => go('children'));
 }
