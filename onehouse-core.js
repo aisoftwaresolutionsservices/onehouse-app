@@ -92,7 +92,7 @@ export async function setJoinLink(houseId, on) {             // on: a NEW code e
   const { data, error } = await sb.rpc('set_join_link', { h: houseId, turn_on: on }); fail(error); return data;
 }
 export async function listJoinRequests(houseId) {
-  const { data, error } = await sb.from('join_requests').select('id, full_name, email, role, note, created_at')
+  const { data, error } = await sb.from('join_requests').select('id, user_id, full_name, email, role, note, created_at')
     .eq('house_id', houseId).eq('status', 'pending').order('created_at');
   fail(error); return data || [];
 }
@@ -767,6 +767,11 @@ async function shrink(file) {
   c.width = c.height = 256;
   c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
   return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+}
+export async function myPhotoPath() {                        // my own photo, also before I am in any house
+  const me = await currentUser(); if (!me) return null;
+  const { data } = await sb.from('profiles').select('photo_path').eq('id', me.id).maybeSingle();
+  return data?.photo_path || null;
 }
 export async function setMyPhoto(file) {
   if (!file.type.startsWith('image/')) throw new Error('Please choose a photo.');

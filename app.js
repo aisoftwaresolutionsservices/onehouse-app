@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=15';
+import * as OH from './onehouse-core.js?v=16';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -344,9 +344,48 @@ function screenJoin(j, hasHouse = false) {
   }
   return screenJoinForm(j, pending, hasHouse);
 }
+// ---------- Own photo rule (18 Dec 2026, Imam) ----------
+// One House is for safety, so everyone shows a clear photo of their own face. The admin checks it
+// when approving. Where the phone has a free built-in face finder (FaceDetector), it gives a soft
+// warning for no face or several faces; the admin's eye is the real check.
+const PHOTO_RULE = 'Upload a clear photo of your own face, alone. No group, family, cartoon or other people\'s pictures. If you use a picture that is not yours, the admin can suspend you or remove you from the house.';
+async function facesIn(file) {                                   // number of faces, or null when the phone cannot tell
+  if (!('FaceDetector' in window)) return null;
+  try { const bmp = await createImageBitmap(file); return (await new FaceDetector({ maxDetectedFaces: 5, fastMode: true }).detect(bmp)).length; }
+  catch { return null; }
+}
+function ownPhotoCard(onSaved) {                                 // pick, check, preview and save my photo
+  const preview = h('div', { class: 'ownpic' });
+  const showMine = async () => {
+    const path = S.me?.photo_path || S.myPhoto;
+    const url = path ? await OH.photoLink(path).catch(() => null) : null;
+    preview.replaceChildren(url ? h('img', { src: url, alt: 'Your photo' }) : h('span', {}, '🙂'));
+  };
+  const pick = h('input', { type: 'file', accept: 'image/*', capture: 'user', hidden: true, onchange: () => busy(btn, async () => {
+    const f = pick.files[0]; pick.value = ''; if (!f) return;
+    const n = await facesIn(f);
+    if (n === 0 && !await ask('I could not find a face in this photo. Use it anyway? The school may ask you for a clearer one.', 'Use it')) return;
+    if (n > 1 && !await ask('This photo seems to have ' + n + ' people. It must be you alone. Use it anyway? The school may reject it.', 'Use it')) return;
+    const path = await OH.setMyPhoto(f);
+    S.myPhoto = path; if (S.me) S.me.photo_path = path;
+    toast('Photo saved'); await showMine(); onSaved?.(path);
+  }) });
+  const btn = h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, 'Take or choose my photo');
+  showMine();
+  return h('div', { class: 'card ownphoto' }, preview, h('p', { class: 'banner b-warn' }, PHOTO_RULE), btn, pick);
+}
+function screenNeedPhoto() {                                     // members with no photo add one before going on
+  const go_on = h('button', { class: 'btn wide', disabled: true, onclick: () => go('chats') }, 'Continue');
+  return h('main', { class: 'pad' }, h('div', { class: 'center' }, houseLogo(S.house, 'big-logo')),
+    h('h1', {}, 'Add your photo'),
+    h('p', { class: 'note' }, S.house.name + ' now needs a photo of every member, so everyone knows who they are talking to.'),
+    ownPhotoCard(() => { go_on.disabled = false; }), go_on);
+}
+
 function screenJoinForm(j, pending, hasHouse = false) {
   const name = h('input', { maxlength: '80', autocomplete: 'name', value: pending?.full_name || '' });
   OH.currentUser().then(u => { if (!name.value) name.value = u?.user_metadata?.full_name || ''; });
+  OH.myPhotoPath().then(p => { if (p) S.myPhoto = p; }).catch(() => {});
   let role = pending?.role || '';
   const note = h('input', { maxlength: '200' });
   const noteLabel = h('span', {}, 'Your child\'s name and class');
@@ -363,6 +402,7 @@ function screenJoinForm(j, pending, hasHouse = false) {
     if (!role) throw new Error('Tap Teacher or Parent.');
     if (name.value.trim().length < 2) throw new Error('Type your full name.');
     if (role === 'parent' && note.value.trim().length < 2) throw new Error('Type your child\'s name and class.');
+    if (!S.myPhoto) throw new Error('Add a clear photo of your own face first.');
     await OH.requestJoin(j.code, name.value.trim(), role, note.value.trim());
     OH.forgetJoinCode();
     if (hasHouse) { toast('Request sent to ' + (j.info?.house_name || 'the school') + '.'); return afterJoinSkip(); }
@@ -373,7 +413,9 @@ function screenJoinForm(j, pending, hasHouse = false) {
     h('p', { class: 'note' }, 'The school checks every request. You see no chat until they approve you.'),
     h('label', { class: 'fl' }, 'Your full name', name),
     h('div', { class: 'fl' }, 'I am a', h('div', { class: 'acts' }, teacherBtn, parentBtn)),
-    notePart, send,
+    notePart,
+    h('div', { class: 'fl' }, 'Your photo (required)', ownPhotoCard()),
+    send,
     hasHouse ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetJoinCode(); afterJoinSkip(); } }, 'Not now, open my house')
              : h('button', { class: 'btn ghost wide', onclick: leave }, 'Cancel and sign out'));
 }
@@ -424,6 +466,7 @@ async function openHouse(id) {
     await refreshChats();
   } catch (e) { return show(screenSignIn(e.message)); }
   const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i);          // opened from a phone alert
+  if (!S.me.photo_path) return show(screenNeedPhoto());           // own-photo rule: add one before using the house
   if (m && S.chats.some(c => c.id === m[1])) { history.replaceState(null, '', location.pathname); return openChat(S.chats.find(c => c.id === m[1])); }
   go('chats');
 }
@@ -520,6 +563,11 @@ function schoolAppButton(big = false) {
 .lockset select{padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
 .shake{animation:ohshake .35s}
 @keyframes ohshake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.ownphoto{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.ownpic{width:120px;height:120px;border-radius:50%;overflow:hidden;background:var(--soft);display:grid;place-items:center;font-size:48px;border:3px solid var(--line)}
+.ownpic img{width:100%;height:100%;object-fit:cover}
+.reqpic{display:grid;place-items:center;margin:8px 0}
+.reqpic img{width:220px;height:220px;max-width:70vw;max-height:70vw;border-radius:16px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 @keyframes ohflash{0%,45%{box-shadow:0 0 0 3px rgba(31,157,99,.6)}100%{box-shadow:0 0 0 0 rgba(31,157,99,0)}}
 .ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}`;
   document.head.append(st);
@@ -1037,20 +1085,22 @@ async function tabMembers() {
       acts.append(msg);
     }
     if (p.user_id !== S.me.user_id && p.role !== 'owner') {
-      if (p.status === 'active') acts.append(h('button', { class: 'link', onclick: () => memberAct(`Freeze ${p.display_name}? They will not be able to read or post until you unfreeze them.`, 'Freeze', () => OH.freeze(S.house.id, p.user_id)) }, 'Freeze'));
-      else acts.append(h('button', { class: 'link', onclick: () => memberAct(`Unfreeze ${p.display_name}?`, 'Unfreeze', () => OH.unfreeze(S.house.id, p.user_id), false) }, 'Unfreeze'));
+      if (p.status === 'active') acts.append(h('button', { class: 'link', onclick: () => memberAct(`Suspend ${p.display_name}? They will not be able to read or send anything until you lift it.`, 'Suspend', () => OH.freeze(S.house.id, p.user_id)) }, 'Suspend'));
+      else acts.append(h('button', { class: 'link', onclick: () => memberAct(`Lift the suspension for ${p.display_name}?`, 'Lift suspension', () => OH.unfreeze(S.house.id, p.user_id), false) }, 'Lift suspension'));
       acts.append(h('button', { class: 'link danger', onclick: () => memberAct(`Remove ${p.display_name} from ${S.house.name}? To come back they need a new invite.`, 'Remove', () => OH.removeMember(S.house.id, p.user_id)) }, 'Remove'));
     }
-    if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Remove ${p.display_name}'s photo? It is noted in the security log.`, 'Remove photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Remove photo'));
-    return h('div', { class: 'row' }, h('span', { class: 'avw' }, avatar(p, null, { bg: 'var(--p)' }), dotFor(p.user_id)),
-      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · FROZEN' : ''))), acts);
+    if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Ask ${p.display_name} for a new photo? Their photo is removed, and One House asks them for a clear photo of their own face the next time they open it. It is noted in the security log.`, 'Ask for new photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Ask for a new photo'));
+    const av = avatar(p, null, { bg: 'var(--p)' });
+    if (p.photo_path) av.addEventListener('click', async () => { const u = await OH.photoLink(p.photo_path).catch(() => null); if (u) viewPhoto(u, p.display_name, 'image/jpeg'); });
+    return h('div', { class: 'row' }, h('span', { class: 'avw' }, av, dotFor(p.user_id)),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · SUSPENDED' : ''))), acts);
   });
   const inv = invites.map(i => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '✉'),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, i.full_name), h('span', { class: 'l' }, i.email + ' · ' + (ROLE[i.role] || i.role) + ' · waiting')),
     h('div', { class: 'macts' },
       h('button', { class: 'link', onclick: () => OH.openInviteEmail(S.house.name, i) }, 'Send email again'),
       h('button', { class: 'link danger', onclick: () => memberAct(`Cancel the invite for ${i.full_name}?`, 'Cancel invite', () => OH.cancelInvite(i.id)) }, 'Cancel'))));
-  const reqRows = requests.map(r => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, initials(r.full_name)),
+  const reqRows = requests.map(r => h('div', { class: 'row' }, avatar({ photo_path: r.user_id + '/photo.jpg' }, r.full_name, { bg: 'var(--gold)' }),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, r.full_name),
       h('span', { class: 'l' }, (ROLE[r.role] || r.role) + ' · ' + r.email + (r.note ? ' · ' + r.note : '') + ' · ' + dayOf(r.created_at))),
     h('div', { class: 'macts' },
@@ -1111,7 +1161,12 @@ async function approveSheet(r) {
     toast(r.full_name + ' approved. They join the next time they open One House.');
     go('members');
   }) }, 'Approve ' + r.full_name);
+  const big = h('div', { class: 'reqpic' }, h('span', { class: 'note' }, 'Loading photo…'));
+  OH.photoLink(r.user_id + '/photo.jpg').then(u => big.replaceChildren(h('img', { src: u, alt: 'Photo of ' + r.full_name })))
+    .catch(() => big.replaceChildren(h('p', { class: 'banner b-warn' }, 'No photo. Reject this request, or ask them to send it again with their own photo.')));
   show(...frame('Approve request', r.full_name, [
+    big,
+    h('p', { class: 'note' }, 'Is this ' + r.full_name + ' alone? Reject a group, family, cartoon or someone else\'s picture.'),
     h('p', { class: 'banner b-info' }, `${r.full_name} (${r.email}) asked to join as ${(ROLE[r.role] || r.role).toLowerCase()}.` + (r.note ? ' They wrote: ' + r.note : '')),
     r.role === 'parent' ? h('div', { class: 'kids' }, h('h3', {}, 'Their children'), h('p', { class: 'note' }, 'Tick each child. The parent joins each child\'s class chat.'), search, kidsBox) : null,
     groups.length ? h('h3', {}, 'Groups') : null, groups,
@@ -1236,8 +1291,8 @@ async function tabMe() {
   drawAlerts();
   return frame('Settings', S.me.display_name, [
     h('div', { class: 'card center-row' }, photo, h('div', {}, h('div', { class: 'n' }, S.me.display_name), h('div', { class: 'l' }, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : '')))),
-    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change photo' : 'Add a photo (optional)'),
-      S.me.photo_path ? h('button', { class: 'btn ghost', onclick: () => busy(null, async () => { if (!await ask('Remove your photo?', 'Remove', true)) return; await OH.removeMyPhoto(); S.me.photo_path = null; drawPhoto(); toast('Photo removed'); }) }, 'Remove photo') : null, pick),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change my photo' : 'Add my photo (required)')),
+    h('p', { class: 'note' }, PHOTO_RULE),
     alertBox,
     lockBoxSettings(),
     backupBox(),
