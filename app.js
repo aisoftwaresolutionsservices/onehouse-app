@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=25';
+import * as OH from './onehouse-core.js?v=26';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -36,6 +36,22 @@ function avatar(p, name, opts = {}) {
 }
 const timeOf = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayOf = iso => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
+// The day label between messages, like WhatsApp: Today, Yesterday, the weekday this week, else the full date.
+function dayChip(iso) {
+  const d = new Date(iso), t = new Date(); t.setHours(0, 0, 0, 0);
+  const days = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? d.toLocaleDateString([], { weekday: 'long' })
+       : d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+}
+function withDays(msgs) {                                          // messages with a day chip wherever the day changes
+  const out = []; let last = '';
+  for (const m of msgs) {
+    const key = new Date(m.created_at).toDateString();
+    if (key !== last) { out.push(h('div', { class: 'daychip' }, h('span', {}, dayChip(m.created_at)))); last = key; }
+    out.push(drawMessage(m));
+  }
+  return out;
+}
 const sizeText = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 const safeHttps = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : null; } catch { return null; } };
 
@@ -591,13 +607,13 @@ function schoolAppButton(big = false) {
 .pic{width:min(260px,100%);border-radius:10px;overflow:hidden}.pic.loading{height:170px;display:grid;place-items:center;background:rgba(127,127,127,.15)}
 .pic .photo{width:100%;max-height:320px;object-fit:cover}
 .viewer{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:12px;cursor:zoom-out}.viewer img{max-width:100%;max-height:100%;object-fit:contain}
-.viewer-save{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#fff;color:#1b1430;border-radius:99px;padding:12px 26px;font:700 16px Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.viewer-save{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#fff;color:#1b1430;border-radius:99px;padding:12px 26px;font:700 16px Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;text-decoration:none;box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .viewer-x{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:20px}
 .ab .kebab{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:26px;line-height:44px;text-align:center;margin-right:-6px;-webkit-appearance:none;appearance:none}
 .ab .kebab:active{background:rgba(255,255,255,.18)}
 .menu-cover{position:fixed;inset:0;z-index:9;background:transparent}
 .menu{position:absolute;top:calc(10px + env(safe-area-inset-top));right:max(8px,calc(50vw - 312px));min-width:210px;background:var(--bg,#fff);color:var(--ink,#1b1430);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px 0;display:flex;flex-direction:column}
-.menu button{display:block;width:100%;background:none;border:0;border-radius:0;color:inherit;text-align:left;font:16px/1.3 Inter,system-ui,sans-serif;padding:13px 20px;min-height:48px;-webkit-appearance:none;appearance:none}
+.menu button{display:block;width:100%;background:none;border:0;border-radius:0;color:inherit;text-align:left;font:16px/1.3 Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;padding:13px 20px;min-height:48px;-webkit-appearance:none;appearance:none}
 .menu button:active,.menu button:focus-visible{background:rgba(127,127,127,.14);outline:none}
 .fab{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));right:max(18px,calc(50vw - 302px));width:58px;height:58px;border-radius:50%;border:0;padding:0;background:var(--p,#5b2fd4);color:#fff;font-size:26px;line-height:58px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:3;-webkit-appearance:none;appearance:none}
 .fab:active{filter:brightness(.92)}
@@ -611,7 +627,7 @@ function schoolAppButton(big = false) {
 .ab .ico{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:20px;line-height:44px;text-align:center;-webkit-appearance:none;appearance:none}
 .ab .ico:active{background:rgba(255,255,255,.18)}
 .ab .appbtn{padding:6px 10px;font-size:12px}
-.ab input.find{flex:1;min-width:0;height:40px;border:0;border-radius:20px;padding:0 14px;font:16px Inter,system-ui,sans-serif;background:#fff;color:#1b1430}
+.ab input.find{flex:1;min-width:0;height:40px;border:0;border-radius:20px;padding:0 14px;font:16px Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;background:#fff;color:#1b1430}
 .bd.home{padding:0 6px}
 .crow{display:flex;gap:12px;align-items:center;width:100%;background:none;border:0;border-radius:0;color:var(--ink,#1b1430);text-align:left;padding:0 6px;min-height:74px;font:inherit;-webkit-appearance:none;appearance:none}
 .crow:active{background:rgba(127,127,127,.12)}
@@ -638,7 +654,7 @@ function schoolAppButton(big = false) {
 .classrow .grow select{display:block;margin-top:6px;width:100%;max-width:340px;padding:8px;border-radius:10px;border:1px solid var(--line,#ddd);font:inherit;background:#fff}
 .sec{font-size:13px;font-weight:700;color:var(--mute,#6b6480);margin:14px 8px 4px;text-transform:none}
 .tabs{position:sticky;bottom:0;z-index:2;display:flex;background:var(--bg,#fff);border-top:1px solid var(--line,#e4def5);padding-bottom:env(safe-area-inset-bottom)}
-.tabs button{flex:1;min-height:60px;border:0;border-radius:0;background:none;color:var(--mute,#6b6480);font:600 13px/1.2 Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;-webkit-appearance:none;appearance:none}
+.tabs button{flex:1;min-height:60px;border:0;border-radius:0;background:none;color:var(--mute,#6b6480);font:600 13px/1.2 Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;-webkit-appearance:none;appearance:none}
 .tabs button .ti{font-size:20px;line-height:1;padding:3px 16px;border-radius:99px}
 .tabs button[aria-current=true]{color:var(--ink,#1b1430)}.tabs button[aria-current=true] .ti{background:var(--pl,#efe9ff)}
 .tabs .tb-n{position:absolute;top:5px;left:calc(50% + 12px);min-width:18px;height:18px;line-height:18px;border-radius:99px;background:var(--p,#5b34d6);color:#fff;font-size:11px;padding:0 5px}
@@ -698,7 +714,28 @@ function schoolAppButton(big = false) {
 .reqpic{display:grid;place-items:center;margin:8px 0}
 .reqpic img{width:220px;height:220px;max-width:70vw;max-height:70vw;border-radius:16px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 @keyframes ohflash{0%,45%{box-shadow:0 0 0 3px rgba(31,157,99,.6)}100%{box-shadow:0 0 0 0 rgba(31,157,99,0)}}
-.ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}`;
+.ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}
+/* WhatsApp's font, sizes and weights (18 Dec 2026, Imam): the phone's own font (Roboto on Android, like WhatsApp),
+   message text 15.5px normal, time 11px grey on the same line when it fits, names medium not bold. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,button,input,select,textarea{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif}
+h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weight:500}
+.msg{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:10px;max-width:82%;width:fit-content;border-radius:8px;padding:5px 8px 5px 9px;margin:0 0 4px;font-size:15.5px;line-height:1.35;font-weight:400}
+.msg.me{margin-left:auto}
+.msg>*{flex:1 1 100%;min-width:0}
+.msg>.body{flex:0 1 auto;margin:1px 0;font-size:15.5px;font-weight:400}
+.msg>.tm{flex:0 0 auto;margin:0 0 -2px auto;font-size:11px;line-height:1.6;font-weight:400;color:var(--mute);white-space:nowrap}
+.msg>.del{flex:0 1 auto;margin:1px 0}
+.who{font-size:13px;font-weight:500;margin-bottom:1px}
+.role{font-size:11px;font-weight:400;padding:0 6px}
+.msg+.daychip,.daychip:first-child{margin-top:6px}
+.daychip{display:flex;justify-content:center;margin:10px 0 8px}
+.daychip span{background:light-dark(#ffffff,#2a2050);color:var(--mute);font-size:12.5px;font-weight:400;padding:4px 12px;border-radius:8px;box-shadow:0 1px 1px rgba(27,20,48,.12)}
+.filebtn{font-size:15px}
+.ab .t{font-size:18px;font-weight:500;line-height:1.2}.ab .s{font-size:13px;font-weight:400}
+.ab:has(~.bd.home) .t{font-size:18px}
+.cn{font-size:16.5px;font-weight:500}.cp{font-size:14px;font-weight:400}.ct{font-size:12px}
+.comp textarea{font-size:16px;font-weight:400;line-height:1.35;padding:10px 14px}`;
   document.head.append(st);
 })();
 
@@ -896,7 +933,7 @@ async function openChat(c) {
   const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
   const draw = () => {
     const pending = OH.outboxFor(c.id).map(q => ({ id: q.localId, sender_id: S.me.user_id, kind: q.kind, body: q.body, created_at: q.at, queued: true, money_flag: 'none', reply_to: q.replyTo || null }));
-    list.replaceChildren(...[...S.msgs, ...pending].map(drawMessage));
+    list.replaceChildren(...withDays([...S.msgs, ...pending]));
     for (const m of S.msgs) delete m.fresh;                       // only a new message slides in, once
     requestAnimationFrame(() => { const m = $('.bd'); if (m) m.scrollTop = m.scrollHeight; });
   };
@@ -1059,7 +1096,7 @@ function drawMessage(m) {
   if (m.sending && m.kind !== 'text' && m.kind !== 'payment_notice') box.append(h('p', { class: 'body' }, m.body));
   else if (['photo', 'file', 'voice'].includes(m.kind)) box.append(drawAttachment(m));
   else box.append(h('p', { class: 'body' }, m.body || ''));
-  const foot = h('div', { class: 'tm' }, dayOf(m.created_at) + ' ' + timeOf(m.created_at));
+  const foot = h('div', { class: 'tm', title: dayOf(m.created_at) }, timeOf(m.created_at));   // the day is on the chip above, like WhatsApp
   if (mine) foot.append(m.sending ? h('span', { class: 'tick', title: 'Sending' }, spinner('sm')) : tickSpan(m));
   box.append(foot);
   // Press and hold a message (right-click on a computer) for its menu, like WhatsApp:
