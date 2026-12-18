@@ -86,11 +86,17 @@ function screenSignIn(errorText) {
     h('p', { class: 'note' }, 'Use the exact Gmail your school invited. One House keeps no phone numbers.'));
 }
 
-async function enter() {
-  show(h('main', { class: 'center' }, logoBig(), h('p', {}, 'Opening your house…')));
+// Google's return can start enter() twice at once: once from the page start (the session is already there)
+// and once from the sign-in event. Two runs at once redrew the screen twice, which showed as a short blank
+// flash after the first sign-in notice. Now a second call joins the run already going.
+let entering = null;
+function enter() { if (!entering) entering = doEnter(); return entering; }
+function opening() { show(h('main', { class: 'center' }, logoBig(), h('p', {}, 'Opening your house…'))); }
+async function doEnter() {
+  opening();
   let res;
   try { res = await OH.afterSignIn(); }
-  catch (e) { return show(screenSignIn(e.message)); }
+  catch (e) { entering = null; return show(screenSignIn(e.message)); }   // allow a fresh try after an error
   S.houses = res.houses;
   if (res.isNewDevice) toast('New phone noted. Your school admin can see it in the security log.');
   if (!localStorage.getItem('onehouse-consent')) return show(screenConsent());
@@ -103,7 +109,7 @@ function screenConsent() {
       h('li', {}, 'One House keeps no phone numbers.'),
       h('li', {}, 'Files and voice notes stay inside your school\'s house. Links to them work for 5 minutes only.'),
       h('li', {}, 'Never pay money to any account except the official one shown by your school.')),
-    h('button', { class: 'btn', onclick: () => { localStorage.setItem('onehouse-consent', new Date().toISOString()); chooseHouse(); } }, 'I understand'));
+    h('button', { class: 'btn', onclick: () => { localStorage.setItem('onehouse-consent', new Date().toISOString()); opening(); chooseHouse(); } }, 'I understand'));
 }
 function chooseHouse() {
   const last = localStorage.getItem('onehouse-house');
@@ -514,7 +520,7 @@ async function tabMe() {
       k.class_chat && S.chats.some(c => c.id === k.class_chat) ? h('button', { class: 'link', onclick: () => openChat(S.chats.find(c => c.id === k.class_chat)) }, 'Class chat') : null)),
     S.houses.length > 1 ? h('button', { class: 'btn ghost wide', onclick: () => { localStorage.removeItem('onehouse-house'); chooseHouse(); } }, 'Switch house') : null,
     h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
-    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; await OH.signOut(); localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
+    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
 }
 
 boot();
