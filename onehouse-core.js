@@ -43,12 +43,67 @@ export async function afterSignIn() {
   const { data: isNewDevice } = await sb.rpc('register_device', { label });
   const { data: houses } = await sb.from('houses')
     .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked').order('name');
+  // Join link: this person opened a school's join link, or already asked to join. They stay signed in
+  // to fill the request or wait for it, but they still see NO house and NO chat until an admin approves.
+  const code = joinCode();
+  const info = code ? await joinInfo(code).catch(() => null) : null;
+  if (code && !info) forgetJoinCode();                        // link turned off or made up: drop it
+  const requests = await myJoinRequests().catch(() => []);
+  const wantsThisHouse = info && !(houses || []).some(x => x.name === info.house_name);
+  if (info && !wantsThisHouse) forgetJoinCode();              // already in that house: nothing to ask
   if (!houses || houses.length === 0) {
+    if (wantsThisHouse || requests.some(r => r.status === 'pending' || r.status === 'rejected'))
+      return { houses: [], joinedNow: [], isNewDevice, join: { code: wantsThisHouse ? code : null, info, requests } };
     // Signed in, but no house has invited this Gmail (or they were frozen or removed everywhere).
     await signOut();
     throw new Error('This Gmail has not been added to any house, or your account is frozen. Ask your school admin to add you with this exact Gmail.');
   }
-  return { houses, joinedNow: houseIds || [], isNewDevice };
+  return { houses, joinedNow: houseIds || [], isNewDevice,
+           join: wantsThisHouse ? { code, info, requests } : null };
+}
+
+// ---------- 2b. Join link: people ASK to join, the owner or an admin approves ----------
+// The link only makes a waiting request (name, Gmail, Teacher or Parent). Approve turns it into a normal
+// invite, so the person joins through accept_invite() above with every usual check. See SQL step 13.
+const JOIN_KEY = 'onehouse-join';
+export function rememberJoinCode() {                          // keeps ?join=CODE through the Google sign-in trip
+  const c = new URLSearchParams(location.search).get('join');
+  if (c && /^[A-Za-z0-9]{8,32}$/.test(c)) { localStorage.setItem(JOIN_KEY, c); history.replaceState(null, '', location.pathname); }
+  return joinCode();
+}
+export const joinCode = () => localStorage.getItem(JOIN_KEY);
+export const forgetJoinCode = () => localStorage.removeItem(JOIN_KEY);
+export const joinLinkFor = code => APP_LINK + '?join=' + encodeURIComponent(code);
+export async function joinInfo(code) {                        // school name and logo only; works before sign-in
+  const { data, error } = await sb.rpc('join_info', { c: code }); fail(error); return data?.[0] || null;
+}
+export async function requestJoin(code, fullName, role, note) {
+  const { data, error } = await sb.rpc('request_join', { c: code, p_full_name: fullName, p_role: role, p_note: note || null });
+  fail(error); return data;
+}
+export async function myJoinRequests() {
+  const { data, error } = await sb.rpc('my_join_requests'); fail(error); return data || [];
+}
+export async function joinLinkCode(houseId) {                // admins only (the code is hidden from members)
+  const { data, error } = await sb.from('house_join_links').select('code').eq('house_id', houseId).maybeSingle();
+  fail(error); return data?.code || null;
+}
+export async function setJoinLink(houseId, on) {             // on: a NEW code each time; off: old links stop working
+  const { data, error } = await sb.rpc('set_join_link', { h: houseId, turn_on: on }); fail(error); return data;
+}
+export async function listJoinRequests(houseId) {
+  const { data, error } = await sb.from('join_requests').select('id, full_name, email, role, note, created_at')
+    .eq('house_id', houseId).eq('status', 'pending').order('created_at');
+  fail(error); return data || [];
+}
+export async function decideJoin(requestId, approve, groupIds = [], childIds = []) {
+  const { data, error } = await sb.rpc('decide_join', { p_request: requestId, approve, p_group_ids: groupIds, p_child_ids: childIds });
+  fail(error); return data;
+}
+export function joinShareText(houseName, code) {
+  return `${houseName} is using One House for private school messages.\n\n` +
+    `To join, open this link on your phone and sign in with your Gmail:\n${joinLinkFor(code)}\n\n` +
+    `Pick Teacher or Parent. The school checks and approves you before you can see any chat.`;
 }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')

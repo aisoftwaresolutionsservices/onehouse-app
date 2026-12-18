@@ -104,6 +104,7 @@ async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
   addEventListener('online', async () => { const n = await OH.flushOutbox(); if (n) { toast(n + ' waiting message(s) sent'); if (S.chat) openChat(S.chat); } });
   if (!OH.configured) return show(screenSetupNeeded());
+  OH.rememberJoinCode();                                       // opened from a school's join link?
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
   if (user) enter(); else show(screenSignIn());
@@ -122,8 +123,19 @@ function screenSignIn(errorText) {
     h('h1', {}, 'One House'),
     h('p', { class: 'lead' }, 'Private messaging for your school. Only your school admin can add people.'),
     errorText && h('p', { class: 'banner b-bad', role: 'alert' }, errorText),
+    joinLine(),
     btn,
-    h('p', { class: 'note' }, 'Use the exact Gmail your school invited. One House keeps no phone numbers.'));
+    h('p', { class: 'note' }, OH.joinCode() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
+                                           : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'));
+}
+function joinLine() {                                          // "You are asking to join <school>" on the sign-in screen
+  const code = OH.joinCode(); if (!code) return null;
+  const line = h('p', { class: 'banner b-info' }, 'Checking the join link…');
+  OH.joinInfo(code).then(info => {
+    if (info) line.textContent = 'You are asking to join ' + info.house_name + '. Sign in, then the school approves you.';
+    else { OH.forgetJoinCode(); line.textContent = 'This join link is not working any more. Ask the school for a new one.'; line.className = 'banner b-bad'; }
+  }).catch(() => line.remove());
+  return line;
 }
 
 // Google's return can start enter() twice at once: once from the page start (the session is already there)
@@ -139,9 +151,66 @@ async function doEnter() {
   catch (e) { entering = null; return show(screenSignIn(e.message)); }   // allow a fresh try after an error
   S.houses = res.houses;
   if (res.isNewDevice) toast('New phone noted. Your school admin can see it in the security log.');
+  if (res.join && !res.houses.length) { entering = null; return show(screenJoin(res.join)); }
+  if (res.join) { entering = null; return show(screenJoin(res.join, true)); }   // in a house already, asking to join another
   if (!localStorage.getItem('onehouse-consent')) return show(screenConsent());
   chooseHouse();
 }
+// ---------- Join link: ask to join, then wait for the school ----------
+function screenJoin(j, hasHouse = false) {
+  const pending = j.requests.find(r => r.status === 'pending');
+  if (pending && !j.code) return screenWaiting(pending);
+  if (!j.code) {                                                // only a refused request is left
+    const r = j.requests[0];
+    return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Not approved'),
+      h('p', { class: 'banner b-bad' }, (r?.house_name || 'The school') + ' did not approve your request. Ask the school if you think this is a mistake.'),
+      h('button', { class: 'btn ghost', onclick: leave }, 'Sign out'));
+  }
+  return screenJoinForm(j, pending, hasHouse);
+}
+function screenJoinForm(j, pending, hasHouse = false) {
+  const name = h('input', { maxlength: '80', autocomplete: 'name', value: pending?.full_name || '' });
+  OH.currentUser().then(u => { if (!name.value) name.value = u?.user_metadata?.full_name || ''; });
+  let role = pending?.role || '';
+  const note = h('input', { maxlength: '200' });
+  const noteLabel = h('span', {}, 'Your child\'s name and class');
+  const notePart = h('label', { class: 'fl', hidden: true }, noteLabel, note);
+  const pick = r => () => {
+    role = r; teacherBtn.classList.toggle('ghost', r !== 'teacher'); parentBtn.classList.toggle('ghost', r !== 'parent');
+    notePart.hidden = false;
+    noteLabel.textContent = r === 'parent' ? 'Your child\'s name and class (for example: Test Pupil, JSS 2)' : 'What you teach (optional)';
+  };
+  const teacherBtn = h('button', { class: 'btn ghost', onclick: pick('teacher') }, 'Teacher');
+  const parentBtn = h('button', { class: 'btn ghost', onclick: pick('parent') }, 'Parent');
+  if (role) pick(role)();
+  const send = h('button', { class: 'btn wide', onclick: () => busy(send, async () => {
+    if (!role) throw new Error('Tap Teacher or Parent.');
+    if (name.value.trim().length < 2) throw new Error('Type your full name.');
+    if (role === 'parent' && note.value.trim().length < 2) throw new Error('Type your child\'s name and class.');
+    await OH.requestJoin(j.code, name.value.trim(), role, note.value.trim());
+    OH.forgetJoinCode();
+    if (hasHouse) { toast('Request sent to ' + (j.info?.house_name || 'the school') + '.'); return afterJoinSkip(); }
+    show(screenWaiting({ house_name: j.info?.house_name, role }));
+  }) }, 'Send my request');
+  return h('main', { class: 'pad' }, h('div', { class: 'center' }, j.info?.logo_url ? houseLogo(j.info, 'big-logo') : logoBig()),
+    h('h1', {}, 'Join ' + (j.info?.house_name || 'the school')),
+    h('p', { class: 'note' }, 'The school checks every request. You see no chat until they approve you.'),
+    h('label', { class: 'fl' }, 'Your full name', name),
+    h('div', { class: 'fl' }, 'I am a', h('div', { class: 'acts' }, teacherBtn, parentBtn)),
+    notePart, send,
+    hasHouse ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetJoinCode(); afterJoinSkip(); } }, 'Not now, open my house')
+             : h('button', { class: 'btn ghost wide', onclick: leave }, 'Cancel and sign out'));
+}
+function afterJoinSkip() { opening(); if (!localStorage.getItem('onehouse-consent')) return show(screenConsent()); chooseHouse(); }
+function screenWaiting(r) {
+  const again = h('button', { class: 'btn wide', onclick: () => busy(again, () => enter()) }, 'Check again');
+  return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Request sent'),
+    h('p', { class: 'banner b-info' }, 'Your request to join ' + (r.house_name || 'the school') + ' as ' + (ROLE[r.role] || r.role).toLowerCase() +
+      ' is waiting. The school will approve it. Then open One House again.'),
+    again, h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
+}
+async function leave() { OH.forgetJoinCode(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
+
 function screenConsent() {
   return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Before you start'),
     h('ul', { class: 'plain' },
@@ -439,7 +508,8 @@ async function newGroupForm() {
 
 // ---------- Admin: members and invites ----------
 async function tabMembers() {
-  const [people, invites] = await Promise.all([OH.listMembers(S.house.id), OH.listInvites(S.house.id)]);
+  const [people, invites, requests, code] = await Promise.all([OH.listMembers(S.house.id), OH.listInvites(S.house.id),
+    OH.listJoinRequests(S.house.id).catch(() => []), OH.joinLinkCode(S.house.id).catch(() => null)]);
   S.members = new Map(people.map(p => [p.user_id, p]));
   const rows = people.map(p => {
     const acts = h('div', { class: 'macts' });
@@ -457,10 +527,73 @@ async function tabMembers() {
     h('div', { class: 'macts' },
       h('button', { class: 'link', onclick: () => OH.openInviteEmail(S.house.name, i) }, 'Send email again'),
       h('button', { class: 'link danger', onclick: () => memberAct(`Cancel the invite for ${i.full_name}?`, 'Cancel invite', () => OH.cancelInvite(i.id)) }, 'Cancel'))));
+  const reqRows = requests.map(r => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, initials(r.full_name)),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, r.full_name),
+      h('span', { class: 'l' }, (ROLE[r.role] || r.role) + ' · ' + r.email + (r.note ? ' · ' + r.note : '') + ' · ' + dayOf(r.created_at))),
+    h('div', { class: 'macts' },
+      h('button', { class: 'link', onclick: () => approveSheet(r) }, 'Approve'),
+      h('button', { class: 'link danger', onclick: () => memberAct(`Reject ${r.full_name}'s request? They will not get into ${S.house.name}.`, 'Reject', () => OH.decideJoin(r.id, false)) }, 'Reject'))));
   return frame('Members', people.length + ' people', [
+    requests.length ? h('h3', {}, 'Asking to join (' + requests.length + ')') : null, reqRows,
     h('button', { class: 'btn wide', onclick: inviteForm }, '+ Add a member'),
+    joinLinkCard(code),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
+}
+function joinLinkCard(code) {
+  const turn = (on, q, yes) => async () => {
+    if (q && !await ask(q, yes, !on)) return;
+    await busy(null, async () => { await OH.setJoinLink(S.house.id, on); toast(on ? 'Join link ready' : 'Join link turned off'); go('members'); });
+  };
+  if (!code) return h('div', { class: 'card' }, h('h3', {}, 'Join link'),
+    h('p', { class: 'note' }, 'Share one link on WhatsApp. People sign in with Gmail and pick Teacher or Parent. Nobody gets in until you tap Approve.'),
+    h('button', { class: 'btn ghost wide', onclick: turn(true) }, 'Turn on the join link'));
+  const text = OH.joinShareText(S.house.name, code);
+  const link = OH.joinLinkFor(code);
+  return h('div', { class: 'card' }, h('h3', {}, 'Join link (on)'),
+    h('p', { class: 'note' }, 'Anyone with this link can ASK to join. You approve or reject each one above.'),
+    h('pre', { class: 'invite' }, link),
+    h('a', { class: 'btn wide', href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer' }, 'Share on WhatsApp'),
+    h('button', { class: 'btn ghost wide', onclick: async () => {
+      try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copy did not work on this phone. Use Share on WhatsApp.', true); }
+    } }, 'Copy the message'),
+    h('div', { class: 'acts' },
+      h('button', { class: 'link', onclick: turn(true, 'Make a new link? The old link stops working.', 'New link') }, 'New link'),
+      h('button', { class: 'link danger', onclick: turn(false, 'Turn off the join link? Nobody new can ask to join until you turn it on again.', 'Turn off') }, 'Turn off')));
+}
+async function approveSheet(r) {
+  // Everyone already reads the announcements channel; these are the extra groups. Teachers get staff groups pre-ticked.
+  const groups = S.chats.filter(c => c.kind === 'group').map(c => h('label', { class: 'tickrow' },
+    h('input', { type: 'checkbox', value: c.id, checked: r.role === 'teacher' && /staff/i.test(c.name) }), ' ' + c.name));
+  let kids = [];
+  const kidsBox = h('div', {});
+  const search = h('input', { placeholder: 'Search pupils by name or admission number' });
+  const drawKids = () => {
+    const q = search.value.trim().toLowerCase();
+    kidsBox.replaceChildren(...kids.filter(k => !q || k.full_name.toLowerCase().includes(q) || (k.admission_no || '').toLowerCase().includes(q)).slice(0, 40)
+      .map(k => { const i = h('input', { type: 'checkbox', value: k.id, checked: k._on }); i.addEventListener('change', () => { k._on = i.checked; });
+                  return h('label', { class: 'tickrow' }, i, ` ${k.full_name} · ${k.class_name}${k.admission_no ? ' · ' + k.admission_no : ''}`); }));
+  };
+  search.addEventListener('input', drawKids);
+  if (r.role === 'parent') {
+    kids = await OH.allChildren(S.house.id).catch(() => []);
+    const words = (r.note || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && w !== 'jss' && w !== 'class');
+    kids.forEach(k => { k._on = words.length > 0 && words.every(w => (k.full_name + ' ' + k.class_name).toLowerCase().includes(w)); });
+    drawKids();
+  }
+  const ok = h('button', { class: 'btn', onclick: () => busy(ok, async () => {
+    const childIds = kids.filter(k => k._on).map(k => k.id);
+    if (r.role === 'parent' && !childIds.length && !await ask('No child is ticked. Approve anyway? They will see no class chat until you link a child.', 'Approve')) return;
+    await OH.decideJoin(r.id, true, groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value), childIds);
+    toast(r.full_name + ' approved. They join the next time they open One House.');
+    go('members');
+  }) }, 'Approve ' + r.full_name);
+  show(...frame('Approve request', r.full_name, [
+    h('p', { class: 'banner b-info' }, `${r.full_name} (${r.email}) asked to join as ${(ROLE[r.role] || r.role).toLowerCase()}.` + (r.note ? ' They wrote: ' + r.note : '')),
+    r.role === 'parent' ? h('div', { class: 'kids' }, h('h3', {}, 'Their children'), h('p', { class: 'note' }, 'Tick each child. The parent joins each child\'s class chat.'), search, kidsBox) : null,
+    groups.length ? h('h3', {}, 'Groups') : null, groups,
+    h('p', { class: 'note' }, 'No typing needed. Only Teacher or Parent can be asked for; you can change a role later by inviting again.'), ok,
+    h('button', { class: 'btn ghost wide', onclick: () => go('members') }, 'Back')], () => go('members')));
 }
 async function memberAct(question, yes, job, danger = true) {
   if (!await ask(question, yes, danger)) return;
