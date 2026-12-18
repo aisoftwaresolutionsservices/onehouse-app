@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=17';
+import * as OH from './onehouse-core.js?v=18';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -555,6 +555,13 @@ function schoolAppButton(big = false) {
 .quote.mine{border-left-color:#6d4ee0}.quote.mine strong{color:#6d4ee0}
 .comp.hasreply{flex-wrap:wrap}
 .replybar{flex-basis:100%;display:flex;align-items:center;gap:6px;order:-1}
+.replybar[hidden],.comp .icon[hidden]{display:none}
+.comp textarea{min-width:0}
+.msg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.msg.picked{filter:brightness(.92);box-shadow:0 0 0 3px rgba(91,52,214,.35)}
+.menu-cover.dim{background:rgba(0,0,0,.18)}
+.menu.msgmenu{top:auto;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;right:auto;transform:translateX(-50%);min-width:240px}
+.menu.msgmenu button.danger{color:var(--red,#c62828)}
 .replybar .quote{flex:1;margin:0;cursor:default}
 .replybar .rx{flex:none}
 #app.chatmode .bd{overflow-x:hidden}
@@ -908,19 +915,43 @@ function drawMessage(m) {
   if (mine) foot.append(m.sending ? h('span', { class: 'tick', title: 'Sending' }, spinner('sm'))
                                   : h('span', { class: 'tick', title: m.queued ? 'Waiting for network' : 'Sent' }, OH.tickFor(m)));
   box.append(foot);
-  const acts = h('div', { class: 'macts' });
-  if (S.chat?.kind === 'announcement' && (mine || isAdmin()) && !m.queued) {
-    const seen = h('button', { class: 'link', onclick: async () => { const n = await OH.seenBy(m.id); seen.replaceWith(h('span', { class: 'note' }, n == null ? '' : 'Seen by ' + n)); } }, 'Seen by…');
-    acts.append(seen);
-  }
+  // Press and hold a message (right-click on a computer) for its menu, like WhatsApp:
+  // Reply, Copy, Seen by (announcements) and Delete. Nothing sits under the bubble any more (18 Dec 2026, Imam).
+  const opts = [];
+  if (S.setReply && !m.sending && !m.queued) opts.push(['Reply', () => S.setReply?.(m)]);
+  if (m.kind === 'text' && m.body && navigator.clipboard) opts.push(['Copy', () => navigator.clipboard.writeText(m.body).then(() => toast('Copied'), () => {})]);
+  if (S.chat?.kind === 'announcement' && (mine || isAdmin()) && !m.queued)
+    opts.push(['Seen by…', async () => { const n = await OH.seenBy(m.id).catch(() => null); toast(n == null ? 'Could not check right now' : 'Seen by ' + n); }]);
   const canDel = !m.queued && !m.sending && (mine || isGroupAdmin(S.chat));   // the class master and admins can delete any message in a group
-  if (canDel) acts.append(h('button', { class: 'link', onclick: async () => {
+  if (canDel) opts.push(['Delete', async () => {
     const q = mine ? 'Delete this message for everyone?' : `Delete this message from ${who?.display_name || 'this member'} for everyone? It is noted in the security log.`;
     if (!await ask(q, 'Delete', true)) return;
     await busy(null, async () => { await (mine ? OH.deleteMyMessage(m.id) : OH.groupDeleteMessage(m.id)); m.deleted_at = new Date().toISOString(); m.body = null; openChat(S.chat); });
-  } }, 'Delete'));
-  if (acts.childNodes.length) box.append(acts);
+  }, true]);
+  if (opts.length) holdForMenu(box, opts);
   return box;
+}
+function holdForMenu(box, opts) {
+  let timer = null, x0 = 0, y0 = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  box.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('a,button,audio,img.photo')) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    timer = setTimeout(() => { timer = null; navigator.vibrate?.(20); messageMenu(box, opts); }, 480);
+  }, { passive: true });
+  box.addEventListener('touchmove', e => { const t = e.touches[0]; if (timer && (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10)) cancel(); }, { passive: true });
+  box.addEventListener('touchend', cancel); box.addEventListener('touchcancel', cancel);
+  box.addEventListener('contextmenu', e => { e.preventDefault(); cancel(); messageMenu(box, opts); });
+}
+function messageMenu(box, opts) {
+  document.querySelector('.menu-cover')?.remove();
+  box.classList.add('picked');
+  const key = e => { if (e.key === 'Escape') close(); };
+  const menu = h('div', { class: 'menu msgmenu', role: 'menu' },
+    opts.map(([label, act, danger]) => h('button', { role: 'menuitem', class: danger ? 'danger' : '', onclick: e => { e.stopPropagation(); close(); act(); } }, label)));
+  const cover = h('div', { class: 'menu-cover dim', onclick: () => close() }, menu);
+  const close = () => { cover.remove(); box.classList.remove('picked'); document.removeEventListener('keydown', key); };
+  document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 
 // Photos show inside the chat like WhatsApp (18 Dec 2026). Each photo is fetched once through the same
@@ -1002,7 +1033,7 @@ async function sending(draw, kind, body, job, replyTo = null) {
 const kindOfFile = f => f.type.startsWith('image/') ? 'photo' : 'file';
 function composer(c, list, draw) {
   const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message',
-    oninput: () => { if (text.value.trim()) S.live?.typing(); toBottom(); },
+    oninput: () => { if (text.value.trim()) S.live?.typing(); micShow(); toBottom(); },
     onfocus: () => { setTimeout(toBottom, 50); setTimeout(toBottom, 350); } });   // again once the keyboard has opened
   const asPay = (S.me.role === 'bursar' && c.kind === 'announcement')
     ? h('label', { class: 'paytoggle' }, h('input', { type: 'checkbox', checked: c.admins_only && !isAdmin(), disabled: c.admins_only && !isAdmin() }), ' Payment notice') : null;
@@ -1014,6 +1045,7 @@ function composer(c, list, draw) {
   } });
   const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => { awayOnPurpose(); picker.click(); } }, '📎');
   const mic = h('button', { class: 'icon', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, '🎤');
+  const micShow = () => { mic.hidden = !!text.value.trim(); };
   let replyTo = null;
   const rbar = h('div', { class: 'replybar' }); rbar.hidden = true;
   S.setReply = m => {                                             // show or clear "Replying to…" above the box
@@ -1027,14 +1059,15 @@ function composer(c, list, draw) {
     const body = text.value.trim(); if (!body) return;
     const kind = asPay?.querySelector('input').checked ? 'payment_notice' : 'text';
     const q = replyTo, rid = q?.id || null;
-    text.value = ''; S.setReply(null);
+    text.value = ''; micShow(); S.setReply(null);
     let m;
     try { m = await sending(draw, kind, body, () => OH.sendMessage(S.house.id, c.id, body, kind, rid), rid); }
-    catch (e) { text.value = body; if (q) S.setReply(q); throw e; }   // give the words and the quote back so nothing is lost
+    catch (e) { text.value = body; micShow(); if (q) S.setReply(q); throw e; }   // give the words and the quote back so nothing is lost
     if (m.queued) { toast('No network: it will send when you are back online.'); draw(); }
     if (m.money_flag === 'bad') toast('Your message mentions an account that is not the official one. It is marked as a warning for everyone.', true);
   }) }, '➤');
-  const bar = h('footer', { class: 'comp' }, rbar, attach, mic, text, send, picker);
+  // Like WhatsApp: the typing box takes the row; the mic shows only while the box is empty (18 Dec 2026, Imam).
+  const bar = h('footer', { class: 'comp' }, rbar, text, attach, mic, send, picker);
   return asPay ? h('div', {}, h('div', { class: 'payrow' }, asPay), bar) : bar;
 }
 
@@ -1206,7 +1239,7 @@ async function groupInfo(c) {
       await busy(sw, async () => { await OH.setGroupAdminsOnly(c.id, on); c.admins_only = on; const l = S.chats.find(x => x.id === c.id); if (l) l.admins_only = on; toast(on ? 'Only admins can send now' : 'Everyone can send now'); groupInfo(c); });
     } }, c.admins_only ? 'Let everyone send again' : 'Only admins can send');
     tools.push(h('div', { class: 'card' }, h('h3', {}, 'Group settings'),
-      h('p', { class: 'note' }, c.class_name ? 'You run this group as ' + (isAdmin() ? 'a school admin' : 'the class master') + '. You can delete any message (open the chat and tap Delete under it), remove a member, and switch who can send.' : 'You can delete any message, remove a member, and switch who can send.'),
+      h('p', { class: 'note' }, c.class_name ? 'You run this group as ' + (isAdmin() ? 'a school admin' : 'the class master') + '. You can delete any message (press and hold it in the chat, then Delete), remove a member, and switch who can send.' : 'You can delete any message, remove a member, and switch who can send.'),
       sw, isAdmin() && c.class_name ? h('button', { class: 'link', onclick: () => go('classes') }, 'Change the class master') : null));
   }
   const rows = people.map(p => {
