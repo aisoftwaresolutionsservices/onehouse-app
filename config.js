@@ -13,4 +13,4 @@ export const VAPID_PUBLIC_KEY = 'BEfRsyEZy9Mg2z1CYz5FGt9AN_oZJbDwITPrCZZM9B0JdgY
 // Google Drive backup (Me > Back up my chats). Paste the OAuth "Client ID" from Google Cloud here, e.g.
 // '1234567890-abc123.apps.googleusercontent.com'. It is a public id, not a secret. Leave '' until then:
 // the Backup button still works with "Save a copy to this phone".
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '536403757058-5vv7un15f82q497a9ddoifom709rhomc.apps.googleusercontent.com';
