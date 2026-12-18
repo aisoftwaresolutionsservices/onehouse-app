@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=9';
+import * as OH from './onehouse-core.js?v=10';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -23,6 +23,17 @@ function put(e, kids, replace = false) {                     // add children, sk
 }
 const ROLE = { owner: 'Principal', admin: 'Admin', bursar: 'Bursar', teacher: 'Teacher', parent: 'Parent', member: 'Member' };
 const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+// A person's round picture, like WhatsApp: their initials at once, then their profile photo once it loads
+// (18 Dec 2026, Imam: photos must show on the other phone too). The photo link is private and lasts 1 hour.
+function avatar(p, name, opts = {}) {
+  const el = h('span', { class: 'av' + (opts.big ? ' big' : ''), style: opts.bg ? 'background:' + opts.bg : null }, initials(name || p?.display_name));
+  if (p?.photo_path) OH.photoLink(p.photo_path).then(url => {
+    if (!url) return;
+    const img = h('img', { class: 'avimg', src: url, alt: '' });
+    img.onload = () => { el.replaceChildren(img); el.classList.add('hasimg'); };
+  }).catch(() => {});
+  return el;
+}
 const timeOf = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayOf = iso => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const sizeText = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
@@ -326,7 +337,9 @@ function schoolAppButton(big = false) {
 .callrow .cb{flex:none;background:none;border:0;font-size:20px;width:44px;height:44px;border-radius:50%;color:var(--p,#5b34d6)}
 .callrow .cb:active{background:rgba(127,127,127,.14)}
 .ab .callbtn{background:#fff;color:var(--p,#5b34d6);width:40px;height:40px;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
-.ab .callbtn:active{background:#ece6f6}`;
+.ab .callbtn:active{background:#ece6f6}
+.av{overflow:hidden}.av .avimg{width:100%;height:100%;object-fit:cover;display:block}.av.hasimg{background:#ddd}
+.ab .av.head{width:38px;height:38px;font-size:14px;background:rgba(255,255,255,.25);margin-right:-2px;border:0;padding:0;cursor:pointer}`;
   document.head.append(st);
 })();
 
@@ -372,7 +385,7 @@ function openSearch(bar) {
       chats.length ? h('div', { class: 'sec' }, 'Chats') : null, ...chats.map(chatRow),
       people.length ? h('div', { class: 'sec' }, 'People') : null,
       ...people.map(p => h('button', { class: 'crow', onclick: () => busy(null, () => messagePerson(p)) },
-        h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
+        avatar(p, null, { bg: 'var(--p)' }),
         h('span', { class: 'cmain' }, h('span', { class: 'ctop' }, h('span', { class: 'cn' }, p.display_name), roleTag(p.role)),
           h('span', { class: 'cbot' }, h('span', { class: 'cp' }, labelFor(p)))))),
       !chats.length && !people.length ? h('p', { class: 'note', style: 'padding:16px' }, 'Nothing matches "' + box.value.trim() + '".') : null);
@@ -385,6 +398,7 @@ function openMenu() {
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm],
     ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Settings', () => go('me')]];
   const key = e => { if (e.key === 'Escape') close(); };
   const menu = h('div', { class: 'menu', role: 'menu' },
@@ -432,7 +446,8 @@ function chatRow(c) {
   const ann = c.kind === 'announcement', n = S.unread[c.id] || 0, m = S.previews?.[c.id];
   const other = c.kind === 'direct' ? personNamed(chatName(c)) : null;
   return h('button', { class: 'crow', onclick: () => openChat(c) },
-    h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : c.kind === 'direct' ? initials(chatName(c)) : '👥'),
+    other ? avatar(other, chatName(c), { bg: 'var(--p)' })
+      : h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : c.kind === 'direct' ? initials(chatName(c)) : '👥'),
     h('span', { class: 'cmain' },
       h('span', { class: 'ctop' }, h('span', { class: 'cn' }, chatName(c)), ann ? h('span', { class: 'tag t-off' }, 'Official') : other ? roleTag(other.role) : null,
         h('span', { class: 'sp' }), h('span', { class: 'ct' + (n ? ' new' : '') }, whenLabel(m?.created_at))),
@@ -469,7 +484,7 @@ async function tabCalls() {
     const c = S.chats.find(x => x.id === k.conversation_id);
     const canCall = c && p?.status === 'active';
     return h('div', { class: 'crow callrow', role: 'listitem' },
-      h('span', { class: 'av', style: 'background:var(--p)' }, initials(name)),
+      avatar(p, name, { bg: 'var(--p)' }),
       h('span', { class: 'cmain', style: 'cursor:pointer', onclick: () => c && openChat(c) },
         h('span', { class: 'ctop' }, h('span', { class: 'cn' }, name), p ? roleTag(p.role) : null),
         h('span', { class: 'cbot' }, h('span', { class: 'cp' + (missed ? ' miss' : '') },
@@ -517,6 +532,13 @@ async function openChat(c) {
   const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : (c.admins_only ? 'Only admins post' : 'Group chat');
   const [bar, main] = frame(chatName(c), sub, [state === 'grace' ? h('p', { class: 'banner b-warn' }, 'The subscription payment is late. Posting stops when the grace days end.') : null, list, h('div', { class: 'typing-row', 'aria-live': 'polite' })], () => go('chats'));
   main.classList.add('wm');                                       // the faint ais pattern behind the chat
+  const headWho = c.kind === 'direct' ? S.members.get(S.chatPeople.find(u => u !== S.me.user_id)) : null;
+  if (headWho) {                                                  // their photo beside the name, like WhatsApp; tap to see it big
+    const pic = avatar(headWho, chatName(c));
+    pic.classList.add('head');
+    if (headWho.photo_path) pic.addEventListener('click', async () => { const u = await OH.photoLink(headWho.photo_path).catch(() => null); if (u) viewPhoto(u, headWho.display_name, 'image/jpeg'); });
+    bar.querySelector('.back')?.after(pic);
+  }
   show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
   S.subBase = sub; S.here = new Set(); S.typers = new Map();
   const liveAllowed = S.chatPeople.includes(S.me.user_id) && (c.kind === 'direct' || (!isParent() && c.kind !== 'announcement'));
@@ -707,7 +729,7 @@ async function newChatForm() {
   const people = [...S.members.values()].filter(p => p.status === 'active' && p.user_id !== S.me.user_id && !(isParent() && p.role === 'parent'));
   const pick = p => busy(null, () => messagePerson(p));
   const rows = people.map(p => h('button', { class: 'row', onclick: () => pick(p) },
-    h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
+    avatar(p, null, { bg: 'var(--p)' }),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p)))));
   show(...frame(isParent() ? 'Message the school' : 'New chat', S.house.name,
     [h('p', { class: 'note' }, isParent() ? 'Choose a teacher or school staff. Only the two of you see the chat.' : 'Choose a person. Only the two of you see the chat.'),
@@ -747,7 +769,7 @@ async function tabMembers() {
       acts.append(h('button', { class: 'link danger', onclick: () => memberAct(`Remove ${p.display_name} from ${S.house.name}? To come back they need a new invite.`, 'Remove', () => OH.removeMember(S.house.id, p.user_id)) }, 'Remove'));
     }
     if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Remove ${p.display_name}'s photo? It is noted in the security log.`, 'Remove photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Remove photo'));
-    return h('div', { class: 'row' }, h('span', { class: 'avw' }, h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)), dotFor(p.user_id)),
+    return h('div', { class: 'row' }, h('span', { class: 'avw' }, avatar(p, null, { bg: 'var(--p)' }), dotFor(p.user_id)),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · FROZEN' : ''))), acts);
   });
   const inv = invites.map(i => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '✉'),
@@ -985,7 +1007,7 @@ function callScreen(name, video) {                             // the full-scree
   const acts = h('div', { class: 'cv-acts' });
   const box = h('div', { class: 'callscr' + (video ? ' video' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': (video ? 'Video call with ' : 'Voice call with ') + name },
     remote, sound, video ? local : null,
-    h('div', { class: 'cv-top' }, h('span', { class: 'av big' }, initials(name)), h('div', { class: 'cv-name' }, name), status),
+    h('div', { class: 'cv-top' }, avatar(personNamed(name), name, { big: true }), h('div', { class: 'cv-name' }, name), status),
     acts);
   document.body.append(box);
   return { box, remote, sound, local, status, acts };
@@ -1050,7 +1072,7 @@ async function incomingCall(p) {
   } }, video ? 'Answer video' : 'Answer');
   const decline = h('button', { class: 'btn danger', onclick: () => { close(); OH.declineCall(p.conv, p.call_id); OH.logCallEvent(p.call_id, 'declined'); } }, 'Decline');
   const box = h('div', { class: 'callscr ringing', role: 'alertdialog', 'aria-label': 'Incoming call from ' + name },
-    h('div', { class: 'cv-top' }, h('span', { class: 'av big' }, initials(name)), h('div', { class: 'cv-name' }, name),
+    h('div', { class: 'cv-top' }, avatar(personNamed(name), name, { big: true }), h('div', { class: 'cv-name' }, name),
       h('div', { class: 'cv-status' }, video ? 'Incoming video call…' : 'Incoming voice call…')),
     h('div', { class: 'cv-acts' }, decline, answer));
   document.body.append(box);
