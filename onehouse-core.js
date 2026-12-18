@@ -122,8 +122,26 @@ export const isAdminRole = role => role === 'owner' || role === 'admin';
 // ---------- 3. Chats and messages ----------
 export async function listChats(houseId) {
   const { data, error } = await sb.from('conversations')
-    .select('id, name, kind, admins_only').eq('house_id', houseId).order('created_at');
+    .select('id, name, kind, admins_only, created_at').eq('house_id', houseId).order('created_at');
   fail(error); return data;
+}
+
+// Last message of each chat, for the chat list (database step 15). The messages rules still decide what I see.
+export async function chatPreviews(houseId) {
+  const { data, error } = await sb.rpc('chat_previews', { h: houseId }); fail(error);
+  return Object.fromEntries((data || []).map(r => [r.conversation_id, r]));
+}
+// Call history (database step 16): only the two people on a call can read its row.
+export async function logCallStart(callId, conv, video) {
+  const { error } = await sb.rpc('call_log_start', { p_id: callId, p_conv: conv, p_video: !!video }); if (error) console.warn(error.message);
+}
+export async function logCallEvent(callId, event) {
+  const { error } = await sb.rpc('call_log_event', { p_id: callId, p_event: event }); if (error) console.warn(error.message);
+}
+export async function myCalls(houseId) {
+  const { data, error } = await sb.from('call_log').select('id, conversation_id, caller_id, callee_id, video, status, started_at, answered_at, ended_at')
+    .eq('house_id', houseId).order('started_at', { ascending: false }).limit(100);
+  fail(error); return data || [];
 }
 
 // Private chats (Step 9 chat rules). The database decides who may reach whom:

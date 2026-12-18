@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js';
+import * as OH from './onehouse-core.js?v=8';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -116,11 +116,12 @@ function screenSetupNeeded() {
     h('p', { class: 'note' }, 'This copy is not connected yet. Fill in config.js with your Supabase project URL and publishable key (guide step 3.9), then upload again.'));
 }
 function logoBig() { return h('img', { class: 'big-logo', src: 'icons/icon-192.png', alt: 'One House' }); }
-// "from AHLIY IMAM" at the foot of the opening screens, the way WhatsApp shows "from Meta" (18 Dec 2026, Imam)
+// Company logo at the foot of the opening screens, the way WhatsApp shows "from Meta".
+// 18 Dec 2026, Imam: bigger logo, and "Powered by" instead of "from".
 function fromBrand() {
-  return h('div', { class: 'from-brand' }, h('span', { class: 'fb-from' }, 'from'),
-    h('img', { src: 'img/ais-logo.webp', alt: '', width: '34', height: '33' }),
-    h('span', { class: 'fb-name' }, 'AHLIY IMAM Software Solutions'));
+  return h('div', { class: 'from-brand' },
+    h('img', { src: 'img/ais-logo-264.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '88', height: '91' }),
+    h('span', { class: 'fb-name' }, 'Powered by AHLIY IMAM Software Solutions'));
 }
 
 function screenSignIn(errorText) {
@@ -259,7 +260,7 @@ async function openHouse(id) {
 }
 async function refreshChats() {
   S.chats = await OH.listChats(S.house.id);
-  S.unread = await OH.unreadCounts().catch(() => ({}));
+  [S.unread, S.previews] = await Promise.all([OH.unreadCounts().catch(() => ({})), OH.chatPreviews(S.house.id).catch(() => ({}))]);
 }
 
 // ---------- frame: top bar, school app button, tabs ----------
@@ -288,24 +289,95 @@ function schoolAppButton(big = false) {
 .fab{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));right:max(18px,calc(50vw - 302px));width:58px;height:58px;border-radius:50%;border:0;padding:0;background:var(--p,#5b2fd4);color:#fff;font-size:26px;line-height:58px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:3;-webkit-appearance:none;appearance:none}
 .fab:active{filter:brightness(.92)}
 .bd:has(.fab){padding-bottom:96px}
-.from-brand{margin-top:auto;padding-top:28px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mute,#6b6480);font-size:12px;line-height:1.3}
-.from-brand img{width:34px;height:auto}.from-brand .fb-name{font-weight:600;letter-spacing:.02em}
-.about{display:flex;align-items:center;gap:12px;margin:14px 0 6px;padding:12px;border-radius:12px;background:var(--card,#fff)}
-.about img{width:44px;height:auto;flex:none}.about .l{font-size:13px;color:var(--mute,#6b6480)}`;
+.from-brand{margin-top:auto;padding-top:28px;display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--mute,#6b6480);font-size:13px;line-height:1.3;text-align:center}
+.from-brand img{width:88px;height:auto}.from-brand .fb-name{font-weight:600;letter-spacing:.02em}
+.about{display:flex;align-items:center;gap:14px;margin:14px 0 6px;padding:12px;border-radius:12px;background:var(--card,#fff)}
+.about img{width:64px;height:auto;flex:none}.about .l{font-size:13px;color:var(--mute,#6b6480)}
+.ab .tt{min-width:0}.ab .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab .ico{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:20px;line-height:44px;text-align:center;-webkit-appearance:none;appearance:none}
+.ab .ico:active{background:rgba(255,255,255,.18)}
+.ab .appbtn{padding:6px 10px;font-size:12px}
+.ab input.find{flex:1;min-width:0;height:40px;border:0;border-radius:20px;padding:0 14px;font:16px Inter,system-ui,sans-serif;background:#fff;color:#1b1430}
+.bd.home{padding:0 6px}
+.crow{display:flex;gap:12px;align-items:center;width:100%;background:none;border:0;border-radius:0;color:var(--ink,#1b1430);text-align:left;padding:0 6px;min-height:74px;font:inherit;-webkit-appearance:none;appearance:none}
+.crow:active{background:rgba(127,127,127,.12)}
+.crow .av{width:50px;height:50px}
+.cmain{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:4px;border-bottom:1px solid var(--line,#e4def5);padding:8px 0}
+.crow:last-of-type .cmain{border-bottom:0}
+.ctop,.cbot{display:flex;align-items:center;gap:6px;min-width:0}
+.cn{min-width:0;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctop .sp{flex:1}
+.ct{font-size:12px;color:var(--mute,#6b6480);flex:none}.ct.new{color:var(--p,#5b34d6);font-weight:700}
+.cp{flex:1;min-width:0;font-size:14px;color:var(--mute,#6b6480);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp.miss{color:var(--red,#d93f25)}
+.tag{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:2px 7px;border-radius:99px;background:var(--pl,#efe9ff);color:var(--p,#5b34d6)}
+.tag.t-parent{background:rgba(23,138,85,.14);color:var(--ok,#178a55)}.tag.t-admin{background:rgba(245,179,1,.22);color:#7a5600}
+.tag.t-off{background:var(--deep,#2b1673);color:#fff}
+.sec{font-size:13px;font-weight:700;color:var(--mute,#6b6480);margin:14px 8px 4px;text-transform:none}
+.tabs{position:sticky;bottom:0;z-index:2;display:flex;background:var(--bg,#fff);border-top:1px solid var(--line,#e4def5);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;min-height:60px;border:0;border-radius:0;background:none;color:var(--mute,#6b6480);font:600 13px/1.2 Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;-webkit-appearance:none;appearance:none}
+.tabs button .ti{font-size:20px;line-height:1;padding:3px 16px;border-radius:99px}
+.tabs button[aria-current=true]{color:var(--ink,#1b1430)}.tabs button[aria-current=true] .ti{background:var(--pl,#efe9ff)}
+.tabs .tb-n{position:absolute;top:5px;left:calc(50% + 12px);min-width:18px;height:18px;line-height:18px;border-radius:99px;background:var(--p,#5b34d6);color:#fff;font-size:11px;padding:0 5px}
+.tabs button{position:relative}
+.fab.up{bottom:calc(84px + env(safe-area-inset-bottom))}
+.callrow .cb{flex:none;background:none;border:0;font-size:20px;width:44px;height:44px;border-radius:50%;color:var(--p,#5b34d6)}
+.callrow .cb:active{background:rgba(127,127,127,.14)}
+.ab .callbtn{background:#fff;color:var(--p,#5b34d6);width:40px;height:40px;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.ab .callbtn:active{background:#ece6f6}`;
   document.head.append(st);
 })();
 
 // Laid out like WhatsApp (18 Dec 2026, Imam): Chats is the home screen; everything else, the admin
 // pages included, sits in the three-dot menu at the top right and opens with a back arrow.
+// Home (Chats and Calls) is like WhatsApp's first screen: school logo and name on one line, search,
+// three dots, and the Chats / Calls tabs at the bottom (18 Dec 2026, Imam).
+const HOME = ['chats', 'calls'];
 function frame(title, sub, body, backTo) {
-  if (!backTo && S.tab !== 'chats') backTo = () => go('chats');
+  if (!backTo && !HOME.includes(S.tab)) backTo = () => go('chats');
   const home = !backTo && S.house && S.me;
   const bar = h('header', { class: 'ab' },
     backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, '‹') : houseLogo(S.house),
-    h('div', { class: 'tt' }, h('div', { class: 't' }, title), sub && h('div', { class: 's' }, sub)),
+    h('div', { class: 'tt' }, h('div', { class: 't', title }, title), sub && h('div', { class: 's' }, sub)),
     schoolAppButton(),
+    home ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, '🔍') : null,
     home ? h('button', { class: 'kebab', 'aria-label': 'Menu', 'aria-haspopup': 'menu', onclick: openMenu }, '⋮') : null);
-  return [bar, h('main', { class: 'bd' }, body)];
+  const main = h('main', { class: 'bd' + (home ? ' home' : '') }, body);
+  if (!home) return [bar, main];
+  main.querySelector('.fab')?.classList.add('up');
+  const unread = Object.values(S.unread || {}).filter(n => n > 0).length;
+  const tab = (id, icon, label, n) => h('button', { 'aria-current': String(S.tab === id), onclick: () => S.tab !== id && go(id) },
+    h('span', { class: 'ti', 'aria-hidden': 'true' }, icon), label, n ? h('span', { class: 'tb-n', 'aria-label': n + ' chats unread' }, n) : null);
+  return [bar, main, h('nav', { class: 'tabs', 'aria-label': 'Home' }, tab('chats', '💬', 'Chats', unread), tab('calls', '📞', 'Calls'))];
+}
+// Search, like WhatsApp: the top bar turns into a search box that filters chats and people.
+function openSearch(bar) {
+  const old = [...bar.childNodes];
+  const list = $('.bd');
+  const kept = list ? [...list.childNodes] : [];
+  const box = h('input', { class: 'find', type: 'search', placeholder: 'Search chats and people', 'aria-label': 'Search chats and people', enterkeyhint: 'search' });
+  const close = () => { bar.replaceChildren(...old); list?.replaceChildren(...kept); };
+  bar.replaceChildren(h('button', { class: 'back', 'aria-label': 'Close search', onclick: close }, '‹'), box);
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  const draw = () => {
+    const q = box.value.trim().toLowerCase();
+    if (!q) return list?.replaceChildren(...kept);
+    const chats = S.chats.filter(c => (chatName(c) + ' ' + previewText(c)).toLowerCase().includes(q));
+    const inChat = new Set(S.chats.filter(c => c.kind === 'direct').map(c => chatName(c)));
+    const people = [...S.members.values()].filter(p => p.user_id !== S.me.user_id && p.status === 'active' &&
+      (!isParent() || p.role !== 'parent') && !inChat.has(p.display_name) &&
+      (p.display_name + ' ' + labelFor(p)).toLowerCase().includes(q));
+    list?.replaceChildren(
+      chats.length ? h('div', { class: 'sec' }, 'Chats') : null, ...chats.map(chatRow),
+      people.length ? h('div', { class: 'sec' }, 'People') : null,
+      ...people.map(p => h('button', { class: 'crow', onclick: () => busy(null, () => messagePerson(p)) },
+        h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
+        h('span', { class: 'cmain' }, h('span', { class: 'ctop' }, h('span', { class: 'cn' }, p.display_name), roleTag(p.role)),
+          h('span', { class: 'cbot' }, h('span', { class: 'cp' }, labelFor(p)))))),
+      !chats.length && !people.length ? h('p', { class: 'note', style: 'padding:16px' }, 'Nothing matches "' + box.value.trim() + '".') : null);
+  };
+  box.addEventListener('input', draw);
+  box.focus();
 }
 function openMenu() {
   const open = document.querySelector('.menu-cover');
@@ -322,23 +394,92 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
-  const screens = { chats: tabChats, members: tabMembers, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { chats: tabChats, calls: tabCalls, members: tabMembers, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
 // ---------- Chats ----------
+// Chat list like WhatsApp: last message and its time, unread count, flat rows with thin lines,
+// Official announcements pinned on top, newest chats next (18 Dec 2026, Imam).
+const TAG = { owner: 'Principal', admin: 'Admin', bursar: 'Bursar', teacher: 'Teacher', parent: 'Parent' };
+function roleTag(role) {
+  if (!TAG[role]) return null;
+  return h('span', { class: 'tag ' + (role === 'parent' ? 't-parent' : OH.isAdminRole(role) ? 't-admin' : 't-staff') }, TAG[role]);
+}
+const personNamed = name => [...S.members.values()].find(p => p.display_name === name);
+function whenLabel(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date(), day = 864e5;
+  const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(now) - start(d)) / day);
+  if (days <= 0) return timeOf(iso);
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return d.toLocaleDateString([], { weekday: 'long' });
+  return d.toLocaleDateString('en-GB');
+}
+const KIND_TEXT = { photo: '📷 Photo', file: '📄 File', voice: '🎤 Voice note', payment_notice: '💳 Official payment notice' };
+function previewText(c) {
+  const m = S.previews?.[c.id];
+  if (!m) return c.kind === 'direct' ? 'Tap to start chatting' : c.admins_only ? 'Only admins post here' : 'Group chat';
+  const text = m.deleted ? '🚫 This message was deleted' : (KIND_TEXT[m.kind] || (m.body || '').replace(/\s+/g, ' '));
+  if (m.sender_id === S.me.user_id) return 'You: ' + text;
+  if (c.kind === 'direct') return text;
+  const who = S.members.get(m.sender_id)?.display_name;
+  return (who ? who.split(' ')[0] + ': ' : '') + text;
+}
+function chatRow(c) {
+  const ann = c.kind === 'announcement', n = S.unread[c.id] || 0, m = S.previews?.[c.id];
+  const other = c.kind === 'direct' ? personNamed(chatName(c)) : null;
+  return h('button', { class: 'crow', onclick: () => openChat(c) },
+    h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : c.kind === 'direct' ? initials(chatName(c)) : '👥'),
+    h('span', { class: 'cmain' },
+      h('span', { class: 'ctop' }, h('span', { class: 'cn' }, chatName(c)), ann ? h('span', { class: 'tag t-off' }, 'Official') : other ? roleTag(other.role) : null,
+        h('span', { class: 'sp' }), h('span', { class: 'ct' + (n ? ' new' : '') }, whenLabel(m?.created_at))),
+      h('span', { class: 'cbot' }, h('span', { class: 'cp' }, previewText(c)),
+        n ? h('span', { class: 'ub', 'aria-label': n + ' unread' }, n) : null)));
+}
 async function tabChats() {
   await refreshChats().catch(() => {});
-  const ann = S.chats.filter(c => c.kind === 'announcement'), rest = S.chats.filter(c => c.kind !== 'announcement');
-  const row = c => h('button', { class: 'row', onclick: () => openChat(c) },
-    h('span', { class: 'av', style: `background:${c.kind === 'announcement' ? 'var(--deep)' : 'var(--p)'}` }, c.kind === 'announcement' ? '📢' : initials(chatName(c))),
-    h('span', { class: 'grow' }, h('span', { class: 'n' }, chatName(c), c.kind === 'announcement' && h('span', { class: 'pin' }, 'Official')),
-      h('span', { class: 'l' }, c.kind === 'direct' ? 'Private chat' : c.admins_only ? 'Only admins post here' : 'Group chat')),
-    S.unread[c.id] ? h('span', { class: 'ub', 'aria-label': S.unread[c.id] + ' unread' }, S.unread[c.id]) : null);
-  const body = [houseBanner(), ...ann.map(row), ...rest.map(row)];
-  if (!S.chats.length) body.push(h('p', { class: 'note' }, 'No chats yet. Your school admin adds you to your class chats.'));
+  const lastAt = c => S.previews?.[c.id]?.created_at || c.created_at || '';
+  const ann = S.chats.filter(c => c.kind === 'announcement');
+  const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
+  const body = [houseBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
-  return frame(S.house.name, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : ''), body);
+  return frame(S.house.name, null, body);
+}
+
+// ---------- Calls: my call history, like WhatsApp's Calls tab ----------
+async function tabCalls() {
+  if (!S.chats.length) await refreshChats().catch(() => {});
+  const calls = await OH.myCalls(S.house.id);
+  const rows = calls.map(k => {
+    const out = k.caller_id === S.me.user_id;
+    const otherId = out ? k.callee_id : k.caller_id;
+    const p = S.members.get(otherId);
+    const name = p?.display_name || 'Former member';
+    const stale = k.status === 'ringing' && Date.now() - new Date(k.started_at) > 120000;
+    const status = stale ? 'missed' : k.status;
+    const missed = !out && ['missed', 'declined'].includes(status);
+    const secs = k.answered_at && k.ended_at ? Math.max(0, Math.round((new Date(k.ended_at) - new Date(k.answered_at)) / 1000)) : 0;
+    const how = status === 'answered' ? (secs ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') : 'Answered')
+              : status === 'ringing' ? 'Ringing' : status === 'declined' ? (out ? 'Declined' : 'You declined') : status === 'busy' ? 'Busy'
+              : status === 'failed' ? 'Did not connect' : out ? 'No answer' : 'Missed';
+    const c = S.chats.find(x => x.id === k.conversation_id);
+    const canCall = c && p?.status === 'active';
+    return h('div', { class: 'crow callrow', role: 'listitem' },
+      h('span', { class: 'av', style: 'background:var(--p)' }, initials(name)),
+      h('span', { class: 'cmain', style: 'cursor:pointer', onclick: () => c && openChat(c) },
+        h('span', { class: 'ctop' }, h('span', { class: 'cn' }, name), p ? roleTag(p.role) : null),
+        h('span', { class: 'cbot' }, h('span', { class: 'cp' + (missed ? ' miss' : '') },
+          (out ? '↗ ' : '↙ ') + whenLabel(k.started_at) + (whenLabel(k.started_at).includes(':') ? '' : ', ' + timeOf(k.started_at)) + ' · ' + how)),
+      ),
+      canCall ? h('button', { class: 'cb', 'aria-label': (k.video ? 'Video call ' : 'Voice call ') + name, title: k.video ? 'Video call' : 'Voice call',
+        onclick: () => placeCall(c, otherId, k.video) }, k.video ? '🎥' : '📞') : null);
+  });
+  const body = rows.length ? h('div', { role: 'list' }, rows)
+    : h('p', { class: 'note', style: 'padding:16px' }, 'No calls yet. To call someone, open your private chat with them and tap 📞 for voice or 🎥 for video.');
+  return frame(S.house.name, null, body);
 }
 function houseBanner() {
   if (S.house.locked) return h('p', { class: 'banner b-lock' }, isAdmin() ? 'The house is locked: only admins can post.' : 'The school has locked the house for now. You can read, not post.');
@@ -561,7 +702,7 @@ async function newChatForm() {
   const pick = p => busy(null, () => messagePerson(p));
   const rows = people.map(p => h('button', { class: 'row', onclick: () => pick(p) },
     h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
-    h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name), h('span', { class: 'l' }, labelFor(p)))));
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p)))));
   show(...frame(isParent() ? 'Message the school' : 'New chat', S.house.name,
     [h('p', { class: 'note' }, isParent() ? 'Choose a teacher or school staff. Only the two of you see the chat.' : 'Choose a person. Only the two of you see the chat.'),
      ...rows, people.length ? null : h('p', { class: 'note' }, 'Nobody to show yet.')], () => go('chats')));
@@ -601,7 +742,7 @@ async function tabMembers() {
     }
     if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Remove ${p.display_name}'s photo? It is noted in the security log.`, 'Remove photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Remove photo'));
     return h('div', { class: 'row' }, h('span', { class: 'avw' }, h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)), dotFor(p.user_id)),
-      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · FROZEN' : ''))), acts);
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · FROZEN' : ''))), acts);
   });
   const inv = invites.map(i => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '✉'),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, i.full_name), h('span', { class: 'l' }, i.email + ' · ' + (ROLE[i.role] || i.role) + ' · waiting')),
@@ -804,8 +945,8 @@ async function tabMe() {
       k.class_chat && S.chats.some(c => c.id === k.class_chat) ? h('button', { class: 'link', onclick: () => openChat(S.chats.find(c => c.id === k.class_chat)) }, 'Class chat') : null)),
     S.houses.length > 1 ? h('button', { class: 'btn ghost wide', onclick: () => { localStorage.removeItem('onehouse-house'); chooseHouse(); } }, 'Switch house') : null,
     h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
-    h('div', { class: 'about' }, h('img', { src: 'img/ais-logo.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '44', height: '43' }),
-      h('div', {}, h('div', { class: 'n' }, 'About One House'), h('div', { class: 'l' }, 'by AHLIY IMAM Software Solutions (A.I. Software Solutions)'))),
+    h('div', { class: 'about' }, h('img', { src: 'img/ais-logo-264.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '64', height: '66' }),
+      h('div', {}, h('div', { class: 'n' }, 'About One House'), h('div', { class: 'l' }, 'Powered by AHLIY IMAM Software Solutions (A.I. Software Solutions)'))),
     h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; S.staffLive?.stop(); S.staffLive = null; S.call?.hangUp(); S.ringLive?.stop(); S.ringLive = null; await OH.signOut(); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
 }
 
@@ -852,11 +993,13 @@ function runCall(c, other, video, stream, incoming, callId) {
   const camBtn = video ? h('button', { class: 'cv-btn', 'aria-label': 'Camera on or off', onclick: () => { camOff = !camOff; S.call?.camera(camOff); camBtn.classList.toggle('on', camOff); v.local.classList.toggle('off', camOff); } }, '📷') : null;
   const endBtn = h('button', { class: 'cv-btn end', 'aria-label': 'Hang up', onclick: () => S.call?.hangUp() }, '✕');
   put(v.acts, [muteBtn, camBtn, endBtn]);
+  let logId = incoming ? callId : null, logStart = Promise.resolve();
   S.call = OH.startCall({
     conv: c.id, me: S.me.user_id, other, video, stream, incoming, callId,
     onState: t => {
       if (t !== 'connected') { v.status.textContent = t; return; }
       v.box.classList.add('live'); started = Date.now();
+      if (logId) logStart.then(() => OH.logCallEvent(logId, 'answered'));
       const tick = () => { const s = Math.floor((Date.now() - started) / 1000); v.status.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
       tick(); clock = setInterval(tick, 1000);
     },
@@ -864,13 +1007,18 @@ function runCall(c, other, video, stream, incoming, callId) {
       v.sound.srcObject = rs; v.sound.play().catch(() => {});
       if (video) { v.remote.srcObject = rs; v.remote.play().catch(() => {}); }
     },
-    onEnd: text => {
+    onEnd: async text => {
       clearInterval(clock); S.call = null;
+      if (logId) {                                               // call history (Calls tab)
+        const ev = started ? null : /^Declined/.test(text) ? 'declined' : /^Busy/.test(text) ? 'busy' : /could not|dropped/i.test(text) ? 'failed' : 'missed';
+        (async () => { await logStart; if (ev) await OH.logCallEvent(logId, ev); await OH.logCallEvent(logId, 'ended'); if (S.tab === 'calls' && !S.chat) go('calls'); })();
+      }
       v.status.textContent = text; v.acts.replaceChildren();
       setTimeout(() => v.box.remove(), started ? 1200 : 2200);
       if (!started && text !== 'Call ended') toast(text, true);
     }
   });
+  if (!incoming && S.call?.callId) { logId = S.call.callId; logStart = OH.logCallStart(logId, c.id, video); }
 }
 async function placeCall(c, other, video) {
   if (S.call || S.incoming) return toast('Finish the call you are on first.', true);
@@ -894,7 +1042,7 @@ async function incomingCall(p) {
     const other = c.kind === 'direct' ? (await OH.chatMembers(c.id).catch(() => [])).find(u => u !== S.me.user_id) : null;
     runCall(c, other, video, stream, true, p.call_id);
   } }, video ? 'Answer video' : 'Answer');
-  const decline = h('button', { class: 'btn danger', onclick: () => { close(); OH.declineCall(p.conv, p.call_id); } }, 'Decline');
+  const decline = h('button', { class: 'btn danger', onclick: () => { close(); OH.declineCall(p.conv, p.call_id); OH.logCallEvent(p.call_id, 'declined'); } }, 'Decline');
   const box = h('div', { class: 'callscr ringing', role: 'alertdialog', 'aria-label': 'Incoming call from ' + name },
     h('div', { class: 'cv-top' }, h('span', { class: 'av big' }, initials(name)), h('div', { class: 'cv-name' }, name),
       h('div', { class: 'cv-status' }, video ? 'Incoming video call…' : 'Incoming voice call…')),
