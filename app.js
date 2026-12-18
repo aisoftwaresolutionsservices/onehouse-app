@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=10';
+import * as OH from './onehouse-core.js?v=11';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -446,7 +446,7 @@ function chatRow(c) {
   const ann = c.kind === 'announcement', n = S.unread[c.id] || 0, m = S.previews?.[c.id];
   const other = c.kind === 'direct' ? personNamed(chatName(c)) : null;
   return h('button', { class: 'crow', onclick: () => openChat(c) },
-    other ? avatar(other, chatName(c), { bg: 'var(--p)' })
+    other ? h('span', { class: 'avw' }, avatar(other, chatName(c), { bg: 'var(--p)' }), dotFor(other.user_id))   // green dot when online, like Members
       : h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : c.kind === 'direct' ? initials(chatName(c)) : '👥'),
     h('span', { class: 'cmain' },
       h('span', { class: 'ctop' }, h('span', { class: 'cn' }, chatName(c)), ann ? h('span', { class: 'tag t-off' }, 'Official') : other ? roleTag(other.role) : null,
