@@ -1,0 +1,520 @@
+// One House · the screens. They only draw and react; every rule is checked again by the database.
+// AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
+// Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
+// screen as text (textContent), never as HTML, so a message cannot run code on another phone.
+import * as OH from './onehouse-core.js';
+
+// ---------- small helpers ----------
+const $ = sel => document.querySelector(sel);
+function h(tag, attrs = {}, ...kids) {                       // build an element safely
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  put(e, kids);
+  return e;
+}
+function put(e, kids, replace = false) {                     // add children, skipping empty ones
+  const list = kids.flat(Infinity).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : document.createTextNode(String(k)));
+  if (replace) e.replaceChildren(...list); else e.append(...list);
+}
+const ROLE = { owner: 'Principal', admin: 'Admin', bursar: 'Bursar', teacher: 'Teacher', parent: 'Parent', member: 'Member' };
+const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+const timeOf = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayOf = iso => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const sizeText = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const safeHttps = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : null; } catch { return null; } };
+
+function toast(text, bad = false) {
+  const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, text);
+  document.body.append(t); setTimeout(() => t.remove(), 4200);
+}
+function ask(question, yes = 'Yes', danger = false) {        // "are you sure" box; resolves true or false
+  return new Promise(resolve => {
+    const close = v => { box.remove(); resolve(v); };
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'sheet' }, h('p', {}, question),
+        h('div', { class: 'acts' },
+          h('button', { class: 'btn ghost', onclick: () => close(false) }, 'Cancel'),
+          h('button', { class: 'btn' + (danger ? ' danger' : ''), onclick: () => close(true) }, yes))));
+    document.body.append(box); box.querySelector('.btn:last-child').focus();
+  });
+}
+async function busy(btn, job) {                                // disable a button while it works, show errors
+  if (btn) btn.disabled = true;
+  try { return await job(); } catch (e) { toast(e.message, true); } finally { if (btn) btn.disabled = false; }
+}
+
+// ---------- state ----------
+const S = { houses: [], house: null, me: null, members: new Map(), chats: [], unread: {}, tab: 'chats',
+            chat: null, msgs: [], unlisten: null, recorder: null };
+const isAdmin = () => OH.isAdminRole(S.me?.role);
+const isParent = () => S.me?.role === 'parent';
+// How a person is shown: names only. Staff also see which child a parent belongs to.
+const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of ' + S.kids.get(p.user_id) : (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : '');
+const chatName = c => c.kind === 'direct' ? (c.name.split(' and ').find(n => n !== S.me?.display_name) || c.name) : c.name;
+const root = () => $('#app');
+function show(...nodes) { const r = root(); put(r, nodes, true); r.scrollTop = 0; }
+
+// ---------- start ----------
+async function boot() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  addEventListener('online', async () => { const n = await OH.flushOutbox(); if (n) { toast(n + ' waiting message(s) sent'); if (S.chat) openChat(S.chat); } });
+  if (!OH.configured) return show(screenSetupNeeded());
+  OH.onSignedIn(() => enter());
+  const user = await OH.currentUser();
+  if (user) enter(); else show(screenSignIn());
+}
+
+function screenSetupNeeded() {
+  return h('main', { class: 'center' }, logoBig(),
+    h('h1', {}, 'One House'),
+    h('p', { class: 'note' }, 'This copy is not connected yet. Fill in config.js with your Supabase project URL and publishable key (guide step 3.9), then upload again.'));
+}
+function logoBig() { return h('img', { class: 'big-logo', src: 'icons/icon-192.png', alt: 'One House' }); }
+
+function screenSignIn(errorText) {
+  const btn = h('button', { class: 'btn google', onclick: () => busy(btn, OH.signIn) }, 'Continue with Google');
+  return h('main', { class: 'center' }, logoBig(),
+    h('h1', {}, 'One House'),
+    h('p', { class: 'lead' }, 'Private messaging for your school. Only your school admin can add people.'),
+    errorText && h('p', { class: 'banner b-bad', role: 'alert' }, errorText),
+    btn,
+    h('p', { class: 'note' }, 'Use the exact Gmail your school invited. One House keeps no phone numbers.'));
+}
+
+async function enter() {
+  show(h('main', { class: 'center' }, logoBig(), h('p', {}, 'Opening your house…')));
+  let res;
+  try { res = await OH.afterSignIn(); }
+  catch (e) { return show(screenSignIn(e.message)); }
+  S.houses = res.houses;
+  if (res.isNewDevice) toast('New phone noted. Your school admin can see it in the security log.');
+  if (!localStorage.getItem('onehouse-consent')) return show(screenConsent());
+  chooseHouse();
+}
+function screenConsent() {
+  return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Before you start'),
+    h('ul', { class: 'plain' },
+      h('li', {}, 'Your school sees your name, your Gmail and the messages you send in its house.'),
+      h('li', {}, 'One House keeps no phone numbers.'),
+      h('li', {}, 'Files and voice notes stay inside your school\'s house. Links to them work for 5 minutes only.'),
+      h('li', {}, 'Never pay money to any account except the official one shown by your school.')),
+    h('button', { class: 'btn', onclick: () => { localStorage.setItem('onehouse-consent', new Date().toISOString()); chooseHouse(); } }, 'I understand'));
+}
+function chooseHouse() {
+  const last = localStorage.getItem('onehouse-house');
+  const pick = S.houses.find(x => x.id === last) || (S.houses.length === 1 ? S.houses[0] : null);
+  if (pick) return openHouse(pick.id);
+  show(h('main', { class: 'pad' }, h('h1', {}, 'Choose a house'),
+    S.houses.map(x => h('button', { class: 'row', onclick: () => openHouse(x.id) }, houseLogo(x), h('span', { class: 'n' }, x.name)))));
+}
+function houseLogo(x, cls = 'crest') {
+  const src = safeHttps(x.logo_url) || 'icons/icon-192.png';
+  return h('img', { class: cls, src, alt: '' });
+}
+
+async function openHouse(id) {
+  localStorage.setItem('onehouse-house', id);
+  try {
+    S.house = await OH.house(id);
+    S.me = await OH.myMembership(id);
+    const people = await OH.listMembers(id);
+    S.members = new Map(people.map(p => [p.user_id, p]));
+    S.kids = new Map();                                            // parent id -> 'Child (Class)' for staff
+    if (S.me.role !== 'parent') for (const r of await OH.parentOf(id).catch(() => []))
+      S.kids.set(r.parent_id, [S.kids.get(r.parent_id), r.child_name + ' (' + r.class_name + ')'].filter(Boolean).join(', '));
+    await refreshChats();
+  } catch (e) { return show(screenSignIn(e.message)); }
+  const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i);          // opened from a phone alert
+  if (m && S.chats.some(c => c.id === m[1])) { history.replaceState(null, '', location.pathname); return openChat(S.chats.find(c => c.id === m[1])); }
+  go('chats');
+}
+async function refreshChats() {
+  S.chats = await OH.listChats(S.house.id);
+  S.unread = await OH.unreadCounts().catch(() => ({}));
+}
+
+// ---------- frame: top bar, school app button, tabs ----------
+function schoolAppButton(big = false) {
+  const url = safeHttps(S.house?.portal_url);
+  if (!url) return null;
+  return h('a', { class: big ? 'btn ghost wide' : 'appbtn', href: url, target: '_blank', rel: 'noopener noreferrer',
+                  title: 'Results, attendance and fees are in the school app' }, big ? 'Open the school app (results, attendance, fees)' : 'School app ↗');
+}
+function frame(title, sub, body, backTo) {
+  const bar = h('header', { class: 'ab' },
+    backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, '‹') : houseLogo(S.house),
+    h('div', { class: 'tt' }, h('div', { class: 't' }, title), sub && h('div', { class: 's' }, sub)),
+    schoolAppButton());
+  const tabs = [['chats', 'Chats'], ...(isAdmin() ? [['members', 'Members'], ['security', 'Security'], ['plan', 'Plan']] : []), ['me', 'Me']];
+  const nav = backTo ? null : h('nav', { class: 'tb' },
+    tabs.map(([k, label]) => h('button', { 'aria-current': S.tab === k ? 'true' : 'false', onclick: () => go(k) }, label)));
+  return [bar, h('main', { class: 'bd' }, body), nav];
+}
+async function go(tab) {
+  stopChat(); S.tab = tab;
+  const screens = { chats: tabChats, members: tabMembers, security: tabSecurity, plan: tabPlan, me: tabMe };
+  try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
+}
+
+// ---------- Chats ----------
+async function tabChats() {
+  await refreshChats().catch(() => {});
+  const ann = S.chats.filter(c => c.kind === 'announcement'), rest = S.chats.filter(c => c.kind !== 'announcement');
+  const row = c => h('button', { class: 'row', onclick: () => openChat(c) },
+    h('span', { class: 'av', style: `background:${c.kind === 'announcement' ? 'var(--deep)' : 'var(--p)'}` }, c.kind === 'announcement' ? '📢' : initials(chatName(c))),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, chatName(c), c.kind === 'announcement' && h('span', { class: 'pin' }, 'Official')),
+      h('span', { class: 'l' }, c.kind === 'direct' ? 'Private chat' : c.admins_only ? 'Only admins post here' : 'Group chat')),
+    S.unread[c.id] ? h('span', { class: 'ub', 'aria-label': S.unread[c.id] + ' unread' }, S.unread[c.id]) : null);
+  const body = [houseBanner(), ...ann.map(row), ...rest.map(row)];
+  if (!S.chats.length) body.push(h('p', { class: 'note' }, 'No chats yet. Your school admin adds you to your class chats.'));
+  body.push(h('button', { class: 'btn ghost wide', onclick: newChatForm }, isParent() ? '+ Message the school' : '+ New chat'));
+  if (isAdmin()) body.push(h('button', { class: 'btn ghost wide', onclick: newGroupForm }, '+ New group'));
+  return frame(S.house.name, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : ''), body);
+}
+function houseBanner() {
+  if (S.house.locked) return h('p', { class: 'banner b-lock' }, isAdmin() ? 'The house is locked: only admins can post.' : 'The school has locked the house for now. You can read, not post.');
+  return null;
+}
+
+async function openChat(c) {
+  stopChat(); S.chat = c;
+  show(...frame(c.name, 'Loading…', h('p', { class: 'note' }, 'Loading messages…'), () => go('chats')));
+  let state = 'active';
+  try {
+    S.house = await OH.house(S.house.id);
+    state = (await OH.subscription(S.house.id).catch(() => ({ state: 'active' }))).state;
+    S.msgs = await OH.loadMessages(c.id);
+  } catch (e) { toast(e.message, true); return go('chats'); }
+  OH.markRead(c.id); S.unread[c.id] = 0;
+  const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
+  const draw = () => {
+    const pending = OH.outboxFor(c.id).map(q => ({ id: q.localId, sender_id: S.me.user_id, kind: q.kind, body: q.body, created_at: q.at, queued: true, money_flag: 'none' }));
+    list.replaceChildren(...[...S.msgs, ...pending].map(drawMessage));
+    requestAnimationFrame(() => { const m = $('.bd'); if (m) m.scrollTop = m.scrollHeight; });
+  };
+  draw();
+  const parentsApart = !isParent() || c.kind === 'direct' || await OH.canPost(c.id);   // the database has the last word
+  const canPost = state !== 'expired' && (!S.house.locked || isAdmin()) && parentsApart &&
+                  (!c.admins_only || isAdmin() || (S.me.role === 'bursar' && c.kind === 'announcement'));
+  const why = state === 'expired' ? 'The subscription has ended, so the house is read-only. Old messages stay.'
+            : !parentsApart ? 'The school speaks here and parents read. To reply, message the school privately from Chats.'
+            : S.house.locked && !isAdmin() ? 'The school has locked the house for now. You can read, not post.'
+            : c.admins_only && !isAdmin() && S.me.role !== 'bursar' ? 'Only the school admins post here.' : null;
+  const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : (c.admins_only ? 'Only admins post' : 'Group chat');
+  const [bar, main] = frame(chatName(c), sub, [state === 'grace' ? h('p', { class: 'banner b-warn' }, 'The subscription payment is late. Posting stops when the grace days end.') : null, list], () => go('chats'));
+  show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
+  S.unlisten = OH.listen(c.id, async m => {
+    if (S.msgs.some(x => x.id === m.id)) return;
+    if (['photo', 'file', 'voice'].includes(m.kind) && !m.attachment) {
+      m.attachment = null;
+      setTimeout(async () => { m.attachment = await OH.attachmentFor(m.id); draw(); }, 1500);
+    }
+    S.msgs.push(m); draw(); OH.markRead(c.id);
+  });
+}
+function stopChat() {
+  S.unlisten?.(); S.unlisten = null; S.chat = null;
+  if (S.recorder) { S.recorder.cancel(); S.recorder = null; }
+}
+
+function drawMessage(m) {
+  const mine = m.sender_id === S.me.user_id;
+  const who = S.members.get(m.sender_id);
+  const box = h('article', { class: 'msg' + (mine ? ' me' : '') + (m.kind === 'payment_notice' ? ' pay' : '') });
+  if (!mine) box.append(h('div', { class: 'who' }, who?.display_name || 'Former member', who && h('span', { class: 'role' }, labelFor(who))));
+  if (m.deleted_at) { box.append(h('p', { class: 'del' }, 'This message was deleted.')); return box; }
+  if (m.money_flag === 'bad') box.append(h('p', { class: 'banner b-bad' }, '⚠ Danger: this asks for money to an account that is NOT the school\'s official account. Do not pay. ' + (m.flag_reason || '')));
+  else if (m.money_flag === 'warn') box.append(h('p', { class: 'banner b-warn' }, '⚠ This message talks about money. Pay only to the official account. ' + (m.flag_reason || '')));
+  if (m.kind === 'payment_notice') box.append(h('div', { class: 'paycard' },
+    h('strong', {}, 'Official payment notice'),
+    h('div', {}, 'Bank: ' + (S.house.official_bank || '—')),
+    h('div', {}, 'Account: ' + (S.house.official_account_no || '—'))));
+  if (['photo', 'file', 'voice'].includes(m.kind)) box.append(drawAttachment(m));
+  else box.append(h('p', { class: 'body' }, m.body || ''));
+  const foot = h('div', { class: 'tm' }, dayOf(m.created_at) + ' ' + timeOf(m.created_at));
+  if (mine) foot.append(h('span', { class: 'tick', title: m.queued ? 'Waiting for network' : 'Sent' }, OH.tickFor(m)));
+  box.append(foot);
+  const acts = h('div', { class: 'macts' });
+  if (S.chat?.kind === 'announcement' && (mine || isAdmin()) && !m.queued) {
+    const seen = h('button', { class: 'link', onclick: async () => { const n = await OH.seenBy(m.id); seen.replaceWith(h('span', { class: 'note' }, n == null ? '' : 'Seen by ' + n)); } }, 'Seen by…');
+    acts.append(seen);
+  }
+  if (mine && !m.queued) acts.append(h('button', { class: 'link', onclick: async () => {
+    if (!await ask('Delete this message for everyone?', 'Delete', true)) return;
+    await busy(null, async () => { await OH.deleteMyMessage(m.id); m.deleted_at = new Date().toISOString(); m.body = null; openChat(S.chat); });
+  } }, 'Delete'));
+  if (acts.childNodes.length) box.append(acts);
+  return box;
+}
+
+// Files open through a link that works for 5 minutes, made only when tapped.
+function drawAttachment(m) {
+  const a = m.attachment;
+  const wrap = h('div', { class: 'att' });
+  if (!a) { wrap.append(h('span', { class: 'note' }, m.kind === 'voice' ? '🎤 Voice note (still arriving…)' : '📎 File (still arriving…)')); return wrap; }
+  const label = m.body || 'File';
+  if (m.kind === 'photo') {
+    const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
+      const url = await OH.fileLink(a.storage_path);
+      btn.replaceWith(h('img', { class: 'photo', src: url, alt: 'Photo: ' + label, onclick: () => window.open(url, '_blank', 'noopener') }));
+    }) }, '🖼 Photo · ' + sizeText(a.size_bytes) + ' · tap to view');
+    wrap.append(btn);
+  } else if (m.kind === 'voice') {
+    const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
+      const url = await OH.fileLink(a.storage_path);
+      const au = h('audio', { controls: true, src: url, preload: 'auto' });
+      btn.replaceWith(au); au.play().catch(() => {});
+    }) }, '▶ ' + label);
+    wrap.append(btn);
+  } else {
+    const icon = a.mime === 'application/pdf' ? '📄 PDF' : a.mime.includes('word') ? '📝 Word' : '📊 Excel';
+    const btn = h('button', { class: 'filebtn', onclick: () => busy(btn, async () => {
+      const url = await OH.fileLink(a.storage_path);
+      window.open(url, '_blank', 'noopener');
+    }) }, icon + ' · ' + label + ' · ' + sizeText(a.size_bytes));
+    wrap.append(btn);
+  }
+  return wrap;
+}
+
+function composer(c, list, draw) {
+  const text = h('textarea', { rows: '1', maxlength: '4000', placeholder: 'Message', 'aria-label': 'Message' });
+  const asPay = (S.me.role === 'bursar' && c.kind === 'announcement')
+    ? h('label', { class: 'paytoggle' }, h('input', { type: 'checkbox', checked: c.admins_only && !isAdmin(), disabled: c.admins_only && !isAdmin() }), ' Payment notice') : null;
+  const picker = h('input', { type: 'file', accept: OH.ACCEPT, hidden: true, onchange: async () => {
+    const f = picker.files[0]; picker.value = '';
+    if (!f) return;
+    if (f.size > OH.MAX_FILE && !f.type.startsWith('image/')) return toast('This file is over 10 MB. Send a smaller one.', true);
+    await busy(attach, async () => {
+      toast('Sending ' + f.name + '…');
+      const m = await OH.sendFile(S.house.id, c.id, f);
+      S.msgs.push(m); draw();
+    });
+  } });
+  const attach = h('button', { class: 'icon', 'aria-label': 'Attach a photo or document', onclick: () => picker.click() }, '📎');
+  const mic = h('button', { class: 'icon', 'aria-label': 'Record a voice note', onclick: () => voiceNote(c, draw, bar) }, '🎤');
+  const send = h('button', { class: 'icon send', 'aria-label': 'Send', onclick: () => busy(send, async () => {
+    const body = text.value.trim(); if (!body) return;
+    const kind = asPay?.querySelector('input').checked ? 'payment_notice' : 'text';
+    const m = await OH.sendMessage(S.house.id, c.id, body, kind);
+    text.value = '';
+    if (m.queued) toast('No network: it will send when you are back online.'); else S.msgs.push(m);
+    if (m.money_flag === 'bad') toast('Your message mentions an account that is not the official one. It is marked as a warning for everyone.', true);
+    draw();
+  }) }, '➤');
+  const bar = h('footer', { class: 'comp' }, attach, mic, text, send, picker);
+  return asPay ? h('div', {}, h('div', { class: 'payrow' }, asPay), bar) : bar;
+}
+
+async function voiceNote(c, draw, bar) {
+  const clock = h('span', { class: 'rec' }, '● 0:00');
+  let rec;
+  try { rec = await OH.startVoiceNote(s => { clock.textContent = '● ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + (s >= OH.VOICE_MAX_SECONDS - 10 ? ' (2 min max)' : ''); }); }
+  catch (e) { return toast(e.message, true); }
+  S.recorder = rec;
+  const original = [...bar.childNodes];
+  const cancel = h('button', { class: 'btn ghost', onclick: () => { rec.cancel(); S.recorder = null; bar.replaceChildren(...original); } }, 'Cancel');
+  const stop = h('button', { class: 'btn', onclick: () => busy(stop, async () => {
+    const out = await rec.stop(); S.recorder = null; bar.replaceChildren(...original);
+    if (!out) return;
+    if (out.seconds < 1 || out.file.size < 500) return toast('Too short. Hold on and speak a little longer.', true);
+    const m = await OH.sendFile(S.house.id, c.id, out.file, OH.voiceLabel(out.seconds));
+    S.msgs.push(m); draw();
+  }) }, 'Send voice note');
+  bar.replaceChildren(clock, cancel, stop);
+}
+
+// ---------- New private chat (everyone) ----------
+// The list only holds people the database lets me see: a parent sees staff, never other parents.
+async function newChatForm() {
+  const people = [...S.members.values()].filter(p => p.status === 'active' && p.user_id !== S.me.user_id && !(isParent() && p.role === 'parent'));
+  const pick = p => busy(null, async () => {
+    const id = await OH.startDirect(S.house.id, p.user_id);
+    await refreshChats();
+    openChat(S.chats.find(c => c.id === id) || { id, kind: 'direct', name: p.display_name, admins_only: false });
+  });
+  const rows = people.map(p => h('button', { class: 'row', onclick: () => pick(p) },
+    h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name), h('span', { class: 'l' }, labelFor(p)))));
+  show(...frame(isParent() ? 'Message the school' : 'New chat', S.house.name,
+    [h('p', { class: 'note' }, isParent() ? 'Choose a teacher or school staff. Only the two of you see the chat.' : 'Choose a person. Only the two of you see the chat.'),
+     ...rows, people.length ? null : h('p', { class: 'note' }, 'Nobody to show yet.')], () => go('chats')));
+}
+
+// ---------- Admin: new group ----------
+async function newGroupForm() {
+  const name = h('input', { placeholder: 'Group name, e.g. JSS 3 parents', maxlength: '80' });
+  const only = h('input', { type: 'checkbox' });
+  const people = [...S.members.values()].filter(p => p.status === 'active' && p.user_id !== S.me.user_id);
+  const ticks = people.map(p => h('label', { class: 'tickrow' }, h('input', { type: 'checkbox', value: p.user_id }), ' ' + p.display_name + ' · ' + labelFor(p)));
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    if (!name.value.trim()) throw new Error('Give the group a name.');
+    const ids = ticks.map(t => t.querySelector('input')).filter(i => i.checked).map(i => i.value);
+    await OH.createGroup(S.house.id, name.value, ids, only.checked);
+    toast('Group made'); go('chats');
+  }) }, 'Make group');
+  show(...frame('New group', S.house.name, [h('label', { class: 'fl' }, 'Name', name),
+    h('label', { class: 'tickrow' }, only, ' Only admins can post'), h('h3', {}, 'Who is in it'), ticks, save], () => go('chats')));
+}
+
+// ---------- Admin: members and invites ----------
+async function tabMembers() {
+  const [people, invites] = await Promise.all([OH.listMembers(S.house.id), OH.listInvites(S.house.id)]);
+  S.members = new Map(people.map(p => [p.user_id, p]));
+  const rows = people.map(p => {
+    const acts = h('div', { class: 'macts' });
+    if (p.user_id !== S.me.user_id && p.role !== 'owner') {
+      if (p.status === 'active') acts.append(h('button', { class: 'link', onclick: () => memberAct(`Freeze ${p.display_name}? They will not be able to read or post until you unfreeze them.`, 'Freeze', () => OH.freeze(S.house.id, p.user_id)) }, 'Freeze'));
+      else acts.append(h('button', { class: 'link', onclick: () => memberAct(`Unfreeze ${p.display_name}?`, 'Unfreeze', () => OH.unfreeze(S.house.id, p.user_id), false) }, 'Unfreeze'));
+      acts.append(h('button', { class: 'link danger', onclick: () => memberAct(`Remove ${p.display_name} from ${S.house.name}? To come back they need a new invite.`, 'Remove', () => OH.removeMember(S.house.id, p.user_id)) }, 'Remove'));
+    }
+    if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Remove ${p.display_name}'s photo? It is noted in the security log.`, 'Remove photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Remove photo'));
+    return h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.display_name)),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name), h('span', { class: 'l' }, labelFor(p) + (p.status === 'frozen' ? ' · FROZEN' : ''))), acts);
+  });
+  const inv = invites.map(i => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '✉'),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, i.full_name), h('span', { class: 'l' }, i.email + ' · ' + (ROLE[i.role] || i.role) + ' · waiting')),
+    h('div', { class: 'macts' },
+      h('button', { class: 'link', onclick: () => OH.openInviteEmail(S.house.name, i) }, 'Send email again'),
+      h('button', { class: 'link danger', onclick: () => memberAct(`Cancel the invite for ${i.full_name}?`, 'Cancel invite', () => OH.cancelInvite(i.id)) }, 'Cancel'))));
+  return frame('Members', people.length + ' people', [
+    h('button', { class: 'btn wide', onclick: inviteForm }, '+ Add a member'),
+    invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
+    h('h3', {}, 'In the house'), rows]);
+}
+async function memberAct(question, yes, job, danger = true) {
+  if (!await ask(question, yes, danger)) return;
+  await busy(null, async () => { await job(); toast('Done'); go('members'); });
+}
+
+async function inviteForm() {
+  const name = h('input', { maxlength: '80', autocomplete: 'off' });
+  const email = h('input', { type: 'email', placeholder: 'name@gmail.com', autocomplete: 'off' });
+  const role = h('select', {}, ['parent', 'teacher', 'bursar', 'member', ...(S.me.role === 'owner' ? ['admin'] : [])].map(r => h('option', { value: r }, ROLE[r])));
+  const title = h('input', { maxlength: '60', placeholder: 'e.g. Class teacher JSS 2 (optional)' });
+  const groups = S.chats.filter(c => c.kind === 'group').map(c => h('label', { class: 'tickrow' }, h('input', { type: 'checkbox', value: c.id }), ' ' + c.name));
+  const kidsBox = h('div', {});
+  let kids = [];
+  const search = h('input', { placeholder: 'Search pupils by name or admission number' });
+  const drawKids = () => {
+    const q = search.value.trim().toLowerCase();
+    kidsBox.replaceChildren(...kids.filter(k => !q || k.full_name.toLowerCase().includes(q) || (k.admission_no || '').toLowerCase().includes(q)).slice(0, 40)
+      .map(k => h('label', { class: 'tickrow' }, h('input', { type: 'checkbox', value: k.id, 'data-chat': k.class_chat || '', checked: k._on }), ` ${k.full_name} · ${k.class_name}${k.admission_no ? ' · ' + k.admission_no : ''}`)));
+    kidsBox.querySelectorAll('input').forEach(i => i.addEventListener('change', () => { const k = kids.find(x => x.id === i.value); k._on = i.checked; }));
+  };
+  search.addEventListener('input', drawKids);
+  const kidsPart = h('div', { class: 'kids' }, h('h3', {}, 'Their children'), h('p', { class: 'note' }, 'Tick each child. The parent joins each child\'s class chat by themselves.'), search, kidsBox);
+  const showKids = async () => {
+    kidsPart.hidden = role.value !== 'parent';
+    if (!kidsPart.hidden && !kids.length) { kids = await OH.allChildren(S.house.id).catch(() => []); drawKids(); }
+  };
+  role.addEventListener('change', showKids);
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    const m = { full_name: name.value, email: email.value, role: role.value, title: title.value,
+                group_ids: groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value),
+                child_ids: role.value === 'parent' ? kids.filter(k => k._on).map(k => k.id) : [] };
+    if (!m.full_name.trim()) throw new Error('Type their full name.');
+    if (!/^[^@\s]+@gmail\.com$/i.test(m.email.trim())) throw new Error('Type their Gmail address (it must end @gmail.com).');
+    const row = await OH.inviteMember(S.house.id, m);
+    inviteReady({ ...m, ...row });
+  }) }, 'Add and prepare the invite email');
+  show(...frame('Add a member', S.house.name, [
+    h('label', { class: 'fl' }, 'Full name', name), h('label', { class: 'fl' }, 'Gmail', email),
+    h('label', { class: 'fl' }, 'Role', role), h('label', { class: 'fl' }, 'Title', title),
+    kidsPart, groups.length ? h('h3', {}, 'Other groups') : null, groups,
+    h('p', { class: 'note' }, 'No phone number is needed or kept. You send the invite from your own email.'), save], () => go('members')));
+  showKids();
+}
+function inviteReady(m) {
+  const msg = OH.inviteMessage(S.house.name, m);
+  const copy = h('button', { class: 'btn ghost wide', onclick: async () => {
+    try { await navigator.clipboard.writeText(msg.subject + '\n\n' + msg.text); toast('Copied. You can paste it into WhatsApp or SMS too.'); }
+    catch { toast('Copy did not work on this phone. Use Open in my email.', true); }
+  } }, 'Copy the invite text');
+  show(...frame('Invite ready', m.full_name, [
+    h('p', { class: 'banner b-info' }, `${m.full_name} can now join with ${m.email.trim().toLowerCase()} only. The link alone lets nobody else in.`),
+    h('pre', { class: 'invite' }, msg.text),
+    h('button', { class: 'btn wide', onclick: () => OH.openInviteEmail(S.house.name, m) }, 'Open in my email'), copy,
+    h('button', { class: 'btn ghost wide', onclick: () => go('members') }, 'Done')], () => go('members')));
+}
+
+// ---------- Admin: security ----------
+async function tabSecurity() {
+  S.house = await OH.house(S.house.id);
+  const log = await OH.securityLog(S.house.id);
+  const weekAgo = Date.now() - 7 * 864e5;
+  const alerts = log.filter(r => r.action === 'new_device' && new Date(r.at).getTime() > weekAgo);
+  const nameOf = id => S.members.get(id)?.display_name || 'Someone';
+  const lockBtn = h('button', { class: 'btn wide' + (S.house.locked ? '' : ' danger'), onclick: async () => {
+    const on = !S.house.locked;
+    if (!await ask(on ? 'Lock the house? Only admins will be able to post until you unlock it.' : 'Unlock the house? Everyone can post again.', on ? 'Lock' : 'Unlock', on)) return;
+    await busy(lockBtn, async () => { await OH.lockHouse(S.house.id, on); toast(on ? 'House locked' : 'House unlocked'); go('security'); });
+  } }, S.house.locked ? 'Unlock the house' : 'Lock the house (emergency)');
+  return frame('Security', S.house.name, [lockBtn,
+    h('h3', {}, 'New phones this week'),
+    alerts.length ? alerts.map(r => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, nameOf(r.actor_id)), h('span', { class: 'l' }, 'Signed in on a new phone · ' + dayOf(r.at) + ' ' + timeOf(r.at))),
+      S.members.get(r.actor_id)?.status === 'active' && r.actor_id !== S.me.user_id
+        ? h('button', { class: 'link danger', onclick: () => memberAct(`Freeze ${nameOf(r.actor_id)}? Do this if they say it was not them.`, 'Freeze', () => OH.freeze(S.house.id, r.actor_id)) }, 'Freeze') : null))
+      : h('p', { class: 'note' }, 'None.'),
+    h('h3', {}, 'Security log'),
+    log.map(r => h('div', { class: 'logrow' }, h('span', {}, dayOf(r.at) + ' ' + timeOf(r.at)), h('span', {}, nameOf(r.actor_id) + ': ' + r.action.replace(/_/g, ' ') + (r.detail ? ' · ' + r.detail : ''))))]);
+}
+
+// ---------- Admin: plan ----------
+async function tabPlan() {
+  const s = await OH.subscription(S.house.id);
+  const word = { active: 'Active', grace: 'Payment late (grace days)', expired: 'Ended: read-only' }[s.state] || s.state;
+  return frame('Plan', S.house.name, [h('div', { class: 'card' },
+    h('div', { class: 'big' }, s.plan), h('p', {}, 'State: ' + word),
+    h('p', {}, 'Paid until ' + new Date(s.paid_until).toLocaleDateString() + ' (then ' + s.grace_days + ' grace days)'),
+    h('p', {}, 'Seats: ' + s.seats + (s.seats_left != null ? ' · free now: ' + s.seats_left : ''))),
+    h('p', { class: 'note' }, 'To renew or add seats, contact A.I. Software Solutions. Renewal is done by them only.')]);
+}
+
+// ---------- Me ----------
+async function tabMe() {
+  const kids = S.me.role === 'parent' ? await OH.myChildren().catch(() => []) : [];
+  const photo = h('div', { class: 'me-photo' });
+  const drawPhoto = async () => {
+    const url = await OH.photoLink(S.me.photo_path).catch(() => null);
+    photo.replaceChildren(url ? h('img', { class: 'av big', src: url, alt: 'Your photo' }) : h('span', { class: 'av big', style: 'background:var(--p)' }, initials(S.me.display_name)));
+  };
+  drawPhoto();
+  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => busy(null, async () => {
+    const f = pick.files[0]; pick.value = ''; if (!f) return;
+    S.me.photo_path = await OH.setMyPhoto(f); toast('Photo saved'); drawPhoto();
+  }) });
+  const alertBox = h('div', { class: 'card' });
+  const drawAlerts = async () => {
+    const on = await OH.alertsOn().catch(() => false);
+    const btn = h('button', { class: 'btn wide' + (on ? ' ghost' : ''), onclick: () => busy(btn, async () => {
+      if (on) { await OH.turnOffAlerts(); toast('Alerts off on this phone'); }
+      else { await OH.turnOnAlerts(); toast('Alerts on. You will see "New message from ' + S.house.name + '".'); }
+      drawAlerts();
+    }) }, on ? 'Turn off alerts on this phone' : 'Turn on alerts');
+    put(alertBox, [h('strong', {}, 'Phone alerts ' + (on ? 'are on' : 'are off')),
+      h('p', { class: 'note' }, 'The alert says only "New message from ' + S.house.name + '". The message itself never shows on your lock screen. Free: no SMS.'),
+      (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) ? h('p', { class: 'note' }, 'On iPhone: tap Share, then Add to Home Screen, open One House from there, then turn alerts on.') : null,
+      btn], true);
+  };
+  drawAlerts();
+  return frame('Me', S.me.display_name, [
+    h('div', { class: 'card center-row' }, photo, h('div', {}, h('div', { class: 'n' }, S.me.display_name), h('div', { class: 'l' }, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : '')))),
+    h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => pick.click() }, S.me.photo_path ? 'Change photo' : 'Add a photo (optional)'),
+      S.me.photo_path ? h('button', { class: 'btn ghost', onclick: () => busy(null, async () => { if (!await ask('Remove your photo?', 'Remove', true)) return; await OH.removeMyPhoto(); S.me.photo_path = null; drawPhoto(); toast('Photo removed'); }) }, 'Remove photo') : null, pick),
+    alertBox,
+    schoolAppButton(true),
+    kids.length ? h('h3', {}, 'My children') : null,
+    kids.map(k => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, k.full_name), h('span', { class: 'l' }, k.class_name)),
+      k.class_chat && S.chats.some(c => c.id === k.class_chat) ? h('button', { class: 'link', onclick: () => openChat(S.chats.find(c => c.id === k.class_chat)) }, 'Class chat') : null)),
+    S.houses.length > 1 ? h('button', { class: 'btn ghost wide', onclick: () => { localStorage.removeItem('onehouse-house'); chooseHouse(); } }, 'Switch house') : null,
+    h('p', { class: 'note' }, 'One House keeps your name and Gmail only, never your phone number. Results, attendance and fees stay in the school app.'),
+    h('button', { class: 'btn ghost wide danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone.', 'Sign out')) return; await OH.signOut(); localStorage.removeItem('onehouse-house'); show(screenSignIn()); } }, 'Sign out')]);
+}
+
+boot();

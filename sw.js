@@ -1,0 +1,38 @@
+// One House · service worker: keeps the app's own screens on the phone (works on weak network)
+// and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
+const CACHE = 'onehouse-v1';
+const SHELL = ['./', './index.html', './app.js', './onehouse-core.js', './config.js', './manifest.webmanifest',
+               './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './img/minhaj-logo.webp'];
+
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  self.clients.claim();
+});
+// Same-site files only: network first (so updates arrive), the saved copy when offline.
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // Supabase and Google pass straight through
+  e.respondWith(fetch(e.request).then(r => {
+    const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r;
+  }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+});
+
+// A phone alert arrives: show "New message from <house>". The text of the message is never in it.
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { /* plain alert */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'One House', {
+    body: d.body || 'You have a new message', icon: './icons/icon-192.png', badge: './icons/icon-192.png',
+    tag: d.tag || 'onehouse', renotify: true, data: { chat: d.chat || '' }
+  }));
+});
+// Tapping the alert opens One House at that chat (or brings the open app to the front).
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const chat = /^[0-9a-f-]{36}$/i.test(e.notification.data?.chat || '') ? '#c=' + e.notification.data.chat : '';
+  const target = self.registration.scope + chat;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const w of list) if (w.url.startsWith(self.registration.scope)) { w.focus(); return w.navigate(target); }
+    return self.clients.openWindow(target);
+  }));
+});

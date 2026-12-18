@@ -1,0 +1,480 @@
+// One House · the engine. The screens (app.js) call these functions; this file talks to Supabase.
+// AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
+// Your project details live in config.js. Every rule that matters (who may read, post, invite...)
+// is enforced by the database (RLS and the checked actions), never only by this file.
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_LINK, VAPID_PUBLIC_KEY } from './config.js';
+
+export const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);   // keeps people signed in: it renews the session by itself
+export const configured = !SUPABASE_URL.includes('YOUR-PROJECT-REF');     // false until config.js is filled in
+
+// Turn a database error into words a parent understands. 42501 = a security rule said no.
+function fail(error, fallback) {
+  if (!error) return;
+  if (error.code === '42501') throw new Error(fallback || 'Not allowed. The school admin can help.');
+  throw new Error(error.message || fallback || 'Something went wrong. Try again.');
+}
+
+// ---------- 1. Sign in with Google ----------
+export async function signIn() {
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: location.origin + location.pathname }   // must be in Supabase's Redirect URLs (guide 5.5)
+  });
+  if (error) throw new Error('Google sign-in could not start: ' + error.message);
+}
+export async function signOut() {
+  try { await turnOffAlerts(); } catch { /* no alerts on this phone */ }   // a shared phone stops alerting this person
+  await sb.auth.signOut();
+}
+export async function currentUser() {                          // null when nobody is signed in on this phone
+  const { data } = await sb.auth.getSession();
+  return data?.session?.user || null;
+}
+export function onSignedIn(callback) {                         // runs when Google sends the person back
+  sb.auth.onAuthStateChange((event, session) => { if (event === 'SIGNED_IN' && session) callback(session.user); });
+}
+
+// ---------- 2. After sign-in: join houses, register this device ----------
+export async function afterSignIn() {
+  const { data: houseIds, error } = await sb.rpc('accept_invite');
+  if (error) throw new Error(error.message);                // e.g. 'One House accepts Google sign-in only.'
+  const label = navigator.userAgent.slice(0, 80);            // simple device label for phase 1
+  const { data: isNewDevice } = await sb.rpc('register_device', { label });
+  const { data: houses } = await sb.from('houses')
+    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked').order('name');
+  if (!houses || houses.length === 0) {
+    // Signed in, but no house has invited this Gmail (or they were frozen or removed everywhere).
+    await signOut();
+    throw new Error('This Gmail has not been added to any house, or your account is frozen. Ask your school admin to add you with this exact Gmail.');
+  }
+  return { houses, joinedNow: houseIds || [], isNewDevice };
+}
+export async function house(houseId) {                        // fresh copy (lock may have changed)
+  const { data, error } = await sb.from('houses')
+    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked').eq('id', houseId).single();
+  fail(error); return data;
+}
+// My own membership in a house: role, title, status, photo.
+export async function myMembership(houseId) {
+  const me = await currentUser();
+  const { data, error } = await sb.from('house_members')
+    .select('user_id, display_name, role, title, status, photo_path').eq('house_id', houseId).eq('user_id', me.id).single();
+  fail(error); return data;
+}
+export const isAdminRole = role => role === 'owner' || role === 'admin';
+
+// ---------- 3. Chats and messages ----------
+export async function listChats(houseId) {
+  const { data, error } = await sb.from('conversations')
+    .select('id, name, kind, admins_only').eq('house_id', houseId).order('created_at');
+  fail(error); return data;
+}
+
+// Private chats (Step 9 chat rules). The database decides who may reach whom:
+// staff can reach anyone in the house; a parent can reach staff only, never another parent.
+export async function startDirect(houseId, userId) {          // returns the chat id (reuses an existing one)
+  const { data, error } = await sb.rpc('start_direct', { h: houseId, u: userId });
+  fail(error, 'Parents chat only with the school, not with other parents.');
+  return data;
+}
+// "Parent of": child name and class for each parent. Staff only; a parent gets an empty list.
+export async function parentOf(houseId) {
+  const { data, error } = await sb.rpc('parent_of', { h: houseId });
+  fail(error); return data || [];
+}
+// Ask the database whether I may post here (it knows the parents-apart rule).
+export async function canPost(conversationId) {
+  const { data, error } = await sb.rpc('can_post', { c: conversationId });
+  if (error) return false;
+  return data === true;
+}
+
+export async function loadMessages(conversationId) {
+  const { data, error } = await sb.from('messages')
+    .select('id, sender_id, kind, body, money_flag, flag_reason, created_at, deleted_at')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false }).limit(50);
+  fail(error);
+  const msgs = data.reverse();
+  if (msgs.length) {                                         // which messages carry a file
+    const { data: att } = await sb.from('attachments')
+      .select('message_id, storage_path, mime, size_bytes').in('message_id', msgs.map(m => m.id));
+    const byMsg = Object.fromEntries((att || []).map(a => [a.message_id, a]));
+    msgs.forEach(m => { m.attachment = byMsg[m.id] || null; });
+  }
+  return msgs;
+}
+
+export async function sendMessage(houseId, conversationId, body, kind = 'text') {
+  if (!navigator.onLine) { const item = queueOffline({ houseId, conversationId, body, kind }); return { queued: true, ...item }; }
+  const { data, error } = await sb.from('messages')
+    .insert({ house_id: houseId, conversation_id: conversationId, body, kind })
+    .select().single();
+  if (error) {
+    // 42501 = the database security rules said no (announcements, locked house, payment notice...)
+    if (error.code === '42501') throw new Error(kind === 'payment_notice'
+      ? 'Refused: only the Bursar can send payment notices.'
+      : 'You cannot post here. The chat may be for admins only, the house may be locked, or its subscription has expired.');
+    if (error.code === '23514') throw new Error('The message is too long (4,000 letters at most).');
+    throw new Error('Not sent: ' + error.message);
+  }
+  return data;                                               // includes money_flag set by the database
+}
+export async function deleteMyMessage(messageId) {           // the row stays, the words go
+  const { error } = await sb.rpc('delete_my_message', { m: messageId });
+  fail(error);
+}
+
+// Unread counts for the chat list: returns { conversationId: number }.
+export async function unreadCounts() {
+  const { data, error } = await sb.rpc('unread_counts');
+  fail(error);
+  return Object.fromEntries(data.map(r => [r.conversation_id, r.unread]));
+}
+// Call when a chat is opened, so its unread count goes back to 0.
+export async function markRead(conversationId) {
+  const { error } = await sb.rpc('mark_read', { c: conversationId });
+  if (error) console.warn('mark_read failed', error.message);  // not serious: the count just stays
+}
+// "Seen by N" on an announcement (admins and the sender only; a number, never names).
+export async function seenBy(messageId) {
+  const { data, error } = await sb.rpc('seen_by', { m: messageId });
+  if (error) return null;                                      // not allowed or not an announcement: show nothing
+  return data;
+}
+// Sent tick: one grey tick once the database has the message (it has an id); a small clock while it
+// waits in the offline outbox. There are no "read" ticks for ordinary messages, by design.
+export const tickFor = msg => msg.queued ? '🕓' : '✓';
+
+// ---------- 4. Live delivery (Realtime) ----------
+export function listen(conversationId, onNewMessage) {
+  const ch = sb.channel('conv-' + conversationId)
+    .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + conversationId },
+        payload => onNewMessage(payload.new))
+    .subscribe();
+  return () => sb.removeChannel(ch);                          // call this when leaving the chat
+}
+
+// ---------- 5. Photos, documents, voice notes (private bucket 'attachments') ----------
+// The same list as the bucket and the attachments table (guide 3.7). No programs, no web pages,
+// no old Word/Excel files that can carry macros.
+export const FILE_TYPES = {
+  'image/jpeg': 'photo', 'image/png': 'photo', 'image/webp': 'photo',
+  'application/pdf': 'file',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'file',   // Word .docx
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'file',         // Excel .xlsx
+  'audio/webm': 'voice', 'audio/mp4': 'voice', 'audio/ogg': 'voice'
+};
+export const MAX_FILE = 10 * 1024 * 1024;                     // 10 MB
+export const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,.docx,.xlsx';
+const baseType = t => (t || '').split(';')[0].trim().toLowerCase();   // 'audio/webm;codecs=opus' -> 'audio/webm'
+
+// Chat photos are shrunk on the phone before upload: longest side 1600 px, JPEG quality 0.8.
+// A 4 MB camera photo becomes about 200 to 400 KB, so parents' data and the free storage last.
+export async function shrinkPhoto(file) {
+  if (file.size < 300 * 1024) return file;                     // already small: send as it is
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+  const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+  return new File([blob], name, { type: 'image/jpeg' });
+}
+
+// Send one file. Order: (1) the message, which checks every chat rule (locked, expired, admins-only);
+// (2) the file into <house>/<chat>/<random>.<ext>; (3) the attachment row that joins them.
+// If the upload fails, the empty message is cleared again, so nobody sees a broken file.
+export async function sendFile(houseId, conversationId, file, label) {
+  if (!navigator.onLine) throw new Error('No network: send the file again when you are online.');
+  const type = baseType(file.type) || (file.name.endsWith('.docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                                     : file.name.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : '');
+  const kind = FILE_TYPES[type];
+  if (!kind) throw new Error('One House takes photos, PDF, Word (.docx), Excel (.xlsx) and voice notes only.');
+  if (kind === 'photo') { file = await shrinkPhoto(file); }
+  const finalType = kind === 'photo' ? baseType(file.type) : type;
+  if (file.size > MAX_FILE) throw new Error('This file is over 10 MB. Send a smaller one.');
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
+  const msg = await sendMessage(houseId, conversationId, (label || file.name).slice(0, 200), kind);
+  const path = `${houseId}/${conversationId}/${crypto.randomUUID()}.${ext}`;
+  const up = await sb.storage.from('attachments').upload(path, file, { contentType: finalType });
+  if (up.error) {
+    await deleteMyMessage(msg.id).catch(() => {});
+    throw new Error('The file did not upload: ' + up.error.message);
+  }
+  const { error } = await sb.from('attachments')
+    .insert({ message_id: msg.id, storage_path: path, mime: finalType, size_bytes: file.size });
+  if (error) { await deleteMyMessage(msg.id).catch(() => {}); fail(error, 'The file was refused.'); }
+  msg.attachment = { message_id: msg.id, storage_path: path, mime: finalType, size_bytes: file.size };
+  return msg;
+}
+// A message that arrives live may come a moment before its file row: ask for it when needed.
+export async function attachmentFor(messageId) {
+  const { data } = await sb.from('attachments')
+    .select('message_id, storage_path, mime, size_bytes').eq('message_id', messageId).limit(1);
+  return data?.[0] || null;
+}
+
+// Voice notes: record with the phone's microphone, 2 minutes at most, at a low bit rate
+// (about 240 KB a minute). iPhone records audio/mp4, Android and computers audio/webm.
+export const VOICE_MAX_SECONDS = 120;
+export async function startVoiceNote(onTick) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
+    throw new Error('This phone cannot record voice notes in the browser.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { throw new Error('Allow the microphone for One House to record a voice note.'); }
+  const type = MediaRecorder.isTypeSupported?.('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+             : MediaRecorder.isTypeSupported?.('audio/mp4') ? 'audio/mp4' : '';
+  const rec = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 32000 });
+  const parts = []; const started = Date.now(); let cancelled = false;
+  rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  const done = new Promise(resolve => { rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); resolve(); }; });
+  const timer = setInterval(() => {
+    const s = Math.floor((Date.now() - started) / 1000);
+    onTick?.(s);
+    if (s >= VOICE_MAX_SECONDS && rec.state === 'recording') rec.stop();
+  }, 250);
+  rec.start();
+  return {
+    async stop() {
+      if (rec.state === 'recording') rec.stop();
+      await done; clearInterval(timer);
+      if (cancelled) return null;
+      const mime = baseType(rec.mimeType || type || 'audio/webm');
+      const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+      const ext = mime === 'audio/mp4' ? 'm4a' : mime === 'audio/ogg' ? 'ogg' : 'webm';
+      return { file: new File(parts, `voice-note.${ext}`, { type: mime }), seconds: Math.min(secs, VOICE_MAX_SECONDS) };
+    },
+    cancel() { cancelled = true; if (rec.state === 'recording') rec.stop(); clearInterval(timer); }
+  };
+}
+export const voiceLabel = secs => `Voice note ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+export async function fileLink(path) {                       // a link that works for 5 minutes only (tap to open)
+  const { data, error } = await sb.storage.from('attachments').createSignedUrl(path, 300);
+  if (error) throw new Error('The file could not be opened: ' + error.message);
+  return data.signedUrl;
+}
+
+// ---------- 6. Admin actions ----------
+// One House keeps no phone numbers. The admin types name, Gmail, role and groups only.
+export async function inviteMember(houseId, m) {             // m = {full_name, email, role, title, group_ids, child_ids}
+  const me = await currentUser();
+  const { data, error } = await sb.from('invites').insert({
+    house_id: houseId, full_name: m.full_name.trim(), email: m.email.trim().toLowerCase(),
+    role: m.role, title: m.title || null, child_ids: m.child_ids || [],
+    group_ids: m.group_ids || [], invited_by: me.id
+  }).select('id, full_name, email, role, title, expires_at').single();
+  if (error) {
+    if (error.code === '23505') throw new Error('This Gmail already has an invite waiting in this house.');
+    if (error.code === '23514') throw new Error('Check the Gmail: it must end @gmail.com.');
+    if (error.code === '42501') throw new Error('Cannot invite now: all seats are used, the subscription has expired, or only the owner can add an admin. Contact A.I. Software Solutions.');
+    throw new Error(error.message);
+  }
+  return data;
+}
+export async function listInvites(houseId) {                 // pending invites (admins only)
+  const { data, error } = await sb.from('invites')
+    .select('id, full_name, email, role, title, child_ids, expires_at')
+    .eq('house_id', houseId).eq('status', 'pending').order('created_at', { ascending: false });
+  fail(error); return data;
+}
+export async function cancelInvite(inviteId) {
+  const { error } = await sb.rpc('cancel_invite', { i: inviteId });
+  fail(error);
+}
+// The invite email. It opens the ADMIN's own mail app with the message ready, sent from the school's own Gmail,
+// so One House needs no mail server and no secret key. The admin may also copy the same text to WhatsApp or SMS
+// using numbers from the school's own records. The link alone lets nobody in: only the invited Gmail can join.
+export function inviteMessage(houseName, m) {
+  const text = `Salam ${m.full_name},\n\n${houseName} has added you to One House, our private school messaging app.\n\n` +
+    `1. Open this link on your phone: ${APP_LINK}\n` +
+    `2. Tap "Continue with Google" and choose ${m.email.trim().toLowerCase()} (this exact Gmail).\n` +
+    `3. Tap "Add to Home screen" so One House sits on your phone like an app. You stay signed in.\n\n` +
+    `The school will never ask you for money outside the official account shown in One House.`;
+  return { subject: `You have been added to ${houseName} on One House`, text };
+}
+export function inviteMailto(houseName, m) {
+  const { subject, text } = inviteMessage(houseName, m);
+  return `mailto:${encodeURIComponent(m.email.trim().toLowerCase())}` +
+    `?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+}
+export function openInviteEmail(houseName, m) { location.href = inviteMailto(houseName, m); }
+
+// Members list (any active member sees names and roles; no phone numbers anywhere).
+export async function listMembers(houseId) {
+  const { data, error } = await sb.from('house_members')
+    .select('user_id, display_name, role, title, status, photo_path').eq('house_id', houseId)
+    .neq('status', 'removed').order('display_name');
+  fail(error); return data;
+}
+export const listStaff = listMembers;                         // older name, kept for the guide
+async function rpcOrFail(name, args) { const { error } = await sb.rpc(name, args); fail(error); }
+// The screens ask "are you sure" BEFORE calling these (agreed: a check before disabling).
+export const freeze       = (h, u) => rpcOrFail('set_member_status', { h, u, new_status: 'frozen' });
+export const unfreeze     = (h, u) => rpcOrFail('set_member_status', { h, u, new_status: 'active' });
+export const removeMember = (h, u) => rpcOrFail('set_member_status', { h, u, new_status: 'removed' });
+export const lockHouse    = (h, on) => rpcOrFail('set_house_lock', { h, lock_it: on });
+
+// Groups: admins make a group and choose who is in it.
+export async function createGroup(houseId, name, userIds, adminsOnly = false) {
+  const { data, error } = await sb.from('conversations')
+    .insert({ house_id: houseId, kind: 'group', name: name.trim(), admins_only: adminsOnly })
+    .select('id, name, kind, admins_only').single();
+  fail(error, 'Only admins can make groups.');
+  await addToChat(data.id, userIds);
+  return data;
+}
+export async function addToChat(conversationId, userIds) {
+  if (!userIds.length) return;
+  const { error } = await sb.from('conversation_members')
+    .insert(userIds.map(u => ({ conversation_id: conversationId, user_id: u })));
+  fail(error, 'Only admins can add people to a chat.');
+}
+export async function chatMembers(conversationId) {
+  const { data, error } = await sb.from('conversation_members')
+    .select('user_id').eq('conversation_id', conversationId);
+  fail(error); return data.map(r => r.user_id);
+}
+
+// Security log and new-device alerts (admins only; the database refuses everyone else).
+export async function securityLog(houseId, limit = 60) {
+  const { data, error } = await sb.from('audit_log')
+    .select('id, actor_id, action, target, detail, at').eq('house_id', houseId)
+    .order('at', { ascending: false }).limit(limit);
+  fail(error); return data;
+}
+
+// Subscription card: plan, seats, paid-until date and state ('active', 'grace' or 'expired').
+// Renewal is NOT here on purpose: only A.I. Software Solutions renews, with renew_house in the SQL Editor.
+export async function subscription(houseId) {
+  const [{ data: h, error: e1 }, { data: state, error: e2 }, { data: free }] = await Promise.all([
+    sb.from('houses').select('plan, seats, paid_until, grace_days').eq('id', houseId).single(),
+    sb.rpc('house_state', { h: houseId }),
+    sb.rpc('seats_left', { h: houseId })               // null for non-admins
+  ]);
+  if (e1 || e2) throw new Error((e1 || e2).message);
+  return { ...h, state, seats_left: free };
+}
+
+// ---------- 6b. Parents and children ----------
+// One account per parent. A parent sees only their own children; admins see all (rule children_read).
+export async function myChildren() {
+  const me = await currentUser();
+  const { data: links, error } = await sb.from('parent_children').select('child_id').eq('parent_id', me.id);
+  fail(error);
+  if (!links.length) return [];
+  const { data, error: e2 } = await sb.from('children')
+    .select('id, full_name, class_name, class_chat').in('id', links.map(l => l.child_id)).order('class_name');
+  fail(e2); return data;
+}
+export async function allChildren(houseId) {                 // admins: the pupils loaded from the school's records
+  const { data, error } = await sb.from('children')
+    .select('id, full_name, class_name, class_chat, admission_no').eq('house_id', houseId).order('full_name');
+  fail(error); return data;
+}
+// Admin: invite a parent with the children found for them in the school's records.
+// The school sheet groups brothers and sisters by the parent's phone number, inside the school's own
+// records. The phone number itself is never sent to One House.
+export const inviteParent = (houseId, m, childIds) => inviteMember(houseId, { ...m, role: 'parent', child_ids: childIds });
+
+// ---------- 6c. Optional profile photo ----------
+// Shrink on the phone first, so the free 1 GB of storage lasts: 256 x 256 JPEG, usually 20 to 40 KB.
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), c = document.createElement('canvas');
+  c.width = c.height = 256;
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+}
+export async function setMyPhoto(file) {
+  if (!file.type.startsWith('image/')) throw new Error('Please choose a photo.');
+  const me = await currentUser(), path = `${me.id}/photo.jpg`;
+  const { error } = await sb.storage.from('photos').upload(path, await shrink(file), { upsert: true, contentType: 'image/jpeg' });
+  if (error) throw new Error('Photo not saved: ' + error.message);
+  const { error: e2 } = await sb.rpc('set_my_photo', { p: path });
+  fail(e2);
+  photoCache.delete(path);
+  return path;
+}
+export async function removeMyPhoto() {
+  const me = await currentUser();
+  await sb.storage.from('photos').remove([`${me.id}/photo.jpg`]);
+  const { error } = await sb.rpc('set_my_photo', { p: null });
+  fail(error);
+  photoCache.delete(`${me.id}/photo.jpg`);
+}
+// Admin removes an unsuitable photo: clear it in the database (logged), then delete the file.
+// The screen asks "are you sure" first.
+export async function adminRemovePhoto(h, u) {
+  const { error } = await sb.rpc('remove_member_photo', { h, u });
+  fail(error);
+  await sb.storage.from('photos').remove([`${u}/photo.jpg`]);
+  photoCache.delete(`${u}/photo.jpg`);
+}
+const photoCache = new Map();                                  // path -> { url, until }
+export async function photoLink(path) {                       // works for 1 hour, then the app asks again
+  if (!path) return null;
+  const hit = photoCache.get(path);
+  if (hit && hit.until > Date.now()) return hit.url;
+  const { data } = await sb.storage.from('photos').createSignedUrl(path, 3600);
+  const url = data?.signedUrl || null;
+  if (url) photoCache.set(path, { url, until: Date.now() + 55 * 60 * 1000 });
+  return url;
+}
+
+// ---------- 6d. Phone alerts (free web push, no SMS, no phone numbers) ----------
+// The alert says only "New message from <house>": never the message text, so nothing private shows
+// on a locked screen. The 'notify' edge function decides who gets it, from the database (push_targets).
+// iPhone: alerts work only after "Add to Home Screen" (iOS 16.4 or newer), then open One House from there.
+export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const pushReady = () => pushSupported() && !VAPID_PUBLIC_KEY.includes('PASTE');
+const keyBytes = b64 => { const p = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, ch => ch.charCodeAt(0)); };
+export async function alertsOn() {
+  if (!pushSupported() || Notification.permission !== 'granted') return false;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return !!(await reg?.pushManager.getSubscription());
+}
+export async function turnOnAlerts() {
+  if (!pushSupported()) throw new Error('This phone cannot show alerts from a web app. On iPhone, first add One House to your Home Screen.');
+  if (!pushReady()) throw new Error('Alerts are not set up yet: the VAPID key is missing in config.js (guide 6e).');
+  const answer = await Notification.requestPermission();
+  if (answer !== 'granted') throw new Error('Alerts are blocked. Allow notifications for One House in your phone settings, then try again.');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription()
+           || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC_KEY) });
+  const j = sub.toJSON();
+  const { error } = await sb.rpc('save_push', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth_key: j.keys.auth });
+  fail(error, 'Alerts could not be turned on.');
+  return true;
+}
+export async function turnOffAlerts() {
+  if (!pushSupported()) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return;
+  await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);   // the rule lets me delete only my own
+  await sub.unsubscribe();
+}
+
+// ---------- 7. Offline outbox ----------
+const OUTBOX = 'onehouse-outbox';
+function readOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX) || '[]'); } catch { return []; } }
+function queueOffline(item) {
+  const q = readOutbox(); const it = { ...item, localId: 'q' + Date.now(), at: new Date().toISOString() };
+  q.push(it); localStorage.setItem(OUTBOX, JSON.stringify(q)); return it;
+}
+export const outboxFor = conversationId => readOutbox().filter(i => i.conversationId === conversationId);
+export async function flushOutbox() {
+  const q = readOutbox(); const left = [];
+  for (const it of q) {
+    try { await sendMessage(it.houseId, it.conversationId, it.body, it.kind); }
+    catch (e) { if (!navigator.onLine) left.push(it); else console.warn('Outbox message refused:', e.message); }
+  }
+  localStorage.setItem(OUTBOX, JSON.stringify(left));
+  return q.length - left.length;                               // how many went
+}

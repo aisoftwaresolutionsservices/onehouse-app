@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>One House</title>
+<meta name="description" content="Private school messaging: only your school admin can add people.">
+<meta name="theme-color" content="#5b34d6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.ico">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="One House">
+<!-- Only this site, Supabase and the supabase-js file may load anything. Pictures and voice notes come
+     from Supabase signed links. Change YOUR-PROJECT-REF to your project (guide 6.1). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; img-src 'self' https://*.supabase.co data: blob:; media-src 'self' https://*.supabase.co blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120a2e);--ink:light-dark(#1b1430,#eeeaff);--mute:light-dark(#5d567a,#b3abd6);
+--deep:#2b1673;--p:#5b34d6;--pl:light-dark(#efe9ff,#2a1d5c);--gold:#f5b301;--red:#d93f25;--ok:#178a55;--line:light-dark(#e4def5,#33285e);
+--card:light-dark(#faf8ff,#1a1140);--soft:light-dark(#f4f1fb,#150e33)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+#app{max-width:640px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;background:var(--soft)}
+h1,h3{font-family:Poppins,Inter,sans-serif;line-height:1.15;margin:12px 0 8px}h3{font-size:16px;color:var(--mute)}
+button,input,select,textarea{font:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:10px}
+.pad{padding:16px}
+.big-logo{width:96px;height:96px;border-radius:24px}
+.lead{max-width:34ch;color:var(--mute)}
+.note{font-size:13px;color:var(--mute)}
+.plain{text-align:left;max-width:40ch;padding-left:18px}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--p);color:#fff;font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.btn.ghost{background:var(--pl);color:var(--ink)}.btn.danger{background:var(--red);color:#fff}.btn.ghost.danger{background:none;color:var(--red);border:1px solid var(--red)}
+.btn.google{background:#fff;color:#1b1430;border:1px solid var(--line);min-width:260px}
+.btn.wide{width:100%;margin:8px 0}.btn:disabled{opacity:.6}
+.ab{position:sticky;top:0;z-index:2;background:var(--p);color:#fff;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 10px;min-height:60px}
+.ab .tt{flex:1}.ab .t{font-weight:600;line-height:1.2}.ab .s{font-size:12px;opacity:.85}
+.back{background:none;border:0;color:#fff;width:44px;height:44px;border-radius:50%;font-size:28px}
+.crest{width:40px;height:40px;border-radius:50%;background:#fff;object-fit:cover;border:2px solid var(--gold);flex:none}
+.appbtn{color:#241000;background:var(--gold);border-radius:99px;padding:8px 12px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+.bd{flex:1;overflow-y:auto;padding:10px}
+.tb{position:sticky;bottom:0;display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+.tb button{flex:1;min-height:56px;border:0;background:none;color:var(--mute);font-size:13px;font-weight:600}
+.tb button[aria-current=true]{color:var(--p);box-shadow:inset 0 3px 0 var(--p)}
+.row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:0;border-radius:14px;padding:10px 12px;margin-bottom:8px;min-height:64px;flex-wrap:wrap}
+.grow{flex:1;display:flex;flex-direction:column}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;font-size:15px;object-fit:cover}
+.av.big{width:72px;height:72px;font-size:24px}
+.n{font-weight:600;line-height:1.25}.l{font-size:13px;color:var(--mute)}
+.pin{font-size:11px;background:var(--pl);color:var(--p);padding:2px 8px;border-radius:99px;font-weight:600;margin-left:6px}
+.ub{min-width:24px;height:24px;line-height:24px;padding:0 7px;border-radius:99px;background:var(--p);color:#fff;font-size:12px;font-weight:700;text-align:center}
+.banner{font-size:13px;padding:8px 12px;border-radius:10px;margin:0 0 8px;font-weight:500}
+.b-lock,.b-warn{background:light-dark(#fff3d0,#3a2a00);color:light-dark(#6b4a00,#ffd666)}
+.b-bad{background:light-dark(#fde4df,#4a1208);color:light-dark(#8a1d08,#ffb4a3)}
+.b-info{background:var(--pl);color:var(--ink)}
+.msg{max-width:86%;margin:0 0 10px;background:var(--bg);border-radius:14px;padding:8px 11px;box-shadow:0 1px 0 var(--line)}
+.msg.me{margin-left:auto;background:light-dark(#e3d9ff,#3a2a80)}
+.msg.pay{border:2px solid var(--gold)}
+.who{font-size:12px;font-weight:600;color:var(--p);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.role{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--pl);color:var(--ink)}
+.body{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.del{margin:4px 0;font-style:italic;color:var(--mute)}
+.paycard{background:light-dark(#fff8e1,#2e2300);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
+.tm{font-size:11px;color:var(--mute);text-align:right}.tick{color:var(--p);font-weight:700;margin-left:4px}
+.macts{display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap}
+.link{background:none;border:0;color:var(--p);font-weight:600;font-size:13px;padding:6px 2px;min-height:36px}.link.danger{color:var(--red)}
+.att{margin:4px 0}.filebtn{width:100%;text-align:left;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 10px;overflow-wrap:anywhere}
+.photo{max-width:100%;border-radius:10px;display:block;cursor:zoom-in}audio{width:100%}
+.comp,.ro{position:sticky;bottom:0;display:flex;gap:6px;align-items:flex-end;padding:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.ro{justify-content:center;font-size:14px;color:var(--mute);text-align:center}
+.comp textarea{flex:1;resize:none;max-height:120px;border-radius:20px;border:1px solid var(--line);padding:11px 14px;background:var(--soft);color:var(--ink)}
+.icon{width:46px;height:46px;flex:none;border-radius:50%;border:0;background:var(--pl);font-size:20px}.icon.send{background:var(--p);color:#fff}
+.rec{flex:1;color:var(--red);font-weight:700;align-self:center}
+.payrow{background:var(--bg);padding:6px 12px 0}.paytoggle{font-size:14px}
+.fl{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-weight:600;font-size:14px}
+.fl input,.fl select,.kids input:not([type]){min-height:46px;border-radius:10px;border:1px solid var(--line);padding:0 12px;background:var(--bg);color:var(--ink);font-weight:400;width:100%}
+.tickrow{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}
+.tickrow input{width:22px;height:22px}
+.card{background:var(--bg);border-radius:14px;padding:14px;margin:8px 0}.card .big{font-size:22px;font-weight:700}
+.center-row{display:flex;gap:14px;align-items:center}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.invite{white-space:pre-wrap;background:var(--bg);border-radius:12px;padding:12px;font:14px/1.5 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+.logrow{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:10px 16px;border-radius:12px;max-width:90vw;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast.bad{background:var(--red)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:8;padding:20px}
+.sheet{background:var(--bg);border-radius:16px;padding:18px;max-width:420px;width:100%}
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"><main class="center"><p>One House is opening…</p>
+<noscript><p>One House needs JavaScript switched on.</p></noscript></main></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
