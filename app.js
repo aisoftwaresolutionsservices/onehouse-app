@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=33';
+import * as OH from './onehouse-core.js?v=34';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -392,6 +392,7 @@ async function boot() {
   if (!OH.configured) return show(screenSetupNeeded());
   OH.rememberJoinCode();                                       // opened from a school's join link?
   OH.rememberInviteCode();                                     // opened from a personal invite link? (step 22)
+  OH.rememberCardDsn();                                        // opened from a printed join card's QR? (step 23)
   armBack();                                                    // phone back button goes back a screen, not out
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
@@ -419,10 +420,11 @@ function screenSignIn(errorText) {
     h('h1', {}, 'One House'),
     h('p', { class: 'lead' }, 'Private messaging for your school. Only your school admin can add people.'),
     errorText && h('p', { class: 'banner b-bad', role: 'alert' }, errorText),
-    OH.inviteCode() ? h('p', { class: 'banner b-info' }, 'Your personal invite is ready. Sign in with your Gmail, then tap Join. No waiting.') : joinLine(),
+    OH.cardDsn() ? h('p', { class: 'banner b-info' }, 'Join card ' + OH.cardDsn() + '. Sign in with your Gmail, then type the PIN from your card.')
+      : OH.inviteCode() ? h('p', { class: 'banner b-info' }, 'Your personal invite is ready. Sign in with your Gmail, then tap Join. No waiting.') : joinLine(),
     btn,
     installButton(),
-    h('p', { class: 'note' }, OH.joinCode() || OH.inviteCode() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
+    h('p', { class: 'note' }, OH.joinCode() || OH.inviteCode() || OH.cardDsn() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
                                            : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'), fromBrand());
 }
 function joinLine() {                                          // "You are asking to join <school>" on the sign-in screen
@@ -448,6 +450,7 @@ async function doEnter() {
   catch (e) { entering = null; return show(screenSignIn(e.message)); }   // allow a fresh try after an error
   S.houses = res.houses;
   if (res.isNewDevice) toast('New phone noted. Your school admin can see it in the security log.');
+  if (res.cardDsn) { entering = null; return show(screenCode({ dsn: res.cardDsn })); }   // printed join card (step 23)
   if (res.card) { entering = null; return show(screenCode(res.card)); }        // personal invite code (step 22)
   if (res.needCode) { entering = null; return show(screenCode(null)); }      // signed in, no house yet: type the school's code
   if (res.join && !res.houses.length) { entering = null; return show(screenJoin(res.join)); }
@@ -458,8 +461,9 @@ async function doEnter() {
 // ---------- Personal invite code (19 Dec 2026, Imam): the school adds people first ----------
 // The card shows the school, the name and the children the school added. One tap and they are in.
 function screenCode(card) {
-  const back = S.houses.length ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetInviteCode(); enter(); } }, 'Back to my chats') : null;
+  const back = S.houses.length ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetInviteCode(); OH.forgetCardDsn(); entering = null; enter(); } }, 'Back to my chats') : null;
   const out = h('button', { class: 'link', onclick: leave }, 'Sign out');
+  if (card?.ok && card.kind === 'card') return screenCardJoin(card, back, out);
   if (card?.ok) {
     const who = card.role === 'parent'
       ? (card.children?.length ? 'as the parent of ' + card.children.join(', ') : 'as a parent')
@@ -479,21 +483,49 @@ function screenCode(card) {
       join, h('button', { class: 'link', onclick: () => { OH.forgetInviteCode(); show(screenCode(null)); } }, 'This is not me'),
       back, out, fromBrand());
   }
-  const box = h('input', { class: 'codebox', placeholder: 'ABCD-EFG-HJK', maxlength: '14', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Your code' });
+  // Type the DSN and PIN from a printed join card (step 23). A 10-letter personal code still works in the first box.
+  const dsn = h('input', { class: 'codebox', placeholder: 'H00000000', maxlength: '14', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'DSN' });
+  const pin = h('input', { class: 'codebox', placeholder: '0000000000', maxlength: '14', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'PIN' });
+  if (card?.dsn) dsn.value = card.dsn;
   const check = h('button', { class: 'btn wide', onclick: () => busy(check, async () => {
-    const c = box.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (c.length !== 10) throw new Error('The code has 10 letters and numbers, like ABCD-EFG-HJK.');
-    const r = await OH.invitePeek(c);
-    show(screenCode(r?.ok ? { code: c, ...r } : { ok: false, message: r?.message }));
-  }) }, 'Check my code');
-  box.addEventListener('keydown', e => { if (e.key === 'Enter') check.click(); });
+    const d = dsn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p = pin.value.replace(/\D/g, '');
+    if (!p && d.length === 10 && !/^H\d+$/.test(d)) {                    // a personal code from step 22
+      const r = await OH.invitePeek(d);
+      return show(screenCode(r?.ok ? { code: d, ...r } : { ok: false, message: r?.message, dsn: '' }));
+    }
+    if (!/^H\d{8}$/.test(d)) throw new Error('The DSN is the letter H and 8 numbers, like H00000123.');
+    if (p.length !== 10) throw new Error('The PIN has 10 numbers. Check your card.');
+    const r = await OH.cardPeek(d, p);
+    if (!r?.ok) return show(screenCode({ ok: false, message: r?.message, dsn: d }));
+    if (r.already) return show(screenCode({ ok: false, message: 'You are already in ' + r.house_name + '. Keep this card for someone else.', dsn: '' }));
+    show(screenCode({ ...r, kind: 'card', dsn: d, pin: p }));
+  }) }, 'Check my card');
+  pin.addEventListener('keydown', e => { if (e.key === 'Enter') check.click(); });
   return h('main', { class: 'center' }, logoBig(),
-    h('h1', {}, 'Type your code'),
+    h('h1', {}, 'Type your card'),
     card?.message ? h('p', { class: 'banner b-bad', role: 'alert' }, card.message) : null,
-    h('p', { class: 'lead' }, 'Your school gives each person their own code, like ABCD-EFG-HJK. Type it here.'),
-    box, check,
-    h('p', { class: 'note' }, 'No code? Ask your school for your One House link. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
+    h('p', { class: 'lead' }, 'Type the DSN and PIN from your One House join card.'),
+    h('label', { class: 'fl codefl' }, 'DSN', dsn), h('label', { class: 'fl codefl' }, 'PIN', pin), check,
+    h('p', { class: 'note' }, 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
     back, out, fromBrand());
+}
+function screenCardJoin(card, back, out) {
+  const name = h('input', { maxlength: '80', autocomplete: 'name', placeholder: 'e.g. Abubakar Musa Ibrahim', 'aria-label': 'Your full name' });
+  const join = h('button', { class: 'btn wide', onclick: () => busy(join, async () => {
+    if (name.value.trim().length < 3) throw new Error('Please type your full name.');
+    const r = await OH.cardClaim(card.dsn, card.pin, name.value.trim());
+    if (!r?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: r?.message, dsn: card.dsn })); }
+    OH.forgetCardDsn();
+    if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
+    toast(r.role === 'parent' ? 'Welcome. Now add your child.' : 'Welcome to ' + r.house_name);
+    entering = null; enter();
+  }) }, 'Join ' + card.house_name);
+  return h('main', { class: 'center' }, houseLogo(card, 'big-logo'),
+    h('h1', {}, 'Welcome to ' + card.house_name),
+    h('p', { class: 'lead' }, card.role === 'teacher' ? 'This card adds you as a teacher.' : 'This card adds you as a parent. After joining, you add each child with the last 4 digits of their admission number.'),
+    h('label', { class: 'fl' }, 'Your full name', name),
+    h('p', { class: 'note' }, 'The school sees this name. After you join, the card works only for this Gmail.'),
+    join, back, out, fromBrand());
 }
 // ---------- Join link: ask to join, then wait for the school ----------
 function screenJoin(j, hasHouse = false) {
@@ -608,7 +640,7 @@ function screenWaiting(r) {
       ' is waiting. The school will approve it. Then open One House again.'),
     again, installButton(), h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
 }
-async function leave() { OH.forgetJoinCode(); OH.forgetInviteCode(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
+async function leave() { OH.forgetJoinCode(); OH.forgetInviteCode(); OH.forgetCardDsn(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
 
 function screenConsent() {
   return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Before you start'),
@@ -923,6 +955,8 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .kidname{font-weight:600;font-size:15px;text-align:center}.kidclass{font-size:13px;color:var(--mute)}
 /* Personal invite codes (19 Dec 2026) */
 .row.dim{opacity:.55}
+.codefl{max-width:320px;margin:0 auto;text-align:left}.codebox.small{max-width:140px;height:50px;font-size:22px;margin:0}
+.addrow{display:flex;gap:10px;align-items:center}.addrow .btn{flex:1}.picks{margin-top:10px}.mono{font-family:'Roboto Mono',ui-monospace,monospace;letter-spacing:.5px}
 .codebox{width:100%;max-width:320px;height:58px;border:2px solid var(--p);border-radius:16px;text-align:center;font:600 24px/1 'Roboto Mono',ui-monospace,monospace;letter-spacing:3px;text-transform:uppercase;margin:6px auto 12px;display:block}
 .codeshow{margin:8px auto 14px;padding:14px 18px;border-radius:16px;background:var(--bg);border:2px dashed var(--p);color:var(--deep);text-align:center;font:700 26px/1 'Roboto Mono',ui-monospace,monospace;letter-spacing:3px}
 /* Premium front page (19 Dec 2026, Imam: bolder, bigger, premium) */
@@ -1031,7 +1065,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
-  const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
@@ -1085,7 +1119,7 @@ async function tabChats() {
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
   const body = [h('button', { class: 'searchbar', 'aria-label': 'Search chats and people', onclick: () => openSearch($('.ab')) }, icon('search'), h('span', {}, 'Search chats and people')),
-    houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), await profileBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+    houseBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
@@ -1605,6 +1639,13 @@ async function tabMembers() {
   const [people, invites, requests, code] = await Promise.all([OH.listMembers(S.house.id), OH.listInvites(S.house.id),
     OH.listJoinRequests(S.house.id).catch(() => []), OH.joinLinkCode(S.house.id).catch(() => null)]);
   const cards = await OH.inviteCards(S.house.id).catch(() => []);
+  const [links, jcards] = await Promise.all([OH.childLinkList(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => [])]);
+  const linkRows = links.map(r => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '👪'),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, r.parent_name + ' → ' + r.child_name),
+      h('span', { class: 'l' }, r.class_name + ' · typed ' + r.typed + (r.other_parents ? ' · already linked to ' + r.other_parents : ' · no parent linked yet'))),
+    h('div', { class: 'macts' },
+      h('button', { class: 'link', onclick: () => memberActTo(`Confirm that ${r.child_name} (${r.class_name}) is ${r.parent_name}'s child? They will see the child's details and join the class group.`, 'Confirm', () => OH.childLinkDecide(r.id, true), 'members', false) }, 'Confirm'),
+      h('button', { class: 'link danger', onclick: () => memberActTo(`Say no? ${r.parent_name} will not see ${r.child_name}.`, 'Not their child', () => OH.childLinkDecide(r.id, false), 'members') }, 'Not theirs'))));
   S.members = new Map(people.map(p => [p.user_id, p]));
   const rows = people.map(p => {
     const acts = h('div', { class: 'macts' });
@@ -1636,11 +1677,52 @@ async function tabMembers() {
       h('button', { class: 'link danger', onclick: () => memberAct(`Reject ${r.full_name}'s request? They will not get into ${S.house.name}.`, 'Reject', () => OH.decideJoin(r.id, false)) }, 'Reject'))));
   return frame('Members', people.length + ' people', [
     requests.length ? h('h3', {}, 'Asking to join (' + requests.length + ')') : null, reqRows,
+    links.length ? h('h3', {}, 'Parents adding a child (' + links.length + ')') : null, linkRows,
+    joinCardsCard(jcards),
     codeCardsCard(cards),
     h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a member with their Gmail'),
     joinLinkCard(code),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
+}
+// ---------- Printed join cards: DSN + PIN (19 Dec 2026) ----------
+function joinCardsCard(jc) {
+  const open = jc.filter(c => c.status === 'open').length, used = jc.filter(c => c.status === 'used').length;
+  return h('div', { class: 'card' }, h('h3', {}, 'Join cards (DSN and PIN)'),
+    h('p', { class: 'note' }, 'Print one card for each parent. No name on the card. They sign in with any Gmail, type the DSN and PIN, then add each child by the last 4 digits of the admission number. You confirm each child.'),
+    h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
+    jc.length ? h('button', { class: 'btn ghost wide', onclick: () => go('joincards') }, `See the cards (${open} unused, ${used} used)`) : null);
+}
+function makeCardsForm() {
+  const n = h('input', { type: 'number', min: '1', max: '500', value: '6', inputmode: 'numeric' });
+  const role = h('select', {}, h('option', { value: 'parent' }, 'Parent cards'), h('option', { value: 'teacher' }, 'Teacher cards'));
+  const make = h('button', { class: 'btn', onclick: () => busy(make, async () => {
+    const k = parseInt(n.value, 10);
+    if (!(k >= 1 && k <= 500)) throw new Error('Make between 1 and 500 cards at a time.');
+    if (role.value === 'teacher' && !await ask('Teacher cards let the holder into the Staff room. Give them only to your teachers. Make them?', 'Make teacher cards')) return;
+    const made = await OH.cardsMake(S.house.id, k, role.value);
+    toast(made.length + ' cards made. A.I. Software Solutions prints them for you.');
+    go('joincards');
+  }) }, 'Make the cards');
+  show(...frame('Make join cards', S.house.name, [
+    h('label', { class: 'fl' }, 'How many cards', n), h('label', { class: 'fl' }, 'Kind', role),
+    h('p', { class: 'note' }, 'Each card gets a DSN (H and 8 numbers) and a 10-number PIN. Each card works once.'), make], () => go('members')));
+}
+async function tabJoinCards() {
+  const jc = await OH.cardsList(S.house.id);
+  const search = h('input', { placeholder: 'Search DSN or name', 'aria-label': 'Search' });
+  const list = h('div', {});
+  const row = c => h('div', { class: 'row' + (c.status === 'cancelled' ? ' dim' : '') },
+    h('span', { class: 'av', style: 'background:' + (c.status === 'used' ? 'var(--ok, #1fa855)' : 'var(--p)') + ';color:#fff' }, c.status === 'used' ? '✓' : c.role === 'teacher' ? 'T' : 'P'),
+    h('span', { class: 'grow' }, h('span', { class: 'n mono' }, c.dsn + '   PIN ' + c.pin),
+      h('span', { class: 'l' }, c.status === 'used' ? 'Used by ' + c.used_name + ' (' + c.used_email + ') on ' + dayOf(c.used_at) : c.status === 'open' ? (c.role === 'teacher' ? 'Teacher card' : 'Parent card') + ' · not used yet' : 'Cancelled')),
+    c.status === 'open' ? h('div', { class: 'macts' }, h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel card ${c.dsn}? Nobody can join with it any more.`, 'Cancel card', () => OH.cardCancel(c.id), 'joincards') }, 'Cancel')) : null);
+  const draw = () => { const q = search.value.trim().toLowerCase(); list.replaceChildren(...jc.filter(c => !q || (c.dsn + ' ' + (c.used_name || '')).toLowerCase().includes(q)).slice(0, 300).map(row)); };
+  search.addEventListener('input', draw); draw();
+  return frame('Join cards', jc.filter(c => c.status === 'open').length + ' unused', [
+    h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
+    h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. Cancel a lost card at once.'),
+    jc.length > 8 ? search : null, list], () => go('members'));
 }
 // ---------- Personal invite codes (19 Dec 2026) ----------
 function codeCardsCard(cards) {
@@ -2402,6 +2484,17 @@ function addChannelSheet() {
 // A parent sees the whole profile of their own children, read-only. When something is wrong, a school admin
 // opens ONE box; the parent fills it; it saves only after an admin's tick. Health boxes are seen only by the
 // child's own parents and school admins (the database checks this, not the app).
+async function addChildBanner() {                                // a parent who joined with a card has no child yet
+  if (!isParent()) return null;
+  const kids = await OH.myChildren().catch(() => null);
+  if (!kids || kids.length) return null;
+  return h('button', { class: 'banner b-warn tapline', onclick: () => go('children') }, '👪 Add your child: tap and type the last 4 digits of the admission number.');
+}
+async function childLinkBanner() {                               // admins: parents waiting for a child tick
+  if (!isAdmin()) return null;
+  const n = (await OH.childLinkList(S.house.id).catch(() => [])).length;
+  return n ? h('button', { class: 'banner b-warn bbtn', onclick: () => go('members') }, (n === 1 ? 'A parent is' : n + ' parents are') + ' waiting for you to confirm their child. Tap to check.') : null;
+}
 async function profileBanner() {
   if (!isAdmin() && !isParent()) return null;
   const n = await OH.childCounts(S.house.id).catch(() => null);
@@ -2410,20 +2503,44 @@ async function profileBanner() {
   if (n.open_for_me) return h('button', { class: 'banner b-warn bbtn', onclick: () => go('children') }, 'The school asked you to correct your child\'s details. Tap to fill it.');
   return null;
 }
+// Parents (19 Dec 2026, Imam): add each child by the last 4 digits of the admission number; the school ticks it.
+async function parentChildren(list, open) {
+  const [full, mine] = await Promise.all([Promise.all(list.map(c => OH.childProfile(c.id).catch(() => null))), OH.childLinkMine(S.house.id).catch(() => [])]);
+  const cards = list.map((c, i) => h('button', { class: 'kidcard', onclick: () => open(c) },
+    full[i]?.photo ? h('img', { class: 'kidpic', src: full[i].photo, alt: 'Photo of ' + c.full_name }) : h('span', { class: 'kidpic kidini' }, initials(c.full_name)),
+    h('span', { class: 'kidname' }, c.full_name), h('span', { class: 'kidclass' }, c.class_name || ''),
+    c.open_fields ? h('span', { class: 'tag t-warn' }, 'Please correct') : null));
+  const digits = h('input', { class: 'codebox small', inputmode: 'numeric', maxlength: '6', placeholder: '0000', 'aria-label': 'Last 4 digits of the admission number' });
+  const picks = h('div', { class: 'picks' });
+  const find = h('button', { class: 'btn', onclick: () => busy(find, async () => {
+    const d = digits.value.replace(/\D/g, '');
+    if (d.length < 3) throw new Error('Type the last 4 digits of the admission number.');
+    const r = await OH.childLinkAsk(S.house.id, d);
+    if (!r?.ok) { picks.replaceChildren(h('p', { class: 'banner b-bad' }, r?.message || 'Not found.')); return; }
+    picks.replaceChildren(h('p', { class: 'note' }, r.picks.length === 1 ? 'Is this your child?' : 'Which one is your child?'),
+      ...r.picks.map(k => { const b = h('button', { class: 'btn ghost wide', onclick: () => busy(b, async () => {
+        const s2 = await OH.childLinkAsk(S.house.id, d, k.id);
+        toast(s2?.message || 'Sent'); go('children');
+      }) }, k.label + '  ·  This is my child'); return b; }));
+  }) }, 'Find my child');
+  digits.addEventListener('keydown', e => { if (e.key === 'Enter') find.click(); });
+  const waiting = mine.filter(r => r.status !== 'approved').map(r => h('div', { class: 'row' },
+    h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, r.status === 'pending' ? '⏳' : '✕'),
+    h('span', { class: 'grow' }, h('span', { class: 'n' }, r.label), h('span', { class: 'l' }, r.status === 'pending' ? 'Waiting for the school to confirm' : 'The school said this is not your child. Please speak to the school.'))));
+  const add = h('div', { class: 'card addkid' }, h('h3', {}, list.length ? 'Add another child' : 'Add your child'),
+    h('p', { class: 'note' }, 'Type the last 4 digits of the admission number. The school confirms before you see the child.'),
+    h('div', { class: 'addrow' }, digits, find), picks);
+  return frame('My children', S.house.name, [
+    list.length ? h('p', { class: 'note', style: 'padding:8px 12px 0' }, 'Tap a child to see their details as the school keeps them.') : null,
+    list.length ? h('div', { class: 'kidgrid' }, cards) : null, ...waiting, add], () => go('chats'));
+}
 async function tabChildren() {
   const list = await OH.childList(S.house.id);
   const admin = isAdmin();
   if (admin) list.sort((a, b) => b.waiting_fields - a.waiting_fields);
   const open = c => { S.childId = c.id; go('child'); };
   const face = c => c.thumb ? h('img', { class: 'av kidav', src: c.thumb, alt: '' }) : h('span', { class: 'av', style: 'background:var(--p)' }, initials(c.full_name));
-  if (!admin && list.length) {                                    // parents: a photo card for each child
-    const full = await Promise.all(list.map(c => OH.childProfile(c.id).catch(() => null)));
-    const cards = list.map((c, i) => h('button', { class: 'kidcard', onclick: () => open(c) },
-      full[i]?.photo ? h('img', { class: 'kidpic', src: full[i].photo, alt: 'Photo of ' + c.full_name }) : h('span', { class: 'kidpic kidini' }, initials(c.full_name)),
-      h('span', { class: 'kidname' }, c.full_name), h('span', { class: 'kidclass' }, c.class_name || ''),
-      c.open_fields ? h('span', { class: 'tag t-warn' }, 'Please correct') : null));
-    return frame('My children', S.house.name, [h('p', { class: 'note', style: 'padding:8px 12px 0' }, 'Tap a child to see their details as the school keeps them.'), h('div', { class: 'kidgrid' }, cards)], () => go('chats'));
-  }
+  if (!admin) return parentChildren(list, open);
   const rows = list.map(c => h('button', { class: 'crow', onclick: () => open(c) },
     face(c),
     h('span', { class: 'cmain' },

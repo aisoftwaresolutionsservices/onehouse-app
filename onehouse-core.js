@@ -51,6 +51,9 @@ export async function afterSignIn() {
   const requests = await myJoinRequests().catch(() => []);
   const wantsThisHouse = info && !(houses || []).some(x => x.name === info.house_name);
   if (info && !wantsThisHouse) forgetJoinCode();              // already in that house: nothing to ask
+  // Printed join card (step 23): opened from the card's QR, so ask for the PIN.
+  const dsn = cardDsn();
+  if (dsn) return { houses: houses || [], joinedNow: houseIds || [], isNewDevice, cardDsn: dsn };
   // Personal invite code (step 22): show "is this you?" before anything else.
   const pcode = inviteCode();
   if (pcode) {
@@ -153,6 +156,38 @@ export function inviteCardText(houseName, card) {
     `Your personal code is ${showCode(card.code)}. It works once, only for you. Please do not share it.\n` +
     `The school will never ask you for money outside the official account shown in One House.`;
 }
+// ---------- 2d. Printed join cards: DSN + PIN (19 Dec 2026, Imam) ----------
+// A blank card (no name). DSN = H + 8 digits, one number line for all schools; PIN = 10 digits.
+// The holder signs in with any Gmail, types DSN + PIN + their name and is in. Then they add each child by
+// the LAST 4 DIGITS of the admission number; the school ticks each link. SQL step 23.
+const DSN_KEY = 'onehouse-dsn';
+const cleanDsn = d => (d || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export function rememberCardDsn() {                          // the card's QR opens One House with ?dsn=H00000001
+  const d = cleanDsn(new URLSearchParams(location.search).get('dsn'));
+  if (/^H\d{8}$/.test(d)) { localStorage.setItem(DSN_KEY, d); history.replaceState(null, '', location.pathname); }
+  return cardDsn();
+}
+export const cardDsn = () => localStorage.getItem(DSN_KEY);
+export const forgetCardDsn = () => localStorage.removeItem(DSN_KEY);
+export async function cardPeek(dsn, pin) {
+  const { data, error } = await sb.rpc('jcard_peek', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, '') }); fail(error); return data;
+}
+export async function cardClaim(dsn, pin, fullName) {
+  const { data, error } = await sb.rpc('jcard_claim', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, ''), p_full_name: fullName }); fail(error); return data;
+}
+export async function cardsMake(houseId, howMany, role = 'parent') {
+  const { data, error } = await sb.rpc('jcard_make', { h: houseId, how_many: howMany, p_role: role }); fail(error); return data || [];
+}
+export async function cardsList(houseId) { const { data, error } = await sb.rpc('jcard_list', { h: houseId }); fail(error); return data || []; }
+export const cardCancel = i => rpcOrFail('jcard_cancel', { i });
+// Parents: add my child by the last 4 digits. First call finds the pupils (first name + class only);
+// the second call, with the picked child, sends it to the school for a tick.
+export async function childLinkAsk(houseId, digits, childId = null) {
+  const { data, error } = await sb.rpc('child_link_ask', { h: houseId, digits, p_child: childId }); fail(error); return data;
+}
+export async function childLinkMine(houseId) { const { data, error } = await sb.rpc('child_link_mine', { h: houseId }); fail(error); return data || []; }
+export async function childLinkList(houseId) { const { data, error } = await sb.rpc('child_link_list', { h: houseId }); fail(error); return data || []; }
+export async function childLinkDecide(id, approve) { const { data, error } = await sb.rpc('child_link_decide', { i: id, approve }); fail(error); return data; }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')
     .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked').eq('id', houseId).single();
