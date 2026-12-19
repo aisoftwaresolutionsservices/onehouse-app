@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=34';
+import * as OH from './onehouse-core.js?v=35';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -484,16 +484,16 @@ function screenCode(card) {
       back, out, fromBrand());
   }
   // Type the DSN and PIN from a printed join card (step 23). A 10-letter personal code still works in the first box.
-  const dsn = h('input', { class: 'codebox', placeholder: 'H00000000', maxlength: '14', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'DSN' });
+  const dsn = h('input', { class: 'codebox', placeholder: '1H0000', maxlength: '14', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'DSN' });
   const pin = h('input', { class: 'codebox', placeholder: '0000000000', maxlength: '14', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'PIN' });
   if (card?.dsn) dsn.value = card.dsn;
   const check = h('button', { class: 'btn wide', onclick: () => busy(check, async () => {
     const d = dsn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p = pin.value.replace(/\D/g, '');
-    if (!p && d.length === 10 && !/^H\d+$/.test(d)) {                    // a personal code from step 22
+    if (!p && d.length === 10 && !/^1H\d+$/.test(d)) {                    // a personal code from step 22
       const r = await OH.invitePeek(d);
       return show(screenCode(r?.ok ? { code: d, ...r } : { ok: false, message: r?.message, dsn: '' }));
     }
-    if (!/^H\d{8}$/.test(d)) throw new Error('The DSN is the letter H and 8 numbers, like H00000123.');
+    if (!/^1H\d{4,}$/.test(d)) throw new Error('The DSN starts with 1H, then the serial number, like 1H0123.');
     if (p.length !== 10) throw new Error('The PIN has 10 numbers. Check your card.');
     const r = await OH.cardPeek(d, p);
     if (!r?.ok) return show(screenCode({ ok: false, message: r?.message, dsn: d }));
@@ -1706,7 +1706,7 @@ function makeCardsForm() {
   }) }, 'Make the cards');
   show(...frame('Make join cards', S.house.name, [
     h('label', { class: 'fl' }, 'How many cards', n), h('label', { class: 'fl' }, 'Kind', role),
-    h('p', { class: 'note' }, 'Each card gets a DSN (H and 8 numbers) and a 10-number PIN. Each card works once.'), make], () => go('members')));
+    h('p', { class: 'note' }, 'Each card gets a DSN (1H and a serial number, like 1H0001) and a 10-number PIN. Each card works once.'), make], () => go('members')));
 }
 async function tabJoinCards() {
   const jc = await OH.cardsList(S.house.id);
