@@ -51,12 +51,18 @@ export async function afterSignIn() {
   const requests = await myJoinRequests().catch(() => []);
   const wantsThisHouse = info && !(houses || []).some(x => x.name === info.house_name);
   if (info && !wantsThisHouse) forgetJoinCode();              // already in that house: nothing to ask
+  // Personal invite code (step 22): show "is this you?" before anything else.
+  const pcode = inviteCode();
+  if (pcode) {
+    const card = await invitePeek(pcode).catch(e => ({ ok: false, message: e.message }));
+    if (!card?.ok) forgetInviteCode();
+    return { houses: houses || [], joinedNow: houseIds || [], isNewDevice, card: { code: pcode, ...card } };
+  }
   if (!houses || houses.length === 0) {
     if (wantsThisHouse || requests.some(r => r.status === 'pending' || r.status === 'rejected'))
       return { houses: [], joinedNow: [], isNewDevice, join: { code: wantsThisHouse ? code : null, info, requests } };
-    // Signed in, but no house has invited this Gmail (or they were frozen or removed everywhere).
-    await signOut();
-    throw new Error('This Gmail has not been added to any house, or your account is frozen. Ask your school admin to add you with this exact Gmail.');
+    // Signed in, but no house has added this Gmail yet: they may have a personal code from the school.
+    return { houses: [], joinedNow: [], isNewDevice, needCode: true };
   }
   return { houses, joinedNow: houseIds || [], isNewDevice,
            join: wantsThisHouse ? { code, info, requests } : null };
@@ -104,6 +110,48 @@ export function joinShareText(houseName, code) {
   return `${houseName} is using One House for private school messages.\n\n` +
     `To join, open this link on your phone and sign in with your Gmail:\n${joinLinkFor(code)}\n\n` +
     `Pick Teacher or Parent. The school checks and approves you before you can see any chat.`;
+}
+// ---------- 2c. Personal invite codes (19 Dec 2026): the school adds people FIRST ----------
+// Most parents have no email in the school's records, and One House keeps no phone numbers. So the admin
+// (or an import from the school sheet) makes one card per person with their name and children. Each card has
+// its own 10-letter code. The person opens the link (or types the code), signs in with ANY Gmail and lands in
+// the house already approved. A code works once, for one person; the admin can cancel or renew it. SQL step 22.
+const CODE_KEY = 'onehouse-code';
+const cleanCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export function rememberInviteCode() {                       // keeps ?code=XXXX through the Google sign-in trip
+  const c = cleanCode(new URLSearchParams(location.search).get('code'));
+  if (c.length === 10) { localStorage.setItem(CODE_KEY, c); history.replaceState(null, '', location.pathname); }
+  return inviteCode();
+}
+export const inviteCode = () => localStorage.getItem(CODE_KEY);
+export const keepInviteCode = c => localStorage.setItem(CODE_KEY, cleanCode(c));
+export const forgetInviteCode = () => localStorage.removeItem(CODE_KEY);
+export const showCode = c => { c = cleanCode(c); return c.slice(0, 4) + '-' + c.slice(4, 7) + '-' + c.slice(7); };   // ABCD-EFG-HJK
+export const inviteLinkFor = c => APP_LINK + '?code=' + cleanCode(c);
+export async function invitePeek(c) {                         // "is this me?" (needs sign-in; wrong codes are counted)
+  const { data, error } = await sb.rpc('pinvite_peek', { c: cleanCode(c) }); fail(error); return data;
+}
+export async function inviteClaim(c) {                        // join with the code; it never works again
+  const { data, error } = await sb.rpc('pinvite_claim', { c: cleanCode(c) }); fail(error); return data;
+}
+export async function inviteCardMake(houseId, m) {            // m = {full_name, role, title, child_ids, group_ids}
+  const { data, error } = await sb.rpc('pinvite_create', { h: houseId, p_full_name: m.full_name, p_role: m.role,
+    p_title: m.title || null, p_child_ids: m.child_ids || [], p_group_ids: m.group_ids || [] });
+  fail(error); return data?.[0];
+}
+export async function inviteCards(houseId) {
+  const { data, error } = await sb.rpc('pinvite_list', { h: houseId }); fail(error); return data || [];
+}
+export const inviteCardCancel = i => rpcOrFail('pinvite_cancel', { i });
+export async function inviteCardRenew(i) { const { data, error } = await sb.rpc('pinvite_renew', { i }); fail(error); return data; }
+export function inviteCardText(houseName, card) {
+  const kids = card.children ? ` for ${card.children.replace(/ \([^)]*\)/g, '')}` : '';
+  return `Salam ${card.full_name},\n\n${houseName} has added you to One House${kids}, our private school messaging app.\n\n` +
+    `1. Open your own link on your phone: ${inviteLinkFor(card.code)}\n` +
+    `2. Tap "Continue with Google" and choose your Gmail.\n` +
+    `3. Tap Join. You are in, no waiting.\n\n` +
+    `Your personal code is ${showCode(card.code)}. It works once, only for you. Please do not share it.\n` +
+    `The school will never ask you for money outside the official account shown in One House.`;
 }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')

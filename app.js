@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=32';
+import * as OH from './onehouse-core.js?v=33';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -391,6 +391,7 @@ async function boot() {
   addEventListener('online', async () => { const n = await OH.flushOutbox(); if (n) { toast(n + ' waiting message(s) sent'); if (S.chat) openChat(S.chat); } });
   if (!OH.configured) return show(screenSetupNeeded());
   OH.rememberJoinCode();                                       // opened from a school's join link?
+  OH.rememberInviteCode();                                     // opened from a personal invite link? (step 22)
   armBack();                                                    // phone back button goes back a screen, not out
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
@@ -418,10 +419,10 @@ function screenSignIn(errorText) {
     h('h1', {}, 'One House'),
     h('p', { class: 'lead' }, 'Private messaging for your school. Only your school admin can add people.'),
     errorText && h('p', { class: 'banner b-bad', role: 'alert' }, errorText),
-    joinLine(),
+    OH.inviteCode() ? h('p', { class: 'banner b-info' }, 'Your personal invite is ready. Sign in with your Gmail, then tap Join. No waiting.') : joinLine(),
     btn,
     installButton(),
-    h('p', { class: 'note' }, OH.joinCode() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
+    h('p', { class: 'note' }, OH.joinCode() || OH.inviteCode() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
                                            : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'), fromBrand());
 }
 function joinLine() {                                          // "You are asking to join <school>" on the sign-in screen
@@ -447,10 +448,52 @@ async function doEnter() {
   catch (e) { entering = null; return show(screenSignIn(e.message)); }   // allow a fresh try after an error
   S.houses = res.houses;
   if (res.isNewDevice) toast('New phone noted. Your school admin can see it in the security log.');
+  if (res.card) { entering = null; return show(screenCode(res.card)); }        // personal invite code (step 22)
+  if (res.needCode) { entering = null; return show(screenCode(null)); }      // signed in, no house yet: type the school's code
   if (res.join && !res.houses.length) { entering = null; return show(screenJoin(res.join)); }
   if (res.join) { entering = null; return show(screenJoin(res.join, true)); }   // in a house already, asking to join another
   if (!localStorage.getItem('onehouse-consent')) return show(screenConsent());
   chooseHouse();
+}
+// ---------- Personal invite code (19 Dec 2026, Imam): the school adds people first ----------
+// The card shows the school, the name and the children the school added. One tap and they are in.
+function screenCode(card) {
+  const back = S.houses.length ? h('button', { class: 'btn ghost wide', onclick: () => { OH.forgetInviteCode(); enter(); } }, 'Back to my chats') : null;
+  const out = h('button', { class: 'link', onclick: leave }, 'Sign out');
+  if (card?.ok) {
+    const who = card.role === 'parent'
+      ? (card.children?.length ? 'as the parent of ' + card.children.join(', ') : 'as a parent')
+      : 'as a teacher' + (card.title ? ' (' + card.title + ')' : '');
+    const join = h('button', { class: 'btn wide', onclick: () => busy(join, async () => {
+      const r = await OH.inviteClaim(card.code);
+      if (!r?.ok) { OH.forgetInviteCode(); return show(screenCode({ ok: false, message: r?.message })); }
+      OH.forgetInviteCode();
+      if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
+      toast('Welcome to ' + r.house_name);
+      entering = null; enter();
+    }) }, 'Join ' + card.house_name);
+    return h('main', { class: 'center' }, houseLogo(card, 'big-logo'),
+      h('h1', {}, 'Salam, ' + card.full_name),
+      h('p', { class: 'lead' }, card.house_name + ' has added you to One House ' + who + '.'),
+      h('p', { class: 'note' }, 'Tap Join and you are in. Your code then works only for this Gmail.'),
+      join, h('button', { class: 'link', onclick: () => { OH.forgetInviteCode(); show(screenCode(null)); } }, 'This is not me'),
+      back, out, fromBrand());
+  }
+  const box = h('input', { class: 'codebox', placeholder: 'ABCD-EFG-HJK', maxlength: '14', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Your code' });
+  const check = h('button', { class: 'btn wide', onclick: () => busy(check, async () => {
+    const c = box.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length !== 10) throw new Error('The code has 10 letters and numbers, like ABCD-EFG-HJK.');
+    const r = await OH.invitePeek(c);
+    show(screenCode(r?.ok ? { code: c, ...r } : { ok: false, message: r?.message }));
+  }) }, 'Check my code');
+  box.addEventListener('keydown', e => { if (e.key === 'Enter') check.click(); });
+  return h('main', { class: 'center' }, logoBig(),
+    h('h1', {}, 'Type your code'),
+    card?.message ? h('p', { class: 'banner b-bad', role: 'alert' }, card.message) : null,
+    h('p', { class: 'lead' }, 'Your school gives each person their own code, like ABCD-EFG-HJK. Type it here.'),
+    box, check,
+    h('p', { class: 'note' }, 'No code? Ask your school for your One House link. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
+    back, out, fromBrand());
 }
 // ---------- Join link: ask to join, then wait for the school ----------
 function screenJoin(j, hasHouse = false) {
@@ -565,7 +608,7 @@ function screenWaiting(r) {
       ' is waiting. The school will approve it. Then open One House again.'),
     again, installButton(), h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
 }
-async function leave() { OH.forgetJoinCode(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
+async function leave() { OH.forgetJoinCode(); OH.forgetInviteCode(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
 
 function screenConsent() {
   return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Before you start'),
@@ -878,6 +921,10 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .kidpic{width:120px;height:120px;border-radius:28px;object-fit:cover;border:3px solid #fff;box-shadow:0 4px 14px rgba(43,22,115,.25);margin-bottom:6px;background:var(--pl)}
 .kidini{display:grid;place-items:center;font-size:36px;font-weight:600;color:var(--p)}
 .kidname{font-weight:600;font-size:15px;text-align:center}.kidclass{font-size:13px;color:var(--mute)}
+/* Personal invite codes (19 Dec 2026) */
+.row.dim{opacity:.55}
+.codebox{width:100%;max-width:320px;height:58px;border:2px solid var(--p);border-radius:16px;text-align:center;font:600 24px/1 'Roboto Mono',ui-monospace,monospace;letter-spacing:3px;text-transform:uppercase;margin:6px auto 12px;display:block}
+.codeshow{margin:8px auto 14px;padding:14px 18px;border-radius:16px;background:var(--bg);border:2px dashed var(--p);color:var(--deep);text-align:center;font:700 26px/1 'Roboto Mono',ui-monospace,monospace;letter-spacing:3px}
 /* Premium front page (19 Dec 2026, Imam: bolder, bigger, premium) */
 .ab{background:linear-gradient(135deg,var(--deep) 0%,var(--p) 70%,#7a54f0 100%);box-shadow:0 2px 10px rgba(43,22,115,.25)}
 .bd.home ~ .tabs,.tabs{box-shadow:0 -1px 6px rgba(27,20,48,.08)}
@@ -984,7 +1031,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
-  const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
@@ -1557,6 +1604,7 @@ async function newGroupForm() {
 async function tabMembers() {
   const [people, invites, requests, code] = await Promise.all([OH.listMembers(S.house.id), OH.listInvites(S.house.id),
     OH.listJoinRequests(S.house.id).catch(() => []), OH.joinLinkCode(S.house.id).catch(() => null)]);
+  const cards = await OH.inviteCards(S.house.id).catch(() => []);
   S.members = new Map(people.map(p => [p.user_id, p]));
   const rows = people.map(p => {
     const acts = h('div', { class: 'macts' });
@@ -1588,10 +1636,105 @@ async function tabMembers() {
       h('button', { class: 'link danger', onclick: () => memberAct(`Reject ${r.full_name}'s request? They will not get into ${S.house.name}.`, 'Reject', () => OH.decideJoin(r.id, false)) }, 'Reject'))));
   return frame('Members', people.length + ' people', [
     requests.length ? h('h3', {}, 'Asking to join (' + requests.length + ')') : null, reqRows,
-    h('button', { class: 'btn wide', onclick: inviteForm }, '+ Add a member'),
+    codeCardsCard(cards),
+    h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a member with their Gmail'),
     joinLinkCard(code),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
+}
+// ---------- Personal invite codes (19 Dec 2026) ----------
+function codeCardsCard(cards) {
+  const open = cards.filter(c => c.status === 'open').length, used = cards.filter(c => c.status === 'used').length;
+  return h('div', { class: 'card' }, h('h3', {}, 'Personal invite links'),
+    h('p', { class: 'note' }, 'The easy way. Add each parent or teacher first, with their children. Send each one their own link on WhatsApp. They sign in with any Gmail and they are in, no waiting.'),
+    h('button', { class: 'btn wide', onclick: codeCardForm }, '+ Add a person'),
+    cards.length ? h('button', { class: 'btn ghost wide', onclick: () => go('invitecards') }, `See the links (${open} waiting, ${used} joined)`) : null);
+}
+async function tabInviteCards() {
+  const cards = await OH.inviteCards(S.house.id);
+  const search = h('input', { placeholder: 'Search by name or child', 'aria-label': 'Search' });
+  const list = h('div', {});
+  const STATE = { open: 'Waiting', used: 'Joined', cancelled: 'Cancelled', expired: 'Ran out' };
+  const row = c => {
+    const acts = h('div', { class: 'macts' });
+    if (c.status === 'open') {
+      const text = OH.inviteCardText(S.house.name, c);
+      acts.append(
+        h('a', { class: 'link', href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer' }, 'Send on WhatsApp'),
+        h('button', { class: 'link', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copy did not work on this phone. Use Send on WhatsApp.', true); } } }, 'Copy'),
+        h('button', { class: 'link', onclick: () => memberActTo(`Give ${c.full_name} a new code? The old code and link stop working at once.`, 'New code', () => OH.inviteCardRenew(c.id), 'invitecards', false) }, 'New code'),
+        h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel ${c.full_name}'s link? Nobody can join with it any more.`, 'Cancel link', () => OH.inviteCardCancel(c.id), 'invitecards') }, 'Cancel'));
+    }
+    const line = [ROLE[c.role] || c.role, c.title, c.children].filter(Boolean).join(' · ');
+    const state = c.status === 'used' ? 'Joined ' + dayOf(c.used_at) + ' with ' + c.used_email : c.status === 'open' ? 'Code ' + OH.showCode(c.code) + ' · waiting' : STATE[c.status];
+    return h('div', { class: 'row' + (c.status === 'cancelled' || c.status === 'expired' ? ' dim' : '') },
+      h('span', { class: 'av', style: 'background:' + (c.status === 'used' ? 'var(--ok, #1fa855)' : 'var(--gold)') + ';color:#fff' }, c.status === 'used' ? '✓' : initials(c.full_name)),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, c.full_name), h('span', { class: 'l' }, line), h('span', { class: 'l' }, state)), acts);
+  };
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    list.replaceChildren(...cards.filter(c => !q || (c.full_name + ' ' + (c.children || '')).toLowerCase().includes(q)).slice(0, 200).map(row));
+  };
+  search.addEventListener('input', draw); draw();
+  const open = cards.filter(c => c.status === 'open').length;
+  return frame('Personal invite links', open + ' waiting', [
+    h('button', { class: 'btn wide', onclick: codeCardForm }, '+ Add a person'),
+    h('p', { class: 'note', style: 'padding:4px 8px' }, 'Each link works once, for one person. After they join it is tied to their Gmail. If a link goes to the wrong person, tap New code or Cancel.'),
+    cards.length > 8 ? search : null, list], () => go('members'));
+}
+async function memberActTo(question, yes, job, to, danger = true) {
+  if (!await ask(question, yes, danger)) return;
+  await busy(null, async () => { await job(); toast('Done'); go(to); });
+}
+async function codeCardForm() {
+  const name = h('input', { maxlength: '80', autocomplete: 'off' });
+  const role = h('select', {}, ['parent', 'teacher'].map(r => h('option', { value: r }, ROLE[r])));
+  const title = h('input', { maxlength: '60', placeholder: 'e.g. Maths teacher (optional)' });
+  const titleRow = h('label', { class: 'fl' }, 'Title', title);
+  const groups = S.chats.filter(c => c.kind === 'group' && !/staff/i.test(c.name)).map(c => h('label', { class: 'tickrow' }, h('input', { type: 'checkbox', value: c.id }), ' ' + c.name));
+  let kids = [];
+  const kidsBox = h('div', {});
+  const search = h('input', { placeholder: 'Search pupils by name or admission number' });
+  const drawKids = () => {
+    const q = search.value.trim().toLowerCase();
+    kidsBox.replaceChildren(...kids.filter(k => k._on || !q || k.full_name.toLowerCase().includes(q) || (k.admission_no || '').toLowerCase().includes(q)).slice(0, 40)
+      .map(k => { const i = h('input', { type: 'checkbox', value: k.id, checked: k._on }); i.addEventListener('change', () => { k._on = i.checked; });
+                  return h('label', { class: 'tickrow' }, i, ` ${k.full_name} · ${k.class_name}${k.admission_no ? ' · ' + k.admission_no : ''}`); }));
+  };
+  search.addEventListener('input', drawKids);
+  const kidsPart = h('div', { class: 'kids' }, h('h3', {}, 'Their children'), h('p', { class: 'note' }, 'Tick each child. The parent sees them and joins each child\'s class group.'), search, kidsBox);
+  const showParts = async () => {
+    const parent = role.value === 'parent';
+    kidsPart.hidden = !parent; titleRow.hidden = parent;
+    if (parent && !kids.length) { kids = await OH.allChildren(S.house.id).catch(() => []); drawKids(); }
+  };
+  role.addEventListener('change', showParts);
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    if (name.value.trim().length < 2) throw new Error('Type their full name.');
+    const m = { full_name: name.value.trim(), role: role.value, title: role.value === 'teacher' ? title.value : '',
+                child_ids: role.value === 'parent' ? kids.filter(k => k._on).map(k => k.id) : [],
+                group_ids: groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value) };
+    if (m.role === 'parent' && !m.child_ids.length && !await ask('No child is ticked. Make the link anyway? They will see no class group until you link a child.', 'Make link')) return;
+    const made = await OH.inviteCardMake(S.house.id, m);
+    const kidNames = kids.filter(k => k._on).map(k => k.full_name + ' (' + k.class_name + ')').join(', ');
+    codeCardReady({ ...m, code: made.code, children: kidNames });
+  }) }, 'Make their link');
+  show(...frame('Add a person', S.house.name, [
+    h('label', { class: 'fl' }, 'Full name', name), h('label', { class: 'fl' }, 'Role', role), titleRow,
+    kidsPart, groups.length ? h('h3', {}, 'Other groups') : null, groups,
+    h('p', { class: 'note' }, 'No email or phone number is needed or kept. Teachers join the Staff room by themselves.'), save], () => go('members')));
+  showParts();
+}
+function codeCardReady(card) {
+  const text = OH.inviteCardText(S.house.name, card);
+  show(...frame('Link ready', card.full_name, [
+    h('p', { class: 'banner b-info' }, 'Send this to ' + card.full_name + ' only. The first Gmail that joins with it keeps it.'),
+    h('div', { class: 'codeshow' }, OH.showCode(card.code)),
+    h('pre', { class: 'invite' }, text),
+    h('a', { class: 'btn wide', href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer' }, 'Send on WhatsApp'),
+    h('button', { class: 'btn ghost wide', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copy did not work on this phone. Use Send on WhatsApp.', true); } } }, 'Copy the message'),
+    h('button', { class: 'btn ghost wide', onclick: codeCardForm }, '+ Add another person'),
+    h('button', { class: 'link', onclick: () => go('invitecards') }, 'See all links')], () => go('members')));
 }
 function joinLinkCard(code) {
   const turn = (on, q, yes) => async () => {
