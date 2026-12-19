@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=38';
+import * as OH from './onehouse-core.js?v=39';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1710,6 +1710,50 @@ function makeCardsForm() {
     h('label', { class: 'fl' }, 'How many cards', n), h('label', { class: 'fl' }, 'Kind', role),
     h('p', { class: 'note' }, 'Each card gets a DSN (1H and a serial number, like 1H00001) and a 10-number PIN. Each card works once.'), make], () => go('members')));
 }
+// Print join cards (19 Dec 2026, Imam): A4, 6 cards a page, the approved card design. Built in the admin's own
+// browser and sent to their printer, so the PINs never go into any file or other site.
+async function printCards(list) {
+  if (!await ask('Print ' + list.length + ' unused cards with their PINs? Keep the printed sheets safe: anyone with a card can join.', 'Print')) return;
+  const st = await OH.cardStyle(S.house.id).catch(() => ({}));
+  const color = /^#[0-9a-f]{6}$/i.test(st.card_color || '') ? st.card_color : '#1f4fb5';
+  const accent = /^#[0-9a-f]{6}$/i.test(st.card_accent || '') ? st.card_accent : '#d0202a';
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const base = new URL('./', location.href).href;
+  const logo = safeHttps(S.house.logo_url) || base + 'icons/icon-192.png';
+  let qrSvg = () => '';
+  try {
+    const { default: qrcode } = await import('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm');
+    qrSvg = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); };
+  } catch { /* no QR without internet: the DSN still works */ }
+  const steps = [['1. Scan the QR or open the One House link', 'Duba QR ko buɗe link ɗin One House'],
+    ['2. Continue with Google (any Gmail of yours)', 'Shiga da Gmail ɗinka'],
+    ['3. Type the DSN and PIN, then your full name', 'Rubuta DSN da PIN, sai cikakken sunanka'],
+    ['4. Add each child: last 4 digits of admission no.', 'Saka kowane yaro: lambobi 4 na ƙarshen admission']];
+  const card = c => `<div class="card"><div class="l"><div class="top"><div class="lg"><img src="${esc(logo)}" alt=""></div><div class="oh"><div class="ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="pj">PARENT JOIN CARD</b><small>Katin shiga na iyaye</small></div></div>
+<div class="sn">${esc(S.house.name.toUpperCase())}</div><div class="nt">${esc(st.card_note || '')}</div><div class="cn">CARD ${esc(c.dsn)}</div></div>
+<div class="m"><div class="h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
+<div class="bot"><div class="qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="tx"><b>One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
+<div class="r"><div class="lab">DSN</div><div class="val">${esc(c.dsn)}</div><div class="lab">PIN</div><div class="val">${esc(c.pin)}</div></div></div>`;
+  const pages = [];
+  for (let i = 0; i < list.length; i += 6) pages.push('<div class="page">' + list.slice(i, i + 6).map(card).join('') + '</div>');
+  const css = `@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;page-break-after:always;overflow:hidden}.card{height:49.5mm;display:flex;border-bottom:.3mm dashed #9aa3b2}.card:last-child{border-bottom:0}
+.l{width:70mm;background:${color};color:#fff;position:relative;border-right:2mm solid ${accent};display:flex;flex-direction:column;padding:4mm 4mm 0}
+.top{display:flex;gap:2.5mm}.lg{width:25mm;height:22mm;background:#fff;border-radius:3mm;display:flex;align-items:center;justify-content:center}.lg img{max-width:23mm;max-height:20mm}
+.oh{font-size:2.3mm;line-height:1.25}.ohr{display:flex;gap:1.5mm;align-items:center;margin-bottom:2mm}.ohr img{width:9mm;height:9mm;border-radius:2mm}.ohr b{font-size:3.6mm;display:block}.oh small{display:block;font-size:2.2mm;opacity:.9}.pj{font-size:3.1mm;display:block}
+.sn{font-weight:700;font-size:2.7mm;margin-top:3mm}.nt{font-size:2.2mm;opacity:.9;min-height:3mm}.cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
+.m{flex:1;padding:2.5mm 3mm 0 4mm;font-size:2.15mm;color:#1b1f2a;line-height:1.2}.h{color:${color};font-weight:700;font-size:3.4mm;margin-bottom:1.2mm}.h span{font-size:2.3mm}
+.s{margin-bottom:.8mm}.s i{display:block;font-style:normal;color:${color};font-size:1.9mm;padding-left:2.5mm}
+.bot{display:flex;gap:2mm;margin-top:1mm}.qr{width:15mm;height:15mm}.qr svg{width:15mm;height:15mm}.tx{font-size:2mm;line-height:1.3}.tx i{display:block;font-style:normal;color:${color}}
+.pw{display:flex;align-items:center;gap:1mm;color:#5b6475;font-size:1.8mm;margin-top:.6mm}.pw img{width:4.4mm;height:4.6mm}
+.r{width:60mm;padding:3mm 5mm 0 2mm}.lab{background:${color};color:#fff;text-align:center;font-weight:700;font-size:3.5mm;border-radius:1.5mm;padding:1mm 0;margin-top:2mm}
+.val{background:#fff6e5;border:.3mm solid #e9d7b0;color:#d0202a;text-align:center;font:700 5.2mm/1 'Roboto Mono',ui-monospace,monospace;padding:2.6mm 0;letter-spacing:.4mm}
+@media screen{body{background:#888}.page{background:#fff;margin:6mm auto;box-shadow:0 2px 10px #0004}}`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(S.house.name)} join cards</title><style>${css}</style></head><body>${pages.join('')}<script>addEventListener('load',()=>setTimeout(()=>print(),600))<\/script></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) return toast('Allow pop-ups for One House to print the cards.', true);
+  w.document.open(); w.document.write(html); w.document.close();
+}
 async function tabJoinCards() {
   const jc = await OH.cardsList(S.house.id);
   const search = h('input', { placeholder: 'Search DSN or name', 'aria-label': 'Search' });
@@ -1721,8 +1765,10 @@ async function tabJoinCards() {
     c.status === 'open' ? h('div', { class: 'macts' }, h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel card ${c.dsn}? Nobody can join with it any more.`, 'Cancel card', () => OH.cardCancel(c.id), 'joincards') }, 'Cancel')) : null);
   const draw = () => { const q = search.value.trim().toLowerCase(); list.replaceChildren(...jc.filter(c => !q || (c.dsn + ' ' + (c.used_name || '')).toLowerCase().includes(q)).slice(0, 300).map(row)); };
   search.addEventListener('input', draw); draw();
-  return frame('Join cards', jc.filter(c => c.status === 'open').length + ' unused', [
+  const unused = jc.filter(c => c.status === 'open');
+  return frame('Join cards', unused.length + ' unused', [
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
+    unused.length ? h('button', { class: 'btn ghost wide', onclick: () => printCards(unused) }, 'Print unused cards (' + unused.length + ')') : null,
     h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. Cancel a lost card at once.'),
     jc.length > 8 ? search : null, list], () => go('members'));
 }

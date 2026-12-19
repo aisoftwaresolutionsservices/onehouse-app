@@ -180,6 +180,10 @@ export async function cardsMake(houseId, howMany, role = 'parent') {
 }
 export async function cardsList(houseId) { const { data, error } = await sb.rpc('jcard_list', { h: houseId }); fail(error); return data || []; }
 export const cardCancel = i => rpcOrFail('jcard_cancel', { i });
+export async function cardStyle(houseId) {                    // the school's own colours and line for printed cards
+  const { data } = await sb.from('houses').select('card_color, card_accent, card_note').eq('id', houseId).maybeSingle();
+  return data || {};
+}
 // Parents: add my child by the last 4 digits. First call finds the pupils (first name + class only);
 // the second call, with the picked child, sends it to the school for a tick.
 export async function childLinkAsk(houseId, digits, childId = null) {
