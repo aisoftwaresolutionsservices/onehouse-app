@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=36';
+import * as OH from './onehouse-core.js?v=37';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1680,7 +1680,9 @@ async function tabMembers() {
     links.length ? h('h3', {}, 'Parents adding a child (' + links.length + ')') : null, linkRows,
     joinCardsCard(jcards),
     codeCardsCard(cards),
-    h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a member with their Gmail'),
+    h('div', { class: 'card' }, h('h3', {}, 'Add by Gmail'),
+      h('p', { class: 'note' }, 'For a parent who knows their Gmail. Type their name and Gmail and tick their children. Later they open One House on their own phone, sign in with that Gmail and they are in at once. No card or code needed.'),
+      h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a parent by Gmail')),
     joinLinkCard(code),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
@@ -2012,10 +2014,12 @@ function inviteReady(m) {
     catch { toast('Copy did not work on this phone. Use Open in my email.', true); }
   } }, 'Copy the invite text');
   show(...frame('Invite ready', m.full_name, [
-    h('p', { class: 'banner b-info' }, `${m.full_name} can now join with ${m.email.trim().toLowerCase()} only. The link alone lets nobody else in.`),
-    h('pre', { class: 'invite' }, msg.text),
-    h('button', { class: 'btn wide', onclick: () => OH.openInviteEmail(S.house.name, m) }, 'Open in my email'), copy,
-    h('button', { class: 'btn ghost wide', onclick: () => go('members') }, 'Done')], () => go('members')));
+    h('p', { class: 'banner b-info' }, `${m.full_name} is added. When they sign in with ${m.email.trim().toLowerCase()} on their own phone, they are in at once` + (m.child_ids?.length ? ', with their children linked.' : '.') + ' Nobody else can use this invite.'),
+    h('button', { class: 'btn wide', onclick: inviteForm }, '+ Add another parent'),
+    h('p', { class: 'note' }, 'Sending them a message is optional. It only tells them where to sign in.'),
+    h('button', { class: 'btn ghost wide', onclick: () => OH.openInviteEmail(S.house.name, m) }, 'Send from my email'), copy,
+    h('details', {}, h('summary', {}, 'See the message'), h('pre', { class: 'invite' }, msg.text)),
+    h('button', { class: 'link', onclick: () => go('members') }, 'Done')], () => go('members')));
 }
 
 // ---------- Admin: security ----------
