@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=39';
+import * as OH from './onehouse-core.js?v=40';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -2584,6 +2584,32 @@ async function parentChildren(list, open) {
     list.length ? h('p', { class: 'note', style: 'padding:8px 12px 0' }, 'Tap a child to see their details as the school keeps them.') : null,
     list.length ? h('div', { class: 'kidgrid' }, cards) : null, ...waiting, add], () => go('chats'));
 }
+// Admin: add many pupil photos at once (19 Dec 2026). Pick a class (and boys or girls), then pick the photos;
+// each photo goes to the next pupil in that class who has none, in name order.
+function bulkPhotos(list) {
+  const classes = [...new Set(list.map(c => c.class_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const cls = h('select', {}, classes.map(c => h('option', { value: c }, c)));
+  const sex = h('select', {}, h('option', { value: '' }, 'Boys and girls'), h('option', { value: 'Male' }, 'Boys only'), h('option', { value: 'Female' }, 'Girls only'));
+  const info = h('p', { class: 'note' });
+  const files = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const count = async () => { const t = await OH.photoTargets(S.house.id, cls.value, sex.value).catch(() => []); info.textContent = t.length + ' pupils in ' + cls.value + (sex.value ? (sex.value === 'Male' ? ' (boys)' : ' (girls)') : '') + ' have no photo yet.'; return t; };
+  cls.addEventListener('change', count); sex.addEventListener('change', count); count();
+  const go2 = h('button', { class: 'btn wide', onclick: () => { awayOnPurpose(); files.click(); } }, 'Choose photos');
+  files.onchange = () => busy(go2, async () => {
+    const picked = [...files.files].filter(f => f.type.startsWith('image/')); files.value = '';
+    if (!picked.length) return;
+    const targets = await count();
+    if (!targets.length) throw new Error('Every pupil here already has a photo.');
+    const n = Math.min(picked.length, targets.length);
+    for (let i = 0; i < n; i++) { info.textContent = 'Saving photo ' + (i + 1) + ' of ' + n + '…'; await OH.setChildPhoto(targets[i].id, picked[i]); }
+    toast(n + ' photos added' + (picked.length > n ? '. ' + (picked.length - n) + ' were left over.' : '.'));
+    await count();
+  });
+  show(...frame('Add photos', S.house.name, [
+    h('label', { class: 'fl' }, 'Class', cls), h('label', { class: 'fl' }, 'Who', sex), info,
+    h('p', { class: 'note' }, 'Each photo goes to the next pupil without a photo, in name order. Photos are made small on this phone first and kept private in One House.'),
+    go2, files, h('button', { class: 'btn ghost wide', onclick: () => go('children') }, 'Done')], () => go('children')));
+}
 async function tabChildren() {
   const list = await OH.childList(S.house.id);
   const admin = isAdmin();
@@ -2600,6 +2626,7 @@ async function tabChildren() {
         admin && !c.waiting_fields && c.open_fields ? h('span', { class: 'tag t-off' }, 'Open for parent') : null),
       h('span', { class: 'cbot' }, h('span', { class: 'cp' }, [c.class_name, c.admission_no].filter(Boolean).join(' · '))))));
   return frame(admin ? 'Pupils\' profiles' : 'My children', S.house.name, [
+    admin ? h('button', { class: 'btn ghost wide', onclick: () => bulkPhotos(list) }, '📷 Add photos to a class') : null,
     h('p', { class: 'note', style: 'padding:4px 8px' }, admin ? 'Open a pupil to see their details. Tap "Ask parent to correct" beside a box, and the parent fills it in. It saves only after your tick.'
       : 'Your children\'s details as the school keeps them. If something is wrong, ask the school to open that box, then fill it here.'),
     ...rows, list.length ? null : h('p', { class: 'note', style: 'padding:16px' }, admin ? 'No pupils yet.' : 'The school has not linked a child to you yet.')], () => go('chats'));

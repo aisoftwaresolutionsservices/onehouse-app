@@ -180,6 +180,27 @@ export async function cardsMake(houseId, howMany, role = 'parent') {
 }
 export async function cardsList(houseId) { const { data, error } = await sb.rpc('jcard_list', { h: houseId }); fail(error); return data || []; }
 export const cardCancel = i => rpcOrFail('jcard_cancel', { i });
+// Pupil photos, many at once (step 24). Shrunk on the phone to WebP before upload.
+export async function photoTargets(houseId, className, gender) {
+  const { data, error } = await sb.rpc('child_photo_targets', { h: houseId, p_class: className, p_gender: gender || null }); fail(error); return data || [];
+}
+async function webpOf(file, side, q) {
+  const img = await createImageBitmap(file);
+  const s = Math.min(img.width, img.height), cv = document.createElement('canvas');
+  cv.width = cv.height = side;
+  // portrait school photos: keep the top of the picture (the face) when cropping to a square
+  const sy = img.height > img.width ? Math.round((img.height - s) * 0.15) : 0;
+  cv.getContext('2d').drawImage(img, (img.width - s) / 2, sy, s, s, 0, 0, side, side);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/webp', q));
+  if (!blob || blob.type !== 'image/webp') throw new Error('This phone cannot make WebP photos. Please use Chrome.');
+  const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+  for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode(...buf.subarray(i, i + 8192));
+  return btoa(bin);
+}
+export async function setChildPhoto(childId, file) {
+  const [photo, thumb] = await Promise.all([webpOf(file, 288, 0.8), webpOf(file, 128, 0.75)]);
+  const { error } = await sb.rpc('child_photo_set', { c: childId, p_photo: photo, p_thumb: thumb }); fail(error);
+}
 export async function cardStyle(houseId) {                    // the school's own colours and line for printed cards
   const { data } = await sb.from('houses').select('card_color, card_accent, card_note').eq('id', houseId).maybeSingle();
   return data || {};
