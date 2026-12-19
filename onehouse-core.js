@@ -157,12 +157,12 @@ export function inviteCardText(houseName, card) {
     `The school will never ask you for money outside the official account shown in One House.`;
 }
 // ---------- 2d. Printed join cards: DSN + PIN (19 Dec 2026, Imam) ----------
-// A blank card (no name). DSN = 1H + serial (1H0001), one number line for all schools; PIN = 10 digits.
+// A blank card (no name). DSN = 1H + serial (1H00001), one number line for all schools; PIN = 10 digits.
 // The holder signs in with any Gmail, types DSN + PIN + their name and is in. Then they add each child by
 // the LAST 4 DIGITS of the admission number; the school ticks each link. SQL step 23.
 const DSN_KEY = 'onehouse-dsn';
 const cleanDsn = d => (d || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-export function rememberCardDsn() {                          // the card's QR opens One House with ?dsn=1H0001
+export function rememberCardDsn() {                          // the card's QR opens One House with ?dsn=1H00001
   const d = cleanDsn(new URLSearchParams(location.search).get('dsn'));
   if (/^1H\d{4,}$/.test(d)) { localStorage.setItem(DSN_KEY, d); history.replaceState(null, '', location.pathname); }
   return cardDsn();
