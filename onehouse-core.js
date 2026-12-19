@@ -910,6 +910,10 @@ export async function myChildren() {
     .select('id, full_name, class_name, class_chat').in('id', links.map(l => l.child_id)).order('class_name');
   fail(e2); return data;
 }
+// Search: pupils by name or admission number. The database decides who may see whom (pupil_search).
+export async function pupilSearch(houseId, q) {
+  const { data, error } = await sb.rpc('pupil_search', { h: houseId, q }); fail(error); return data || [];
+}
 export async function allChildren(houseId) {                 // admins: the pupils loaded from the school's records
   const { data, error } = await sb.from('children')
     .select('id, full_name, class_name, class_chat, admission_no').eq('house_id', houseId).order('full_name');

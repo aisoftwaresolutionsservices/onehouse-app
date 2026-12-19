@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=40';
+import * as OH from './onehouse-core.js?v=41';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -277,7 +277,7 @@ function lockBoxSettings() {                                     // the "App loc
   const draw = async () => {
     const L = lockFor(S.me.user_id), bioOk = await bioAvailable();
     if (!L) return put(card, [h('strong', {}, '🔒 App lock is off'),
-      h('p', { class: 'note' }, 'Ask for a PIN' + (bioOk ? ' or your fingerprint' : '') + ' when One House opens, like WhatsApp. It works on this phone only.'),
+      h('p', { class: 'note' }, 'Ask for a PIN' + (bioOk ? ' or your fingerprint' : '') + ' when One House opens. It works on this phone only.'),
       h('button', { class: 'btn', onclick: () => busy(null, async () => {
         const N = await setNewPin(null); if (!N) return;
         lockSave(N);
@@ -586,7 +586,7 @@ function installLine() {                                        // small tap lin
   if (installed() || localStorage.getItem('onehouse-install-hide')) return null;
   if (!installOffer && !onIphone()) return null;
   return h('button', { class: 'banner b-info tapline', onclick: e => { const line = e.currentTarget; if (installOffer) installNow().then(() => { if (!installOffer) line.remove(); }); else iphoneSteps(); } },
-    '⬇️ Put One House on your home screen like WhatsApp. Tap to install.');
+    '⬇️ Put One House on your home screen so it opens like an app. Tap to install.');
 }
 async function installNow() { const o = installOffer; if (!o) return; installOffer = null; o.prompt(); try { await o.userChoice; } catch {} refreshInstall(); }
 function noPhotoBanner() {                                       // yellow line on Chats until I add my photo
@@ -975,7 +975,23 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .ub{background:#1fa855;min-width:24px;height:24px;line-height:24px;font-size:12.5px}
 .tabs .tb-n{background:#1fa855;font-weight:700}
 .pin{flex:none;width:20px;height:20px;color:var(--mute);transform:rotate(30deg)}.pin .ic{width:20px;height:20px}
-.cbot{gap:6px}`;
+.cbot{gap:6px}
+/* v41 (19 Dec 2026, Imam): softer text than before, white top bar so the school name and logo show clearly */
+.ab .t{font-weight:500;font-size:19px;letter-spacing:.2px}.ab .s{font-weight:400}
+.cn,.n,.kidname{font-weight:500}.cn{font-size:16.5px}.cp{font-size:14px}
+.av,.crow .av,.crow .avw .av,.kidini{font-weight:500}
+.ct.new,.ub,.tabs .tb-n,.tick{font-weight:500}
+.tb button,.who,.link,.fl,.btn,.ab .s.live{font-weight:500}
+.cv-name,.card .big{font-weight:600}
+@media (prefers-color-scheme:light){
+.ab{background:#fff;color:var(--ink);box-shadow:0 1px 0 var(--line)}
+.ab .t{color:var(--deep)}.ab .s{opacity:1;color:var(--mute)}
+.ab .kebab,.ab .ico,.ab .back,.ab .callbtn{color:#3d3656}
+.ab .kebab:active,.ab .ico:active,.ab .callbtn:active,.ab .back:active{background:rgba(27,20,48,.08)}
+.ab .av.head{background:var(--pl);color:var(--p)}
+.ab input.find{background:#f1eef8}
+.ab .crest{box-shadow:0 0 0 1px var(--line)}
+}`;
   document.head.append(st);
 })();
 
@@ -1008,7 +1024,7 @@ function frame(title, sub, body, backTo) {
   const bar = h('header', { class: 'ab' },
     backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, icon('back')) : houseLogo(S.house),
     h('div', { class: 'tt' }, h('div', { class: 't', title }, title), sub && h('div', { class: 's' }, sub)),
-    home && S.tab !== 'chats' ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, icon('search')) : null,
+    home ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, icon('search')) : null,
     home ? h('button', { class: 'kebab', 'aria-label': 'Menu', 'aria-haspopup': 'menu', onclick: openMenu }, '⋮') : null);
   const main = h('main', { class: 'bd' + (home ? ' home' : '') }, body);
   if (!home) return [bar, main];
@@ -1024,7 +1040,9 @@ function openSearch(bar) {
   const old = [...bar.childNodes];
   const list = $('.bd');
   const kept = list ? [...list.childNodes] : [];
-  const box = h('input', { class: 'find', type: 'search', placeholder: 'Search chats and people', 'aria-label': 'Search chats and people', enterkeyhint: 'search' });
+  const what = isParent() ? 'Search chats, people and my children' : 'Search chats, people and pupils';
+  const box = h('input', { class: 'find', type: 'search', placeholder: what, 'aria-label': what, enterkeyhint: 'search' });
+  let ask = 0, pupils = [], wait;
   const close = () => { bar.replaceChildren(...old); list?.replaceChildren(...kept); };
   bar.replaceChildren(h('button', { class: 'back', 'aria-label': 'Close search', onclick: close }, icon('back')), box);
   box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
@@ -1043,9 +1061,29 @@ function openSearch(bar) {
         avatar(p, null, { bg: 'var(--p)' }),
         h('span', { class: 'cmain' }, h('span', { class: 'ctop' }, h('span', { class: 'cn' }, p.display_name), roleTag(p.role)),
           h('span', { class: 'cbot' }, h('span', { class: 'cp' }, labelFor(p)))))),
-      !chats.length && !people.length ? h('p', { class: 'note', style: 'padding:16px' }, 'Nothing matches "' + box.value.trim() + '".') : null);
+      pupils.length ? h('div', { class: 'sec' }, isParent() ? 'My children' : 'Pupils') : null,
+      ...pupils.map(pupilRow),
+      !chats.length && !people.length && !pupils.length ? h('p', { class: 'note', style: 'padding:16px' }, 'Nothing matches "' + box.value.trim() + '".') : null);
   };
-  box.addEventListener('input', draw);
+  // Pupils come from the database, which decides who may see whom: admins every pupil, teachers the pupils
+  // of their class groups, parents only their own children (pupil_search, v41).
+  const findPupils = () => {
+    clearTimeout(wait); const q = box.value.trim(), me = ++ask;
+    if (q.length < 2) { pupils = []; return draw(); }
+    draw();
+    wait = setTimeout(async () => {
+      const found = await OH.pupilSearch(S.house.id, q).catch(() => []);
+      if (me === ask) { pupils = found; draw(); }
+    }, 250);
+  };
+  const pupilRow = c => h('button', { class: 'crow', onclick: () => {
+      if (c.can_open) { S.childId = c.id; return go('child'); }
+      const chat = S.chats.find(x => x.id === c.class_chat); if (chat) openChat(chat);
+    } },
+    h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, initials(c.full_name)),
+    h('span', { class: 'cmain' }, h('span', { class: 'ctop' }, h('span', { class: 'cn' }, c.full_name), h('span', { class: 'tag t-off' }, 'Pupil')),
+      h('span', { class: 'cbot' }, h('span', { class: 'cp' }, [c.class_name, c.admission_no].filter(Boolean).join(' · ')))));
+  box.addEventListener('input', findPupils);
   box.focus();
 }
 function openMenu() {
@@ -1118,8 +1156,7 @@ async function tabChats() {
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
-  const body = [h('button', { class: 'searchbar', 'aria-label': 'Search chats and people', onclick: () => openSearch($('.ab')) }, icon('search'), h('span', {}, 'Search chats and people')),
-    houseBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
