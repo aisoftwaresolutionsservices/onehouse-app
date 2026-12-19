@@ -987,3 +987,4 @@ export const childFieldOpen   = (c, f, note) => rpcData('child_field_open', { c,
 export const childFieldSubmit = (r, val) => rpcData('child_field_submit', { r, val });
 export const childFieldDecide = (r, approve) => rpcData('child_field_decide', { r, approve });
 export const childCounts      = h => rpcData('child_field_counts', { h }).then(d => d || { waiting: 0, open_for_me: 0 });
+export const videoNewCount = (h, since) => rpcData('video_new_count', { h, since: since || null }).then(n => n || 0);

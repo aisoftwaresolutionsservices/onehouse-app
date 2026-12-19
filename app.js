@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=31';
+import * as OH from './onehouse-core.js?v=32';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -877,7 +877,24 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .kidcard{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;border-radius:22px;padding:14px 10px 14px;background:var(--bg);box-shadow:0 2px 10px rgba(43,22,115,.14);color:var(--ink);font:inherit;cursor:pointer}
 .kidpic{width:120px;height:120px;border-radius:28px;object-fit:cover;border:3px solid #fff;box-shadow:0 4px 14px rgba(43,22,115,.25);margin-bottom:6px;background:var(--pl)}
 .kidini{display:grid;place-items:center;font-size:36px;font-weight:600;color:var(--p)}
-.kidname{font-weight:600;font-size:15px;text-align:center}.kidclass{font-size:13px;color:var(--mute)}`;
+.kidname{font-weight:600;font-size:15px;text-align:center}.kidclass{font-size:13px;color:var(--mute)}
+/* Premium front page (19 Dec 2026, Imam: bolder, bigger, premium) */
+.ab{background:linear-gradient(135deg,var(--deep) 0%,var(--p) 70%,#7a54f0 100%);box-shadow:0 2px 10px rgba(43,22,115,.25)}
+.bd.home ~ .tabs,.tabs{box-shadow:0 -1px 6px rgba(27,20,48,.08)}
+.ab .t{font-size:20px;font-weight:700;letter-spacing:.1px}
+.ab .crest{width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.5)}
+.searchbar{display:flex;align-items:center;gap:12px;width:calc(100% - 20px);margin:12px 10px 6px;padding:0 18px;height:50px;border:0;border-radius:26px;background:light-dark(#efeaf9,#241a4d);color:var(--mute);font:400 16px Roboto,system-ui,sans-serif;text-align:left;cursor:text}
+.searchbar .ic{width:24px;height:24px;margin:0;color:var(--mute)}
+.crow{min-height:82px;padding:0 10px;gap:14px}
+.crow .av,.crow .avw .av{width:56px;height:56px;font-size:19px;font-weight:600}
+.av.avlogo{object-fit:cover;background:#fff;padding:2px;border:1px solid var(--line);border-radius:50%}
+.cn{font-size:17px;font-weight:600}
+.cp{font-size:14.5px}
+.ct{font-size:12.5px}.ct.new{color:#1fa855;font-weight:700}
+.ub{background:#1fa855;min-width:24px;height:24px;line-height:24px;font-size:12.5px}
+.tabs .tb-n{background:#1fa855;font-weight:700}
+.pin{flex:none;width:20px;height:20px;color:var(--mute);transform:rotate(30deg)}.pin .ic{width:20px;height:20px}
+.cbot{gap:6px}`;
   document.head.append(st);
 })();
 
@@ -910,15 +927,16 @@ function frame(title, sub, body, backTo) {
   const bar = h('header', { class: 'ab' },
     backTo ? h('button', { class: 'back', 'aria-label': 'Back', onclick: backTo }, icon('back')) : houseLogo(S.house),
     h('div', { class: 'tt' }, h('div', { class: 't', title }, title), sub && h('div', { class: 's' }, sub)),
-    home ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, icon('search')) : null,
+    home && S.tab !== 'chats' ? h('button', { class: 'ico', 'aria-label': 'Search', title: 'Search', onclick: () => openSearch(bar) }, icon('search')) : null,
     home ? h('button', { class: 'kebab', 'aria-label': 'Menu', 'aria-haspopup': 'menu', onclick: openMenu }, '⋮') : null);
   const main = h('main', { class: 'bd' + (home ? ' home' : '') }, body);
   if (!home) return [bar, main];
   main.querySelector('.fab')?.classList.add('up');
   const unread = Object.values(S.unread || {}).filter(n => n > 0).length;
-  const tab = (id, icon, label, n) => h('button', { 'aria-current': String(S.tab === id), onclick: () => S.tab !== id && go(id) },
-    h('span', { class: 'ti', 'aria-hidden': 'true' }, icon), label, n ? h('span', { class: 'tb-n', 'aria-label': n + ' chats unread' }, n) : null);
-  return [bar, main, h('nav', { class: 'tabs', 'aria-label': 'Home' }, tab('chats', '💬', 'Chats', unread), tab('videos', '🎬', 'Videos', isAdmin() ? S.videoWaiting : 0), tab('calls', '📞', 'Calls'))];
+  const tab = (id, icon, label, n, what) => h('button', { 'aria-current': String(S.tab === id), onclick: () => S.tab !== id && go(id) },
+    h('span', { class: 'ti', 'aria-hidden': 'true' }, icon), label, n ? h('span', { class: 'tb-n', 'aria-label': n + ' ' + what }, n > 99 ? '99+' : n) : null);
+  return [bar, main, h('nav', { class: 'tabs', 'aria-label': 'Home' }, tab('chats', '💬', 'Chats', unread, 'chats unread'),
+    tab('videos', '🎬', 'Videos', S.tab === 'videos' ? 0 : S.videoNew, 'new videos'), tab('calls', '📞', 'Calls'))];
 }
 // Search, like WhatsApp: the top bar turns into a search box that filters chats and people.
 function openSearch(bar) {
@@ -1004,20 +1022,23 @@ function chatRow(c) {
   const other = c.kind === 'direct' ? personNamed(chatName(c)) : null;
   return h('button', { class: 'crow', onclick: () => openChat(c) },
     other ? h('span', { class: 'avw' }, avatar(other, chatName(c), { bg: 'var(--p)' }), dotFor(other.user_id))   // green dot when online, like Members
-      : h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : c.kind === 'direct' ? initials(chatName(c)) : '👥'),
+      : c.kind === 'group' ? houseLogo(S.house, 'av avlogo')                        // groups show the school's logo
+      : h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : initials(chatName(c))),
     h('span', { class: 'cmain' },
       h('span', { class: 'ctop' }, h('span', { class: 'cn' }, chatName(c)), ann ? h('span', { class: 'tag t-off' }, 'Official') : other ? roleTag(other.role) : null,
         h('span', { class: 'sp' }), h('span', { class: 'ct' + (n ? ' new' : '') }, whenLabel(m?.created_at))),
       h('span', { class: 'cbot' }, m && !m.deleted && m.sender_id === S.me.user_id && S.listTicks?.[c.id] ? tickSpan({}, S.listTicks[c.id]) : null, h('span', { class: 'cp' }, previewText(c)),
-        n ? h('span', { class: 'ub', 'aria-label': n + ' unread' }, n) : null)));
+        ann ? h('span', { class: 'pin', 'aria-label': 'Pinned', title: 'Pinned' }, icon('pin')) : null,
+        n ? h('span', { class: 'ub', 'aria-label': n + ' unread' }, n > 99 ? '99+' : n) : null)));
 }
 async function tabChats() {
   await refreshChats().catch(() => {});
   const lastAt = c => S.previews?.[c.id]?.created_at || c.created_at || '';
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
-  if (isAdmin()) S.videoWaiting = await OH.videoWaiting(S.house.id).catch(() => S.videoWaiting || 0);   // the number on the Videos tab
-  const body = [houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), await profileBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
+  const body = [h('button', { class: 'searchbar', 'aria-label': 'Search chats and people', onclick: () => openSearch($('.ab')) }, icon('search'), h('span', {}, 'Search chats and people')),
+    houseBanner(), noPhotoBanner(), installLine(), await noMasterBanner(), await profileBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
   return frame(S.house.name, null, body);
@@ -1996,6 +2017,7 @@ boot();
 // Swipe up for the next one. Only links live in One House; the videos stay on YouTube, so it costs nothing.
 // Parents see the levels of their own children's classes; staff see every level. New videos from the
 // school's channels wait for an admin's tick ("Waiting") before anyone else sees them.
+ICONS.pin = 'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z';
 ICONS.heart = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
 ICONS.eye = 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
 ICONS.share = 'M14 9V5l7 7-7 7v-4.1c-5 0-8.5 1.6-11 5.1 1-5 4-10 11-11z';
@@ -2011,7 +2033,8 @@ function stopVideos() {                                          // leaving Vide
 
 async function tabVideos() {
   const [list, waiting] = await Promise.all([OH.videoFeed(S.house.id), isAdmin() ? OH.videoWaiting(S.house.id).catch(() => 0) : 0]);
-  S.videoWaiting = waiting;
+  S.videoWaiting = waiting; S.videoNew = 0;
+  try { localStorage.setItem('oh-videos-seen-' + S.house.id, new Date().toISOString()); } catch {}   // the Videos number counts only newer ones
   const out = frame(S.house.name, null, videoFeedView(list, waiting));
   root()?.classList.add('vmode');
   return out;
