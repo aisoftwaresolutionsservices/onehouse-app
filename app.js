@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=47';
+import * as OH from './onehouse-core.js?v=48';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -2304,6 +2304,24 @@ function callScreen(name, video) {                             // the full-scree
   document.body.append(box);
   return { box, remote, sound, local, status, acts };
 }
+// Earpiece or loudspeaker (20 Dec 2026, Imam). A web app can only ask the phone's browser:
+// - Phones whose browser lists an earpiece and a speaker as sound outputs: we switch with setSinkId.
+// - iPhone (Safari 16.4 and later): the Audio Session setting, 'play-and-record' is the call mode (earpiece).
+// Anything else (most Android Chrome today) gives no way to pick, so the call stays on the phone's own choice.
+async function routeAudio(el, loud) {
+  try {
+    if (el.setSinkId && navigator.mediaDevices?.enumerateDevices) {
+      const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
+      const ear = outs.find(d => /earpiece|receiver|handset|phone/i.test(d.label)), spk = outs.find(d => /speaker/i.test(d.label));
+      const pick = loud ? spk : ear;
+      if (ear && spk && pick) { await el.setSinkId(pick.deviceId); return true; }
+    }
+  } catch { /* fall through */ }
+  if (navigator.audioSession && onIphone()) {
+    try { navigator.audioSession.type = loud ? 'auto' : 'play-and-record'; return true; } catch { /* not allowed */ }
+  }
+  return false;
+}
 function runCall(c, other, video, stream, incoming, callId) {
   const name = chatName(c);
   const v = callScreen(name, video);
@@ -2312,7 +2330,16 @@ function runCall(c, other, video, stream, incoming, callId) {
   const muteBtn = h('button', { class: 'cv-btn', 'aria-label': 'Mute', onclick: () => { muted = !muted; S.call?.mute(muted); muteBtn.classList.toggle('on', muted); muteBtn.textContent = muted ? '🔇' : '🎙️'; } }, '🎙️');
   const camBtn = video ? h('button', { class: 'cv-btn', 'aria-label': 'Camera on or off', onclick: () => { camOff = !camOff; S.call?.camera(camOff); camBtn.classList.toggle('on', camOff); v.local.classList.toggle('off', camOff); } }, '📷') : null;
   const endBtn = h('button', { class: 'cv-btn end', 'aria-label': 'Hang up', onclick: () => S.call?.hangUp() }, '✕');
-  put(v.acts, [muteBtn, camBtn, endBtn]);
+  // Speaker button: voice calls start on the earpiece, video calls on the loudspeaker, where the phone allows it.
+  let loud = !!video;
+  const drawSpk = () => { spkBtn.textContent = loud ? '🔊' : '🔈'; spkBtn.classList.toggle('on', loud); spkBtn.setAttribute('aria-label', loud ? 'Speaker is on. Tap for earpiece' : 'Earpiece. Tap for speaker'); };
+  const setRoute = async (wantLoud, tapped) => {
+    if (await routeAudio(v.sound, wantLoud)) { loud = wantLoud; drawSpk(); if (tapped) toast(loud ? 'Speaker on' : 'Earpiece on'); }
+    else if (tapped) toast('This phone\'s browser does not let One House switch between earpiece and speaker. For a private call, use earphones or lower the volume.', true);
+  };
+  const spkBtn = h('button', { class: 'cv-btn', onclick: () => setRoute(!loud, true) });
+  drawSpk();
+  put(v.acts, [spkBtn, muteBtn, camBtn, endBtn]);
   let logId = incoming ? callId : null, logStart = Promise.resolve();
   S.call = OH.startCall({
     conv: c.id, me: S.me.user_id, other, video, stream, incoming, callId,
@@ -2325,6 +2352,7 @@ function runCall(c, other, video, stream, incoming, callId) {
     },
     onRemote: rs => {
       v.sound.srcObject = rs; v.sound.play().catch(() => {});
+      setRoute(loud, false);                                      // earpiece for voice calls where the phone allows it
       if (video) { v.remote.srcObject = rs; v.remote.play().catch(() => {}); }
     },
     onEnd: async text => {
