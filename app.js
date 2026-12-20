@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=45';
+import * as OH from './onehouse-core.js?v=46';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -734,8 +734,16 @@ async function openHouse(id) {
   }
   const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i);          // opened from a phone alert
   if (m && S.chats.some(c => c.id === m[1])) { history.replaceState(null, '', location.pathname); return openChat(S.chats.find(c => c.id === m[1])); }
+  // Pull down to refresh (20 Dec 2026, Imam): come back to the same chat or page, not the start.
+  let was = null; try { was = JSON.parse(sessionStorage.getItem('oh-where') || 'null'); } catch {}
+  if (was?.house === S.house.id) {
+    if (was.chat && S.chats.some(c => c.id === was.chat)) return openChat(S.chats.find(c => c.id === was.chat));
+    if (was.tab === 'child' && was.child) { S.childId = was.child; return go('child'); }
+    if (['children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
+  }
   go('chats');
 }
+function remember(where) { try { if (S.house) sessionStorage.setItem('oh-where', JSON.stringify({ house: S.house.id, ...where })); } catch {} }
 async function refreshChats() {
   S.chats = await OH.listChats(S.house.id);
   OH.markDelivered();                                             // this phone has the chats now: second tick for senders
@@ -1160,7 +1168,7 @@ function openMenu() {
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 async function go(tab) {
-  stopChat(); stopVideos(); S.tab = tab; navTo(tab); document.querySelector('.menu-cover')?.remove();
+  stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
   const screens = { children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
@@ -1258,7 +1266,7 @@ function houseBanner() {
 }
 
 async function openChat(c) {
-  stopChat(); S.chat = c; NAV = NAV.filter(x => x !== 'chat').concat('chat'); root()?.classList.add('chatmode');
+  stopChat(); S.chat = c; NAV = NAV.filter(x => x !== 'chat').concat('chat'); remember({ chat: c.id }); root()?.classList.add('chatmode');
   show(...frame(chatName(c), 'Loading…', h('div', { class: 'center' }, spinner('big'), h('p', { class: 'note' }, 'Loading messages…')), () => go('chats')));
   let state = 'active';
   try {
