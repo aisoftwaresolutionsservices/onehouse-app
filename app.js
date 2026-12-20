@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=53';
+import * as OH from './onehouse-core.js?v=54';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -445,6 +445,22 @@ function installHelp() {
         } }, 'Copy link') : null,
         h('button', { class: 'btn', onclick: close }, 'OK'))));
   document.body.append(box); box.querySelector('.btn:last-child').focus();
+}
+// "Install app" in the ⋮ menu (20 Dec 2026, Imam): always there for every member.
+// Chrome's real install box when the browser offers one; "already installed" when it is; otherwise the steps.
+function installFromMenu() {
+  installOffer = installOffer || window.__ohInstall || null;
+  if (installed()) return infoBox('One House is already installed', 'You are using the installed One House app now. Its icon is on your home screen.');
+  if (installOffer) return installNow();
+  if (onPhoneAlready) return infoBox('One House is already on this phone', 'Open it from the One House icon on your home screen. You can close this browser tab.');
+  installHelp();
+}
+function infoBox(title, text) {
+  const close = () => box.remove();
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === box) close(); } },
+    h('div', { class: 'sheet' }, h('h3', {}, title), h('p', {}, text),
+      h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: close }, 'OK'))));
+  document.body.append(box); box.querySelector('.btn').focus();
 }
 function iphoneSteps() {
   const inSafari = /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|GSA/.test(navigator.userAgent);
@@ -1204,7 +1220,7 @@ function openMenu() {
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
-    ...(!installed() && (installOffer || onIphone() || onAndroid()) ? [['Install One House app', () => installOffer ? installNow() : installHelp()]] : []),
+    ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['Settings', () => go('me')],
     ['Sign out', async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); }]];
   const key = e => { if (e.key === 'Escape') close(); };
