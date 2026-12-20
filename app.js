@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=46';
+import * as OH from './onehouse-core.js?v=47';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1054,8 +1054,8 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .ab input.find{background:#f1eef8}
 .ab .crest{box-shadow:0 0 0 1px var(--line)}
 }
-.fab.ext{width:auto;padding:0 20px 0 16px;border-radius:18px;font-size:16px;font-weight:500;display:flex;align-items:center;gap:8px;line-height:1}
-.fab.ext span{font-size:20px}
+.fab.ext{width:64px;height:64px;padding:0;border-radius:18px;font-size:11.5px;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1}
+.fab.ext span{font-size:22px;line-height:1}
 input.find.inline{width:100%;height:44px;border:1px solid var(--line);border-radius:22px;padding:0 16px;margin:4px 0 8px;background:var(--soft);color:var(--ink);font:16px Roboto,system-ui,sans-serif}`;
   document.head.append(st);
 })();
@@ -1224,7 +1224,7 @@ async function tabChats() {
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
   const body = [houseBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
-  body.push(h('button', { class: 'fab ext', 'aria-label': 'Members: start a chat', title: 'Members', onclick: newChatForm }, h('span', { 'aria-hidden': 'true' }, '👥'), ' Members'));
+  body.push(h('button', { class: 'fab ext', 'aria-label': 'Members: start a chat', title: 'Members', onclick: newChatForm }, h('span', { 'aria-hidden': 'true' }, '👥'), 'Members'));
   return frame(S.house.name, null, body);
 }
 

@@ -19,5 +19,9 @@
   var by = document.createElement('span'); by.textContent = 'Powered by AHLIY IMAM Software Solutions';
   foot.append(ais, by);
   main.append(img, hi, spin, foot);
-  app.replaceChildren(main);
+  // 20 Dec 2026, Imam: keep the welcome on screen longer so people can read it (about 3 seconds), as a cover
+  // over the app while it opens underneath; then it fades away. With no school remembered yet, it goes sooner.
+  var cover = document.createElement('div'); cover.className = 'splash-cover'; cover.append(main);
+  document.body.append(cover);
+  setTimeout(function () { cover.classList.add('gone'); setTimeout(function () { cover.remove(); }, 400); }, saved && saved.name ? 3000 : 1200);
 })();
