@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=49';
+import * as OH from './onehouse-core.js?v=50';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -42,7 +42,10 @@ function put(e, kids, replace = false) {                     // add children, sk
   if (replace) e.replaceChildren(...list); else e.append(...list);
 }
 const ROLE = { owner: 'Principal', admin: 'Admin', bursar: 'Bursar', teacher: 'Teacher', parent: 'Parent', member: 'Member' };
-const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+const initials = n => {                                           // letters only: "Principal (test)" -> "PT", never "P("
+  const w = String(n || '').split(/\s+/).map(x => x.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  return w.slice(0, 2).map(x => [...x][0].toUpperCase()).join('') || '?';
+};
 // A person's round picture, like WhatsApp: their initials at once, then their profile photo once it loads
 // (18 Dec 2026, Imam: photos must show on the other phone too). The photo link is private and lasts 1 hour.
 function avatar(p, name, opts = {}) {
@@ -77,9 +80,11 @@ function withDays(msgs) {                                          // messages w
 const sizeText = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 const safeHttps = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : null; } catch { return null; } };
 
-function toast(text, bad = false) {
-  const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, text);
-  document.body.append(t); setTimeout(() => t.remove(), 4200);
+function toast(text, bad = false, o = {}) {                     // o.ms: how long; o.top: show near the top (calls)
+  document.querySelectorAll('.toast.top').forEach(x => x.remove());
+  const t = h('div', { class: 'toast' + (bad ? ' bad' : '') + (o.top ? ' top' : ''), role: 'status' }, text);
+  document.body.append(t);
+  setTimeout(() => t.classList.add('fade'), (o.ms || 4200) - 400); setTimeout(() => t.remove(), o.ms || 4200);
 }
 function ask(question, yes = 'Yes', danger = false) {        // "are you sure" box; resolves true or false
   return new Promise(resolve => {
@@ -1063,6 +1068,8 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 }
 .fab.ext{width:64px;height:64px;padding:0;border-radius:18px;font-size:11.5px;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1}
 .fab.ext span{font-size:22px;line-height:1}
+.toast{transition:opacity .4s}.toast.fade{opacity:0}
+.toast.top{top:calc(18px + env(safe-area-inset-top));bottom:auto;z-index:30;background:rgba(20,14,40,.82);font-size:14px;text-align:center}
 .mtabs{display:flex;gap:8px;margin:6px 0 8px;overflow-x:auto}
 .mtabs button{flex:none;border:0;border-radius:18px;padding:8px 14px;background:var(--soft);color:var(--ink);font:500 14px Roboto,system-ui,sans-serif}
 .mtabs button[aria-selected="true"]{background:var(--p);color:#fff}
@@ -2371,8 +2378,8 @@ function runCall(c, other, video, stream, incoming, callId) {
   let loud = !!video;
   const drawSpk = () => { spkBtn.textContent = loud ? '🔊' : '🔈'; spkBtn.classList.toggle('on', loud); spkBtn.setAttribute('aria-label', loud ? 'Speaker is on. Tap for earpiece' : 'Earpiece. Tap for speaker'); };
   const setRoute = async (wantLoud, tapped) => {
-    if (await routeAudio(v.sound, wantLoud)) { loud = wantLoud; drawSpk(); if (tapped) toast(loud ? 'Speaker on' : 'Earpiece on'); }
-    else if (tapped) toast('This phone\'s browser does not let One House switch between earpiece and speaker. For a private call, use earphones or lower the volume.', true);
+    if (await routeAudio(v.sound, wantLoud)) { loud = wantLoud; drawSpk(); if (tapped) toast(loud ? 'Speaker on' : 'Earpiece on', false, { ms: 2000, top: true }); }
+    else if (tapped) toast('This phone keeps calls on the speaker. Use earphones for a private call.', false, { ms: 3000, top: true });
   };
   const spkBtn = h('button', { class: 'cv-btn', onclick: () => setRoute(!loud, true) });
   drawSpk();
