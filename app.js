@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=42';
+import * as OH from './onehouse-core.js?v=43';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1050,7 +1050,10 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .ab .av.head{background:var(--pl);color:var(--p)}
 .ab input.find{background:#f1eef8}
 .ab .crest{box-shadow:0 0 0 1px var(--line)}
-}`;
+}
+.fab.ext{width:auto;padding:0 20px 0 16px;border-radius:18px;font-size:16px;font-weight:500;display:flex;align-items:center;gap:8px;line-height:1}
+.fab.ext span{font-size:20px}
+input.find.inline{width:100%;height:44px;border:1px solid var(--line);border-radius:22px;padding:0 16px;margin:4px 0 8px;background:var(--soft);color:var(--ink);font:16px Roboto,system-ui,sans-serif}`;
   document.head.append(st);
 })();
 
@@ -1148,8 +1151,8 @@ function openSearch(bar) {
 function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
-  const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
-    ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+  const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ...(!installed() && (installOffer || onIphone() || onAndroid()) ? [['Install One House app', () => installOffer ? installNow() : installHelp()]] : []),
     ['Settings', () => go('me')],
@@ -1163,7 +1166,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); document.querySelector('.menu-cover')?.remove();
-  const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
 
@@ -1218,7 +1221,7 @@ async function tabChats() {
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
   const body = [houseBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
-  body.push(h('button', { class: 'fab', 'aria-label': isParent() ? 'Message the school' : 'New chat', title: isParent() ? 'Message the school' : 'New chat', onclick: newChatForm }, '💬'));
+  body.push(h('button', { class: 'fab ext', 'aria-label': 'Members: start a chat', title: 'Members', onclick: newChatForm }, h('span', { 'aria-hidden': 'true' }, '👥'), ' Members'));
   return frame(S.house.name, null, body);
 }
 
@@ -1710,9 +1713,18 @@ async function newChatForm() {
   const rows = people.map(p => h('button', { class: 'row', onclick: () => pick(p) },
     avatar(p, null, { bg: 'var(--p)' }),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, p.display_name, ' ', roleTag(p.role)), h('span', { class: 'l' }, labelFor(p)))));
-  show(...frame(isParent() ? 'Message the school' : 'New chat', S.house.name,
-    [h('p', { class: 'note' }, isParent() ? 'Choose a teacher or school staff. Only the two of you see the chat.' : 'Choose a person. Only the two of you see the chat.'),
-     ...rows, people.length ? null : h('p', { class: 'note' }, 'Nobody to show yet.')], () => go('chats')));
+  // Members (20 Dec 2026, Imam): the chat button shows the members you may message; tap one to chat.
+  // Staff first, then parents (parents see only staff). A search box finds a name quickly.
+  const order = p => (p.role === 'parent' ? 1 : 0);
+  const sorted = rows.map((r, i) => [r, people[i]]).sort((a, b) => order(a[1]) - order(b[1]) || a[1].display_name.localeCompare(b[1].display_name));
+  const list = h('div', {}, sorted.map(x => x[0]));
+  const find = h('input', { class: 'find inline', type: 'search', placeholder: 'Search members', 'aria-label': 'Search members' });
+  find.addEventListener('input', () => { const q = find.value.trim().toLowerCase();
+    sorted.forEach(([r, p]) => { r.hidden = !!q && !(p.display_name + ' ' + labelFor(p)).toLowerCase().includes(q); }); });
+  show(...frame('Members', people.length + (isParent() ? ' school staff' : ' members'),
+    [people.length > 8 ? find : null,
+     h('p', { class: 'note' }, isParent() ? 'Tap a teacher or school staff to chat. Only the two of you see the chat.' : 'Tap a member to chat. Only the two of you see the chat.'),
+     list, people.length ? null : h('p', { class: 'note' }, 'Nobody to show yet.')], () => go('chats')));
 }
 
 // ---------- Admin: new group ----------
@@ -1772,15 +1784,13 @@ async function tabMembers() {
     h('div', { class: 'macts' },
       h('button', { class: 'link', onclick: () => approveSheet(r) }, 'Approve'),
       h('button', { class: 'link danger', onclick: () => memberAct(`Reject ${r.full_name}'s request? They will not get into ${S.house.name}.`, 'Reject', () => OH.decideJoin(r.id, false)) }, 'Reject'))));
-  return frame('Members', people.length + ' people', [
+  return frame('Manage members', people.length + ' people', [
     requests.length ? h('h3', {}, 'Asking to join (' + requests.length + ')') : null, reqRows,
     links.length ? h('h3', {}, 'Parents adding a child (' + links.length + ')') : null, linkRows,
-    joinCardsCard(jcards),
-    codeCardsCard(cards),
     h('div', { class: 'card' }, h('h3', {}, 'Add by Gmail'),
       h('p', { class: 'note' }, 'For a parent who knows their Gmail. Type their name and Gmail and tick their children. Later they open One House on their own phone, sign in with that Gmail and they are in at once. No card or code needed.'),
       h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a parent by Gmail')),
-    joinLinkCard(code),
+    h('p', { class: 'note', style: 'padding:0 4px' }, 'Join cards, personal links and the join link are in Settings, under "Join cards and links".'),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
 }
@@ -1805,7 +1815,7 @@ function makeCardsForm() {
   }) }, 'Make the cards');
   show(...frame('Make join cards', S.house.name, [
     h('label', { class: 'fl' }, 'How many cards', n), h('label', { class: 'fl' }, 'Kind', role),
-    h('p', { class: 'note' }, 'Each card gets a DSN (1H and a serial number, like 1H00001) and a 10-number PIN. Each card works once.'), make], () => go('members')));
+    h('p', { class: 'note' }, 'Each card gets a DSN (1H and a serial number, like 1H00001) and a 10-number PIN. Each card works once.'), make], () => go('joining')));
 }
 // Print join cards (19 Dec 2026, Imam): A4, 6 cards a page, the approved card design. Built in the admin's own
 // browser and sent to their printer, so the PINs never go into any file or other site.
@@ -1867,7 +1877,7 @@ async function tabJoinCards() {
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     unused.length ? h('button', { class: 'btn ghost wide', onclick: () => printCards(unused) }, 'Print unused cards (' + unused.length + ')') : null,
     h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. Cancel a lost card at once.'),
-    jc.length > 8 ? search : null, list], () => go('members'));
+    jc.length > 8 ? search : null, list], () => go('joining'));
 }
 // ---------- Personal invite codes (19 Dec 2026) ----------
 function codeCardsCard(cards) {
@@ -1907,7 +1917,7 @@ async function tabInviteCards() {
   return frame('Personal invite links', open + ' waiting', [
     h('button', { class: 'btn wide', onclick: codeCardForm }, '+ Add a person'),
     h('p', { class: 'note', style: 'padding:4px 8px' }, 'Each link works once, for one person. After they join it is tied to their Gmail. If a link goes to the wrong person, tap New code or Cancel.'),
-    cards.length > 8 ? search : null, list], () => go('members'));
+    cards.length > 8 ? search : null, list], () => go('joining'));
 }
 async function memberActTo(question, yes, job, to, danger = true) {
   if (!await ask(question, yes, danger)) return;
@@ -1949,7 +1959,7 @@ async function codeCardForm() {
   show(...frame('Add a person', S.house.name, [
     h('label', { class: 'fl' }, 'Full name', name), h('label', { class: 'fl' }, 'Role', role), titleRow,
     kidsPart, groups.length ? h('h3', {}, 'Other groups') : null, groups,
-    h('p', { class: 'note' }, 'No email or phone number is needed or kept. Teachers join the Staff room by themselves.'), save], () => go('members')));
+    h('p', { class: 'note' }, 'No email or phone number is needed or kept. Teachers join the Staff room by themselves.'), save], () => go('joining')));
   showParts();
 }
 function codeCardReady(card) {
@@ -1961,12 +1971,12 @@ function codeCardReady(card) {
     h('a', { class: 'btn wide', href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer' }, 'Send on WhatsApp'),
     h('button', { class: 'btn ghost wide', onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copy did not work on this phone. Use Send on WhatsApp.', true); } } }, 'Copy the message'),
     h('button', { class: 'btn ghost wide', onclick: codeCardForm }, '+ Add another person'),
-    h('button', { class: 'link', onclick: () => go('invitecards') }, 'See all links')], () => go('members')));
+    h('button', { class: 'link', onclick: () => go('invitecards') }, 'See all links')], () => go('joining')));
 }
 function joinLinkCard(code) {
   const turn = (on, q, yes) => async () => {
     if (q && !await ask(q, yes, !on)) return;
-    await busy(null, async () => { await OH.setJoinLink(S.house.id, on); toast(on ? 'Join link ready' : 'Join link turned off'); go('members'); });
+    await busy(null, async () => { await OH.setJoinLink(S.house.id, on); toast(on ? 'Join link ready' : 'Join link turned off'); go('joining'); });
   };
   if (!code) return h('div', { class: 'card' }, h('h3', {}, 'Join link'),
     h('p', { class: 'note' }, 'Share one link on WhatsApp. People sign in with Gmail and pick Teacher or Parent. Nobody gets in until you tap Approve.'),
@@ -1983,6 +1993,13 @@ function joinLinkCard(code) {
     h('div', { class: 'acts' },
       h('button', { class: 'link', onclick: turn(true, 'Make a new link? The old link stops working.', 'New link') }, 'New link'),
       h('button', { class: 'link danger', onclick: turn(false, 'Turn off the join link? Nobody new can ask to join until you turn it on again.', 'Turn off') }, 'Turn off')));
+}
+// Join cards, personal links and the join link live here, reached from Settings (20 Dec 2026, Imam),
+// so Manage members shows only people and the requests waiting for approval.
+async function tabJoining() {
+  const [cards, jcards, code] = await Promise.all([OH.inviteCards(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => []),
+    OH.joinLinkCode(S.house.id).catch(() => null)]);
+  return frame('Join cards and links', S.house.name, [joinCardsCard(jcards), codeCardsCard(cards), joinLinkCard(code)], () => go('me'));
 }
 async function approveSheet(r) {
   // Everyone already reads the announcements channel; these are the extra groups. Teachers get staff groups pre-ticked.
@@ -2234,6 +2251,7 @@ async function tabMe() {
       h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
     h('p', { class: 'note' }, PHOTO_RULE),
     h('button', { class: 'link danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); } }, 'Sign out of One House'),
+    isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => go('joining') }, '🎫 Join cards and links') : null,
     alertBox,
     installButton(),
     lockBoxSettings(),
