@@ -93,12 +93,12 @@ export async function requestJoin(code, fullName, role, note) {
 export async function myJoinRequests() {
   const { data, error } = await sb.rpc('my_join_requests'); fail(error); return data || [];
 }
-export async function joinLinkCode(houseId) {                // admins only (the code is hidden from members)
-  const { data, error } = await sb.from('house_join_links').select('code').eq('house_id', houseId).maybeSingle();
+export async function joinLinkCode(houseId, role = 'parent') { // admins only (the code is hidden from members)
+  const { data, error } = await sb.from('house_join_links').select('code').eq('house_id', houseId).eq('role', role).maybeSingle();
   fail(error); return data?.code || null;
 }
-export async function setJoinLink(houseId, on) {             // on: a NEW code each time; off: old links stop working
-  const { data, error } = await sb.rpc('set_join_link', { h: houseId, turn_on: on }); fail(error); return data;
+export async function setJoinLink(houseId, on, role = 'parent') {   // on: a NEW code each time; off: old links stop working
+  const { data, error } = await sb.rpc('set_join_link', { h: houseId, turn_on: on, p_role: role }); fail(error); return data;
 }
 export async function listJoinRequests(houseId) {
   const { data, error } = await sb.from('join_requests').select('id, user_id, full_name, email, role, note, created_at')
@@ -109,10 +109,10 @@ export async function decideJoin(requestId, approve, groupIds = [], childIds = [
   const { data, error } = await sb.rpc('decide_join', { p_request: requestId, approve, p_group_ids: groupIds, p_child_ids: childIds });
   fail(error); return data;
 }
-export function joinShareText(houseName, code) {
+export function joinShareText(houseName, code, role = 'parent') {   // two links (20 Dec 2026): staff and parents
   return `${houseName} is using One House for private school messages.\n\n` +
-    `To join, open this link on your phone and sign in with your Gmail:\n${joinLinkFor(code)}\n\n` +
-    `Pick Teacher or Parent. The school checks and approves you before you can see any chat.`;
+    `${role === 'teacher' ? 'Staff' : 'Parents'}: open this link on your phone and sign in with your Gmail:\n${joinLinkFor(code)}\n\n` +
+    `Type your name and tap Send. The school approves you, then you are in.`;
 }
 // ---------- 2c. Personal invite codes (19 Dec 2026): the school adds people FIRST ----------
 // Most parents have no email in the school's records, and One House keeps no phone numbers. So the admin

@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=51';
+import * as OH from './onehouse-core.js?v=52';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -689,7 +689,7 @@ function screenJoinForm(j, pending, hasHouse = false) {
   OH.myPhotoPath().then(p => { if (p) S.myPhoto = p; }).catch(() => {});
   // 20 Dec 2026, Imam: the join link is for parents only (the admin adds teachers directly), and the school links
   // the children when approving, so the page asks only for the name and a photo.
-  const role = 'parent';
+  const role = j.info?.role === 'teacher' ? 'teacher' : 'parent';   // the link decides: Staff link or Parent link
   const send = h('button', { class: 'btn wide', onclick: () => busy(send, async () => {
     if (name.value.trim().length < 2) throw new Error('Type your full name.');
     await OH.requestJoin(j.code, name.value.trim(), role, '');
@@ -699,7 +699,9 @@ function screenJoinForm(j, pending, hasHouse = false) {
   }) }, 'Send my request');
   return h('main', { class: 'pad' }, h('div', { class: 'center' }, j.info?.logo_url ? houseLogo(j.info, 'big-logo') : logoBig()),
     h('h1', {}, 'Join ' + (j.info?.house_name || 'the school')),
-    h('p', { class: 'note' }, 'The school checks every request and links your children. You see no chat until they approve you.'),
+    h('p', { class: 'lead' }, role === 'teacher' ? 'You are joining as staff (teacher).' : 'You are joining as a parent.'),
+    h('p', { class: 'note' }, (role === 'teacher' ? 'The school checks every request.' : 'The school checks every request and links your children.') +
+      ' You see no chat until they approve you. The school sees your name, your Gmail and your messages. One House keeps no phone numbers.'),
     h('label', { class: 'fl' }, 'Your full name', name),
     h('div', { class: 'fl' }, 'Your photo (you can add it later)', ownPhotoCard()),
     send,
@@ -2021,18 +2023,20 @@ function codeCardReady(card) {
     h('button', { class: 'btn ghost wide', onclick: codeCardForm }, '+ Add another person'),
     h('button', { class: 'link', onclick: () => go('invitecards') }, 'See all links')], () => go('joining')));
 }
-function joinLinkCard(code) {
+function joinLinkCard(code, role = 'parent') {                   // two links (20 Dec 2026, Imam): Staff and Parent
+  const title = role === 'teacher' ? 'Staff join link (teachers)' : 'Parent join link';
   const turn = (on, q, yes) => async () => {
     if (q && !await ask(q, yes, !on)) return;
-    await busy(null, async () => { await OH.setJoinLink(S.house.id, on); toast(on ? 'Join link ready' : 'Join link turned off'); go('joining'); });
+    await busy(null, async () => { await OH.setJoinLink(S.house.id, on, role); toast(on ? title + ' ready' : title + ' turned off'); go('joining'); });
   };
-  if (!code) return h('div', { class: 'card' }, h('h3', {}, 'Join link'),
-    h('p', { class: 'note' }, 'Share one link on WhatsApp. People sign in with Gmail and pick Teacher or Parent. Nobody gets in until you tap Approve.'),
-    h('button', { class: 'btn ghost wide', onclick: turn(true) }, 'Turn on the join link'));
-  const text = OH.joinShareText(S.house.name, code);
+  if (!code) return h('div', { class: 'card' }, h('h3', {}, title),
+    h('p', { class: 'note' }, role === 'teacher' ? 'Send it to your staff on WhatsApp. Everyone who joins with it comes in as a teacher, after you tap Approve.'
+      : 'Send it to parents on WhatsApp. Everyone who joins with it comes in as a parent, after you tap Approve and tick their children.'),
+    h('button', { class: 'btn ghost wide', onclick: turn(true) }, 'Turn on the ' + (role === 'teacher' ? 'staff' : 'parent') + ' link'));
+  const text = OH.joinShareText(S.house.name, code, role);
   const link = OH.joinLinkFor(code);
-  return h('div', { class: 'card' }, h('h3', {}, 'Join link (on)'),
-    h('p', { class: 'note' }, 'Anyone with this link can ASK to join. You approve or reject each one above.'),
+  return h('div', { class: 'card' }, h('h3', {}, title + ' (on)'),
+    h('p', { class: 'note' }, 'Anyone with this link can ASK to join. You get a phone alert, then approve or reject each one in Manage members.'),
     h('pre', { class: 'invite' }, link),
     h('a', { class: 'btn wide', href: 'https://wa.me/?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer' }, 'Share on WhatsApp'),
     h('button', { class: 'btn ghost wide', onclick: async () => {
@@ -2045,9 +2049,9 @@ function joinLinkCard(code) {
 // Join cards, personal links and the join link live here, reached from Settings (20 Dec 2026, Imam),
 // so Manage members shows only people and the requests waiting for approval.
 async function tabJoining() {
-  const [cards, jcards, code] = await Promise.all([OH.inviteCards(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => []),
-    OH.joinLinkCode(S.house.id).catch(() => null)]);
-  return frame('Join cards and links', S.house.name, [joinCardsCard(jcards), codeCardsCard(cards), joinLinkCard(code)], () => go('me'));
+  const [cards, jcards, code, staffCode] = await Promise.all([OH.inviteCards(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => []),
+    OH.joinLinkCode(S.house.id, 'parent').catch(() => null), OH.joinLinkCode(S.house.id, 'teacher').catch(() => null)]);
+  return frame('Join cards and links', S.house.name, [joinCardsCard(jcards), joinLinkCard(staffCode, 'teacher'), joinLinkCard(code, 'parent'), codeCardsCard(cards)], () => go('me'));
 }
 async function approveSheet(r) {
   // Everyone already reads the announcements channel; these are the extra groups. Teachers get staff groups pre-ticked.
