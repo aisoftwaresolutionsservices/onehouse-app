@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=43';
+import * as OH from './onehouse-core.js?v=44';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -654,33 +654,20 @@ function screenJoinForm(j, pending, hasHouse = false) {
   const name = h('input', { maxlength: '80', autocomplete: 'name', value: pending?.full_name || '' });
   OH.currentUser().then(u => { if (!name.value) name.value = u?.user_metadata?.full_name || ''; });
   OH.myPhotoPath().then(p => { if (p) S.myPhoto = p; }).catch(() => {});
-  let role = pending?.role || '';
-  const note = h('input', { maxlength: '200' });
-  const noteLabel = h('span', {}, 'Your child\'s name and class');
-  const notePart = h('label', { class: 'fl', hidden: true }, noteLabel, note);
-  const pick = r => () => {
-    role = r; teacherBtn.classList.toggle('ghost', r !== 'teacher'); parentBtn.classList.toggle('ghost', r !== 'parent');
-    notePart.hidden = false;
-    noteLabel.textContent = r === 'parent' ? 'Your child\'s name and class (for example: Test Pupil, JSS 2)' : 'What you teach (optional)';
-  };
-  const teacherBtn = h('button', { class: 'btn ghost', onclick: pick('teacher') }, 'Teacher');
-  const parentBtn = h('button', { class: 'btn ghost', onclick: pick('parent') }, 'Parent');
-  if (role) pick(role)();
+  // 20 Dec 2026, Imam: the join link is for parents only (the admin adds teachers directly), and the school links
+  // the children when approving, so the page asks only for the name and a photo.
+  const role = 'parent';
   const send = h('button', { class: 'btn wide', onclick: () => busy(send, async () => {
-    if (!role) throw new Error('Tap Teacher or Parent.');
     if (name.value.trim().length < 2) throw new Error('Type your full name.');
-    if (role === 'parent' && note.value.trim().length < 2) throw new Error('Type your child\'s name and class.');
-    await OH.requestJoin(j.code, name.value.trim(), role, note.value.trim());
+    await OH.requestJoin(j.code, name.value.trim(), role, '');
     OH.forgetJoinCode();
     if (hasHouse) { toast('Request sent to ' + (j.info?.house_name || 'the school') + '.'); return afterJoinSkip(); }
     show(screenWaiting({ house_name: j.info?.house_name, role }));
   }) }, 'Send my request');
   return h('main', { class: 'pad' }, h('div', { class: 'center' }, j.info?.logo_url ? houseLogo(j.info, 'big-logo') : logoBig()),
     h('h1', {}, 'Join ' + (j.info?.house_name || 'the school')),
-    h('p', { class: 'note' }, 'The school checks every request. You see no chat until they approve you.'),
+    h('p', { class: 'note' }, 'The school checks every request and links your children. You see no chat until they approve you.'),
     h('label', { class: 'fl' }, 'Your full name', name),
-    h('div', { class: 'fl' }, 'I am a', h('div', { class: 'acts' }, teacherBtn, parentBtn)),
-    notePart,
     h('div', { class: 'fl' }, 'Your photo (you can add it later)', ownPhotoCard()),
     send,
     installButton(),
