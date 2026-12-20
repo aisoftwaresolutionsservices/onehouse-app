@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=52';
+import * as OH from './onehouse-core.js?v=53';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -384,7 +384,9 @@ addEventListener('click', () => { for (const ms of [0, 500, 1500, 3500]) setTime
 // Android Chrome: the browser hands us an install offer (beforeinstallprompt); our button shows it.
 // iPhone: Safari has no install offer, so the button shows the two steps (Share, then Add to Home Screen).
 // Once One House is open from the home screen (standalone), the button hides itself.
-let installOffer = null;
+let installOffer = window.__ohInstall || null;                    // caught early by splash.js (20 Dec 2026 fix)
+let onPhoneAlready = false;                                       // One House is installed, but this is a Chrome tab
+try { navigator.getInstalledRelatedApps?.().then(list => { if (list?.length) { onPhoneAlready = true; refreshInstall(); } }).catch(() => {}); } catch {}
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const onIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const onAndroid = () => /Android/.test(navigator.userAgent);
@@ -395,10 +397,15 @@ function installButton() { const slot = h('div', { class: 'install-slot' }); fil
 function fillInstall(slot) {
   slot.replaceChildren();
   if (installed()) return;
+  installOffer = installOffer || window.__ohInstall || null;
+  if (onPhoneAlready && !installOffer) {
+    slot.append(h('p', { class: 'banner b-info install-note' }, '✅ One House is already on this phone. Open it from the One House icon on your home screen.'));
+    return;
+  }
   if (installOffer) {
     const b = h('button', { class: 'btn install wide', onclick: async () => {
       const offer = installOffer; if (!offer) return;
-      installOffer = null; offer.prompt();
+      installOffer = null; window.__ohInstall = null; offer.prompt();
       try { await offer.userChoice; } catch {}
       refreshInstall();
     } }, '⬇️ Install One House app');
@@ -423,7 +430,8 @@ function installHelp() {
        ['Or open this link in ', h('b', {}, 'Chrome'), ' and tap ', h('b', {}, 'Install app'), '.']]
     : chrome
     ? [['Tap ', h('b', {}, '⋮'), ' at the top right of Chrome.'], ['Tap ', h('b', {}, 'Install app'), ' or ', h('b', {}, 'Add to Home screen'), '.'],
-       ['Tap ', h('b', {}, 'Install'), '. Then open One House from its icon.']]
+       ['Tap ', h('b', {}, 'Install'), '. Then open One House from its icon.'],
+       ['If Chrome shows ', h('b', {}, 'Open app'), ' instead, One House is already installed. Look for its icon on your home screen.']]
     : [['Copy this link and open it in ', h('b', {}, 'Chrome'), '.'], ['In Chrome, tap ', h('b', {}, '⋮'), ' at the top right.'],
        ['Tap ', h('b', {}, 'Install app'), ' or ', h('b', {}, 'Add to Home screen'), '.']];
   const close = () => box.remove();
@@ -671,12 +679,13 @@ function screenNeedPhoto() {
     h('button', { class: 'btn ghost wide', onclick: () => go('chats') }, 'Not now'));
 }
 function installLine() {                                        // small tap line on Chats until One House is installed
-  if (installed() || localStorage.getItem('onehouse-install-hide')) return null;
+  if (installed() || onPhoneAlready || localStorage.getItem('onehouse-install-hide')) return null;
+  installOffer = installOffer || window.__ohInstall || null;
   if (!installOffer && !onIphone() && !onAndroid()) return null;
   return h('button', { class: 'banner b-info tapline', onclick: e => { const line = e.currentTarget; if (installOffer) installNow().then(() => { if (!installOffer) line.remove(); }); else installHelp(); } },
     '⬇️ Put One House on your home screen so it opens like an app. Tap to install.');
 }
-async function installNow() { const o = installOffer; if (!o) return; installOffer = null; o.prompt(); try { await o.userChoice; } catch {} refreshInstall(); }
+async function installNow() { const o = installOffer || window.__ohInstall; if (!o) return installHelp(); installOffer = null; window.__ohInstall = null; o.prompt(); try { await o.userChoice; } catch {} refreshInstall(); }
 function noPhotoBanner() {                                       // yellow line on Chats until I add my photo
   if (S.me.photo_path) return null;
   return h('button', { class: 'banner b-warn tapline', onclick: () => show(screenNeedPhoto()) },

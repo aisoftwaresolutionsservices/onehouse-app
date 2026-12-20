@@ -1,6 +1,8 @@
 // One House loading screen (20 Dec 2026, Imam): the school's big logo and "Welcome to <school>" in the centre,
 // "Powered by AHLIY IMAM Software Solutions" small at the bottom. The school is remembered on this phone after
 // the first sign-in; before that, the One House logo shows. Names go on the screen as text, never as HTML.
+// Chrome offers the install only once, early: keep it here so the app's Install button can use it later.
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__ohInstall = e; });
 (function () {
   var app = document.getElementById('app'); if (!app) return;
   var saved = null;
