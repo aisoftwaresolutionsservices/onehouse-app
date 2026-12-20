@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=44';
+import * as OH from './onehouse-core.js?v=45';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -497,7 +497,14 @@ function joinLine() {                                          // "You are askin
 // flash after the first sign-in notice. Now a second call joins the run already going.
 let entering = null;
 function enter() { if (!entering) entering = doEnter(); return entering; }
-function opening() { show(h('main', { class: 'center' }, logoBig(), spinner('big'), h('p', {}, 'Opening your house…'), fromBrand())); }
+function opening() {                                             // loading screen: the school's big logo and welcome
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('oh-splash') || 'null'); } catch {}
+  const logo = saved && safeHttps(saved.logo);
+  show(h('main', { class: 'center splash' }, h('img', { class: 'splash-logo', src: logo || 'icons/icon-192.png', alt: '' }),
+    h('p', { class: 'splash-hi' }, saved?.name ? 'Welcome to ' + saved.name : 'Opening your house…'), spinner('big'),
+    h('div', { class: 'splash-foot' }, h('img', { src: 'img/ais-logo-264.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '56', height: '58' }),
+      h('span', {}, 'Powered by AHLIY IMAM Software Solutions'))));
+}
 async function doEnter() {
   opening();
   let res;
@@ -709,6 +716,7 @@ async function openHouse(id) {
   localStorage.setItem('onehouse-house', id);
   try {
     S.house = await OH.house(id);
+    try { localStorage.setItem('oh-splash', JSON.stringify({ name: S.house.name, logo: safeHttps(S.house.logo_url) || '' })); } catch {}   // loading screen remembers the school
     S.me = await OH.myMembership(id);
     S.staffLive?.stop(); S.online = new Set();
     S.staffLive = OH.staffOnline(id, S.me.user_id, S.me.role !== 'parent', set => { S.online = set; refreshOnline(); });
