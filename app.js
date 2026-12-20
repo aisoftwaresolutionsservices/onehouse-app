@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=50';
+import * as OH from './onehouse-core.js?v=51';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -545,15 +545,16 @@ function screenCode(card) {
     const join = h('button', { class: 'btn wide', onclick: () => busy(join, async () => {
       const r = await OH.inviteClaim(card.code);
       if (!r?.ok) { OH.forgetInviteCode(); return show(screenCode({ ok: false, message: r?.message })); }
-      OH.forgetInviteCode();
+      OH.forgetInviteCode(); localStorage.setItem('onehouse-consent', new Date().toISOString());
       if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
+      if (card.role === 'parent' && !card.children?.length) sessionStorage.setItem('oh-after-join', 'child');
       toast('Welcome to ' + r.house_name);
       entering = null; enter();
     }) }, 'Join ' + card.house_name);
     return h('main', { class: 'center' }, houseLogo(card, 'big-logo'),
       h('h1', {}, 'Salam, ' + card.full_name),
       h('p', { class: 'lead' }, card.house_name + ' has added you to One House ' + who + '.'),
-      h('p', { class: 'note' }, 'Tap Join and you are in. Your code then works only for this Gmail.'),
+      h('p', { class: 'note' }, 'Tap Join and you are in. The school sees your name, your Gmail and your messages. One House keeps no phone numbers.'),
       join, h('button', { class: 'link', onclick: () => { OH.forgetInviteCode(); show(screenCode(null)); } }, 'This is not me'),
       back, out, fromBrand());
   }
@@ -561,6 +562,10 @@ function screenCode(card) {
   const dsn = h('input', { class: 'codebox', placeholder: '1H00000', maxlength: '14', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'DSN' });
   const pin = h('input', { class: 'codebox', placeholder: '0000000000', maxlength: '14', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'PIN' });
   if (card?.dsn) dsn.value = card.dsn;
+  if (card?.pin) pin.value = card.pin;
+  // 20 Dec 2026, Imam: joining made simple. Card number, PIN and name on one screen, one Join button.
+  const name = h('input', { maxlength: '80', autocomplete: 'name', placeholder: 'e.g. Abubakar Musa Ibrahim', 'aria-label': 'Your full name', value: card?.name || '' });
+  if (!name.value) OH.currentUser().then(u => { if (!name.value) name.value = u?.user_metadata?.full_name || ''; }).catch(() => {});
   const check = h('button', { class: 'btn wide', onclick: () => busy(check, async () => {
     const d = dsn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p = pin.value.replace(/\D/g, '');
     if (!p && d.length === 10 && !/^1H\d+$/.test(d)) {                    // a personal code from step 22
@@ -569,17 +574,26 @@ function screenCode(card) {
     }
     if (!/^1H\d{4,}$/.test(d)) throw new Error('The DSN starts with 1H, then the serial number, like 1H00123.');
     if (p.length !== 10) throw new Error('The PIN has 10 numbers. Check your card.');
+    if (name.value.trim().length < 3) throw new Error('Please type your full name.');
     const r = await OH.cardPeek(d, p);
-    if (!r?.ok) return show(screenCode({ ok: false, message: r?.message, dsn: d }));
+    if (!r?.ok) return show(screenCode({ ok: false, message: r?.message, dsn: d, name: name.value }));
     if (r.already) return show(screenCode({ ok: false, message: 'You are already in ' + r.house_name + '. Keep this card for someone else.', dsn: '' }));
-    show(screenCode({ ...r, kind: 'card', dsn: d, pin: p }));
-  }) }, 'Check my card');
+    const j = await OH.cardClaim(d, p, name.value.trim());
+    if (!j?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: j?.message, dsn: d, name: name.value })); }
+    OH.forgetCardDsn(); localStorage.setItem('onehouse-consent', new Date().toISOString());
+    if (j.house_id) localStorage.setItem('onehouse-house', j.house_id);
+    if (j.role === 'parent') sessionStorage.setItem('oh-after-join', 'child');      // next: add your child
+    toast('Welcome to ' + (j.house_name || r.house_name));
+    entering = null; enter();
+  }) }, 'Join');
   pin.addEventListener('keydown', e => { if (e.key === 'Enter') check.click(); });
   return h('main', { class: 'center' }, logoBig(),
-    h('h1', {}, 'Type your card'),
+    h('h1', {}, 'Join with your card'),
     card?.message ? h('p', { class: 'banner b-bad', role: 'alert' }, card.message) : null,
-    h('p', { class: 'lead' }, 'Type the DSN and PIN from your One House join card.'),
-    h('label', { class: 'fl codefl' }, 'DSN', dsn), h('label', { class: 'fl codefl' }, 'PIN', pin), check,
+    h('p', { class: 'lead' }, 'Type the DSN and PIN from your card, check your name, then tap Join.'),
+    h('label', { class: 'fl codefl' }, 'DSN', dsn), h('label', { class: 'fl codefl' }, 'PIN', pin),
+    h('label', { class: 'fl' }, 'Your full name', name), check,
+    h('p', { class: 'note' }, 'The school sees your name, your Gmail and the messages you send. One House keeps no phone numbers.'),
     h('p', { class: 'note' }, 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
     back, out, fromBrand());
 }
@@ -679,7 +693,7 @@ function screenJoinForm(j, pending, hasHouse = false) {
   const send = h('button', { class: 'btn wide', onclick: () => busy(send, async () => {
     if (name.value.trim().length < 2) throw new Error('Type your full name.');
     await OH.requestJoin(j.code, name.value.trim(), role, '');
-    OH.forgetJoinCode();
+    OH.forgetJoinCode(); localStorage.setItem('onehouse-consent', new Date().toISOString());
     if (hasHouse) { toast('Request sent to ' + (j.info?.house_name || 'the school') + '.'); return afterJoinSkip(); }
     show(screenWaiting({ house_name: j.info?.house_name, role }));
   }) }, 'Send my request');
@@ -746,6 +760,10 @@ async function openHouse(id) {
   }
   const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i);          // opened from a phone alert
   if (m && S.chats.some(c => c.id === m[1])) { history.replaceState(null, '', location.pathname); return openChat(S.chats.find(c => c.id === m[1])); }
+  if (sessionStorage.getItem('oh-after-join') === 'child') {        // just joined as a parent: add your child next
+    sessionStorage.removeItem('oh-after-join');
+    if (isParent()) return go('children');
+  }
   // Pull down to refresh (20 Dec 2026, Imam): come back to the same chat or page, not the start.
   let was = null; try { was = JSON.parse(sessionStorage.getItem('oh-where') || 'null'); } catch {}
   if (was?.house === S.house.id) {
