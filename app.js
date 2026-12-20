@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=48';
+import * as OH from './onehouse-core.js?v=49';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -271,6 +271,13 @@ async function signOutHere() {                                   // used by Sign
   S.staffLive?.stop(); S.staffLive = null; S.call?.hangUp(); S.ringLive?.stop(); S.ringLive = null;
   lockClear();
   await OH.signOut().catch(() => {}); entering = null; localStorage.removeItem('onehouse-house'); show(screenSignIn());
+}
+function ringSetting() {                                         // ringtone for calls: on by default (20 Dec 2026, Imam)
+  const box = h('label', { class: 'card tickrow' });
+  const tick = h('input', { type: 'checkbox' }); tick.checked = ringOn();
+  tick.onchange = () => { localStorage.setItem('oh-ring', tick.checked ? 'on' : 'off'); toast(tick.checked ? 'Ringtone on for calls' : 'Ringtone off: calls only vibrate'); };
+  box.append(tick, ' Ringtone for calls (when One House is open)');
+  return box;
 }
 function lockBoxSettings() {                                     // the "App lock" card in Settings
   const card = h('div', { class: 'card lockset' });
@@ -1056,6 +1063,10 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 }
 .fab.ext{width:64px;height:64px;padding:0;border-radius:18px;font-size:11.5px;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1}
 .fab.ext span{font-size:22px;line-height:1}
+.mtabs{display:flex;gap:8px;margin:6px 0 8px;overflow-x:auto}
+.mtabs button{flex:none;border:0;border-radius:18px;padding:8px 14px;background:var(--soft);color:var(--ink);font:500 14px Roboto,system-ui,sans-serif}
+.mtabs button[aria-selected="true"]{background:var(--p);color:#fff}
+.cv-dir{font-size:13px;opacity:.85;letter-spacing:.3px;margin-bottom:6px}
 input.find.inline{width:100%;height:44px;border:1px solid var(--line);border-radius:22px;padding:0 16px;margin:4px 0 8px;background:var(--soft);color:var(--ink);font:16px Roboto,system-ui,sans-serif}`;
   document.head.append(st);
 })();
@@ -1722,10 +1733,19 @@ async function newChatForm() {
   const sorted = rows.map((r, i) => [r, people[i]]).sort((a, b) => order(a[1]) - order(b[1]) || a[1].display_name.localeCompare(b[1].display_name));
   const list = h('div', {}, sorted.map(x => x[0]));
   const find = h('input', { class: 'find inline', type: 'search', placeholder: 'Search members', 'aria-label': 'Search members' });
-  find.addEventListener('input', () => { const q = find.value.trim().toLowerCase();
-    sorted.forEach(([r, p]) => { r.hidden = !!q && !(p.display_name + ' ' + labelFor(p)).toLowerCase().includes(q); }); });
+  // Tabs All / Teachers / Parents (20 Dec 2026, Imam), All first. Parents see only staff, so they get no tabs.
+  let group = 'all';
+  const fits = p => group === 'all' || (group === 'parents' ? p.role === 'parent' : p.role !== 'parent');
+  const filter = () => { const q = find.value.trim().toLowerCase();
+    sorted.forEach(([r, p]) => { r.hidden = !fits(p) || (!!q && !(p.display_name + ' ' + labelFor(p)).toLowerCase().includes(q)); }); };
+  find.addEventListener('input', filter);
+  const count = k => k === 'all' ? people.length : people.filter(p => (k === 'parents') === (p.role === 'parent')).length;
+  const tabs = isParent() ? null : h('div', { class: 'mtabs', role: 'tablist' }, [['all', 'All'], ['teachers', 'Teachers'], ['parents', 'Parents']].map(([k, label]) =>
+    h('button', { role: 'tab', 'aria-selected': String(k === group), onclick: e => {
+      group = k; [...e.currentTarget.parentNode.children].forEach(b => b.setAttribute('aria-selected', String(b === e.currentTarget))); filter();
+    } }, label + ' (' + count(k) + ')')));
   show(...frame('Members', people.length + (isParent() ? ' school staff' : ' members'),
-    [people.length > 8 ? find : null,
+    [tabs, people.length > 8 ? find : null,
      h('p', { class: 'note' }, isParent() ? 'Tap a teacher or school staff to chat. Only the two of you see the chat.' : 'Tap a member to chat. Only the two of you see the chat.'),
      list, people.length ? null : h('p', { class: 'note' }, 'Nobody to show yet.')], () => go('chats')));
 }
@@ -2257,6 +2277,7 @@ async function tabMe() {
     isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => go('joining') }, '🎫 Join cards and links') : null,
     alertBox,
     installButton(),
+    ringSetting(),
     lockBoxSettings(),
     backupBox(),
     schoolAppButton(true),
@@ -2273,23 +2294,37 @@ async function tabMe() {
 
 // ---------- Calls: voice and video, one to one (engine in onehouse-core.js, part 4c) ----------
 // Names on the call screen come from this phone's own member list, never from the ring note.
-function ringtone() {                                          // a soft double beep and a buzz, until stopped
-  let ctx = null, timer = null;
-  const beep = () => {
-    try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-      for (const at of [0, 0.35]) {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.value = 660; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
-        o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.25);
-      }
-    } catch {}
-    try { navigator.vibrate?.([300, 200, 300]); } catch {}
-  };
-  beep(); timer = setInterval(beep, 2500);
-  return () => { clearInterval(timer); try { ctx?.close(); } catch {} try { navigator.vibrate?.(0); } catch {} };
+// Call sounds (20 Dec 2026, Imam). Phones keep web sound locked until the person taps the page, which is why a
+// ring sometimes made no sound. So one sound player is unlocked by the first tap and kept for every ring.
+let AC = null;
+function soundReady() {
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch {}
+  return AC;
 }
-function callScreen(name, video) {                             // the full-screen call view; returns its parts
+addEventListener('pointerdown', soundReady, true);
+const ringOn = () => localStorage.getItem('oh-ring') !== 'off';   // Settings: ringtone for calls, on unless turned off
+function tones(freqs, parts, gain) {                                // parts: [[start, length], ...] in seconds
+  const ctx = soundReady(); if (!ctx) return;
+  for (const [at, len] of parts) for (const f of freqs) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f; g.gain.value = gain; o.connect(g); g.connect(ctx.destination);
+    o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + len);
+  }
+}
+function ringtone() {                                               // incoming call: a phone-style double ring and a buzz
+  const ring = () => {
+    if (ringOn()) try { tones([440, 480], [[0, 0.4], [0.6, 0.4]], 0.12); } catch {}
+    try { navigator.vibrate?.([400, 200, 400]); } catch {}
+  };
+  ring(); const timer = setInterval(ring, 3000);
+  return () => { clearInterval(timer); try { navigator.vibrate?.(0); } catch {} };
+}
+function ringback() {                                               // my outgoing call is ringing at the other end
+  const ring = () => { try { tones([440, 480], [[0, 1.2]], 0.05); } catch {} };
+  ring(); const timer = setInterval(ring, 4000);
+  return () => clearInterval(timer);
+}
+function callScreen(name, video, incoming) {                   // the full-screen call view; returns its parts
   const remote = h('video', { class: 'cv-remote', autoplay: true, playsinline: true });
   remote.muted = true;                                         // the sound plays through the audio element below
   const sound = h('audio', { autoplay: true });
@@ -2299,7 +2334,8 @@ function callScreen(name, video) {                             // the full-scree
   const acts = h('div', { class: 'cv-acts' });
   const box = h('div', { class: 'callscr' + (video ? ' video' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': (video ? 'Video call with ' : 'Voice call with ') + name },
     remote, sound, video ? local : null,
-    h('div', { class: 'cv-top' }, avatar(personNamed(name), name, { big: true }), h('div', { class: 'cv-name' }, name), status),
+    h('div', { class: 'cv-top' }, h('div', { class: 'cv-dir' }, (incoming ? '↙ Incoming ' : '↗ Outgoing ') + (video ? 'video call' : 'voice call')),
+      avatar(personNamed(name), name, { big: true }), h('div', { class: 'cv-name' }, name), status),
     acts);
   document.body.append(box);
   return { box, remote, sound, local, status, acts };
@@ -2324,7 +2360,8 @@ async function routeAudio(el, loud) {
 }
 function runCall(c, other, video, stream, incoming, callId) {
   const name = chatName(c);
-  const v = callScreen(name, video);
+  const v = callScreen(name, video, incoming);
+  let stopBack = null;                                            // ringback while the other phone rings
   if (video) v.local.srcObject = stream;
   let started = 0, clock = null, muted = false, camOff = false;
   const muteBtn = h('button', { class: 'cv-btn', 'aria-label': 'Mute', onclick: () => { muted = !muted; S.call?.mute(muted); muteBtn.classList.toggle('on', muted); muteBtn.textContent = muted ? '🔇' : '🎙️'; } }, '🎙️');
@@ -2344,7 +2381,12 @@ function runCall(c, other, video, stream, incoming, callId) {
   S.call = OH.startCall({
     conv: c.id, me: S.me.user_id, other, video, stream, incoming, callId,
     onState: t => {
-      if (t !== 'connected') { v.status.textContent = t; return; }
+      if (t !== 'connected') {
+        v.status.textContent = t;
+        if (t === 'Ringing…' && !incoming && !stopBack) stopBack = ringback();
+        return;
+      }
+      stopBack?.(); stopBack = null;
       v.box.classList.add('live'); started = Date.now();
       if (logId) logStart.then(() => OH.logCallEvent(logId, 'answered'));
       const tick = () => { const s = Math.floor((Date.now() - started) / 1000); v.status.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -2356,7 +2398,7 @@ function runCall(c, other, video, stream, incoming, callId) {
       if (video) { v.remote.srcObject = rs; v.remote.play().catch(() => {}); }
     },
     onEnd: async text => {
-      clearInterval(clock); S.call = null;
+      clearInterval(clock); S.call = null; stopBack?.(); stopBack = null;
       if (logId) {                                               // call history (Calls tab)
         const ev = started ? null : /^Declined/.test(text) ? 'declined' : /^Busy/.test(text) ? 'busy' : /could not|dropped/i.test(text) ? 'failed' : 'missed';
         (async () => { await logStart; if (ev) await OH.logCallEvent(logId, ev); await OH.logCallEvent(logId, 'ended'); if (S.tab === 'calls' && !S.chat) go('calls'); })();
@@ -2395,7 +2437,8 @@ async function incomingCall(p) {
   const decline = h('button', { class: 'btn danger', onclick: () => { close(); OH.declineCall(p.conv, p.call_id); OH.logCallEvent(p.call_id, 'declined'); } }, 'Decline');
   const box = h('div', { class: 'callscr ringing', role: 'alertdialog', 'aria-label': 'Incoming call from ' + name },
     h('div', { class: 'cv-top' }, avatar(personNamed(name), name, { big: true }), h('div', { class: 'cv-name' }, name),
-      h('div', { class: 'cv-status' }, video ? 'Incoming video call…' : 'Incoming voice call…')),
+      h('div', { class: 'cv-dir' }, '↙ Incoming ' + (video ? 'video call' : 'voice call')),
+      h('div', { class: 'cv-status' }, 'Ringing…')),
     h('div', { class: 'cv-acts' }, decline, answer));
   document.body.append(box);
   const timeout = setTimeout(() => { close(); toast('Missed call from ' + name); }, 45000);
