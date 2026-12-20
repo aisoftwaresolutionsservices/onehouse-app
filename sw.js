@@ -1,7 +1,7 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v41';
-const SHELL = ['./', './index.html', './app.js', './app.js?v=41', './onehouse-core.js?v=41', './config.js', './manifest.webmanifest',
+const CACHE = 'onehouse-v42';
+const SHELL = ['./', './index.html', './app.js', './app.js?v=42', './onehouse-core.js?v=42', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/apple-touch-icon.png', './icons/maskable-192.png', './icons/maskable-512.png', './img/minhaj-logo.webp', './img/fadraf-logo.webp', './img/ais-logo-264.webp'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });   // 'reload' skips the browser's old copies
@@ -24,7 +24,7 @@ self.addEventListener('push', e => {
   e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'One House', {
     body: d.body || 'You have a new message', icon: './icons/icon-192.png', badge: './icons/icon-192.png',
     tag: d.tag || 'onehouse', renotify: true, silent: false,         // never silent: the phone plays its alert sound
-    vibrate: [200, 100, 200], timestamp: Date.now(), data: { chat: d.chat || '' }
+    vibrate: [200, 100, 200], timestamp: Date.now(), data: { chat: d.chat || '', open: d.open === 'members' ? 'members' : '' }
   }), delivered(d)]));
 });
 // The alert reached this phone: tell One House, so the sender sees two ticks (18 Dec 2026). The note is
@@ -40,7 +40,7 @@ function delivered(d) {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const chat = /^[0-9a-f-]{36}$/i.test(e.notification.data?.chat || '') ? '#c=' + e.notification.data.chat : '';
-  const target = self.registration.scope + chat;
+  const target = self.registration.scope + (e.notification.data?.open === 'members' ? '#open=members' : chat);   // approval alert opens Members
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const w of list) if (w.url.startsWith(self.registration.scope)) { w.focus(); return w.navigate(target); }
     return self.clients.openWindow(target);

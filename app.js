@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=41';
+import * as OH from './onehouse-core.js?v=42';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -309,35 +309,64 @@ function lockBoxSettings() {                                     // the "App loc
   return card;
 }
 
-// ---------- phone back button, like WhatsApp (18 Dec 2026, Imam) ----------
-// The app keeps one extra "page" in the browser history. When the phone's back button uses it up, we decide:
-// close the open menu, box or photo first; then go back one screen (chat -> Chats, Calls -> Chats);
-// only on the Chats list does back leave One House: "Press back again to close One House".
-// A call or the app lock is never closed by back, so nobody hangs up or skips the PIN by mistake.
-let backArmed = false, leaveTimer = 0;
-function armBack() { if (backArmed) return; try { history.pushState({ onehouse: 'back' }, '', location.href); backArmed = true; } catch {} }
+// ---------- phone back button (18 Dec 2026; rebuilt 20 Dec 2026, Imam) ----------
+// Back closes what is open first (menu, question box, photo, video, emoji, search), then goes back one page
+// (chat -> Chats, Member -> Members -> Chats). Only on the Chats home page does back close One House.
+// How: the app keeps one browser history step for every page or box you opened. Chrome on phones ignores
+// history steps that a page adds without a tap, so steps are only ever added straight after one of your taps
+// (sync after each tap); extra steps are taken away quietly. NAV is the list of pages above Chats.
+let NAV = [], G = 0, popping = 0;
+function navTo(tab) {                                              // called by go(): keep NAV in step with the page
+  if (tab === 'chats') NAV = [];
+  else if (NAV.includes(tab)) NAV = NAV.slice(0, NAV.indexOf(tab) + 1);
+  else if (tab === 'videos' || tab === 'calls') NAV = [tab];
+  else NAV.push(tab);
+}
+function openBoxes() {
+  let n = document.querySelectorAll('.modal').length;
+  for (const sel of ['.viewer', '.menu-cover', '.vplayer', 'header.ab input.find']) if (document.querySelector(sel)) n++;
+  if (S.closeEmoji) n++;
+  return n;
+}
+function syncBack() {
+  if (popping) return;
+  const want = Math.min((S.me && S.house ? NAV.length : 0) + openBoxes(), 10);
+  const tapped = navigator.userActivation ? navigator.userActivation.isActive : true;
+  if (G < want && tapped) { try { while (G < want) { history.pushState({ onehouse: G + 1 }, '', location.href); G++; } } catch {} }
+  else if (G > want) { popping = G - want; G = want; history.go(-popping); }
+}
 function onPhoneBack() {
-  backArmed = false;
-  if (lockBox || document.querySelector('.callscr')) return armBack();             // lock screen or a call: stay
+  if (popping) { popping = 0; return; }                          // our own quiet clean-up, not the phone's back
+  G = Math.max(0, G - 1);
+  if (lockBox || document.querySelector('.callscr')) {             // lock screen or a call: back does nothing
+    try { history.pushState({ onehouse: G + 1 }, '', location.href); G++; } catch {}
+    return;
+  }
   const viewer = document.querySelector('.viewer');
-  if (viewer) { viewer.click(); return armBack(); }                                  // photo viewer closes
-  const menu = document.querySelector('.menu-cover');
-  if (menu) { menu.click(); return armBack(); }                                      // ⋮ menu closes
-  const modal = [...document.querySelectorAll('.modal')].pop();
-  if (modal) {                                                                      // a question box: same as Cancel
+  if (viewer) viewer.click();                                      // photo viewer closes
+  else if (document.querySelector('.vplayer .back')) document.querySelector('.vplayer .back').click();   // video closes
+  else if (document.querySelector('.menu-cover')) document.querySelector('.menu-cover').click();          // ⋮ menu closes
+  else if (document.querySelector('.modal')) {                     // a question box: same as Cancel
+    const modal = [...document.querySelectorAll('.modal')].pop();
     const cancel = modal.querySelector('.btn.ghost') || modal.querySelector('.btn');
     cancel ? cancel.click() : modal.remove();
-    return armBack();
   }
-  if (S.closeEmoji) { S.closeEmoji(); return armBack(); }                          // emoji panel closes
-  const top = document.querySelector('header.ab .back');
-  if (top) { top.click(); return armBack(); }                                       // same as the ‹ arrow on screen
-  if (S.house && S.me && S.tab && S.tab !== 'chats') { go('chats'); return armBack(); }
-  toast('Press back again to close One House');                                     // Chats list or a start screen
-  clearTimeout(leaveTimer); leaveTimer = setTimeout(armBack, 2500);
+  else if (S.closeEmoji) S.closeEmoji();                           // emoji panel closes
+  else if (document.querySelector('header.ab .back')) document.querySelector('header.ab .back').click();  // same as the ‹ arrow
+  else if (S.house && S.me && S.tab && S.tab !== 'chats') go('chats');
+  setTimeout(syncBack, 700);
 }
 addEventListener('popstate', onPhoneBack);
-addEventListener('pointerdown', armBack, true);                                     // arm after the first tap too
+// An alert tapped while One House is already open only changes the link's #part: follow it here too.
+addEventListener('hashchange', () => {
+  if (!S.me || !S.house) return;
+  const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i), open = location.hash === '#open=members';
+  if (!m && !open) return;
+  history.replaceState(null, '', location.pathname);
+  if (open && isAdmin()) go('members');
+  else if (m && S.chats.some(c => c.id === m[1])) openChat(S.chats.find(c => c.id === m[1]));
+});
+addEventListener('click', () => { for (const ms of [0, 500, 1500, 3500]) setTimeout(syncBack, ms); }, true);
 
 // ---------- install One House on the phone (18 Dec 2026, Imam) ----------
 // Android Chrome: the browser hands us an install offer (beforeinstallprompt); our button shows it.
@@ -362,13 +391,40 @@ function fillInstall(slot) {
       refreshInstall();
     } }, '⬇️ Install One House app');
     slot.append(b);
-  } else if (onIphone()) {
-    slot.append(h('button', { class: 'btn install wide', onclick: iphoneSteps }, '⬇️ Add One House to your home screen'));
-  } else if (onAndroid()) {
-    slot.append(h('p', { class: 'banner b-info install-note' },
-      'To put One House on your home screen: tap ⋮ at the top right, then "Install app" or "Add to Home screen". ' +
-      'If you opened this link inside WhatsApp, first tap ⋮ and "Open in Chrome".'));
+  } else if (onIphone() || onAndroid()) {
+    slot.append(h('button', { class: 'btn install wide', onclick: installHelp }, '⬇️ Put One House on your home screen'));
   }
+}
+// Install help for phones where the browser gives no install offer (20 Dec 2026, Imam): the link opened inside
+// WhatsApp or another app, an iPhone, or a browser other than Chrome. Short steps for that phone.
+const inAppBrowser = () => /WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Snapchat|Line\/|MicroMessenger|; wv\)/i.test(navigator.userAgent);
+function installHelp() {
+  if (onIphone()) return iphoneSteps();
+  const ua = navigator.userAgent, samsung = /SamsungBrowser/.test(ua);
+  const chrome = /Chrome\//.test(ua) && !/EdgA|OPR|Opera|SamsungBrowser|UCBrowser|YaBrowser|MiuiBrowser|HeyTap|; wv\)/.test(ua);
+  const steps = inAppBrowser()
+    ? [['This link opened inside another app (like WhatsApp). Tap ', h('b', {}, '⋮'), ' at the top right.'],
+       ['Tap ', h('b', {}, 'Open in Chrome'), ' (or "Open in browser").'],
+       ['In Chrome, tap ', h('b', {}, '⋮'), ', then ', h('b', {}, 'Install app'), ' or ', h('b', {}, 'Add to Home screen'), '.']]
+    : samsung
+    ? [['Tap the menu ', h('b', {}, '≡'), ' at the bottom right.'], ['Tap ', h('b', {}, 'Add page to'), ', then ', h('b', {}, 'Home screen'), '.'],
+       ['Or open this link in ', h('b', {}, 'Chrome'), ' and tap ', h('b', {}, 'Install app'), '.']]
+    : chrome
+    ? [['Tap ', h('b', {}, '⋮'), ' at the top right of Chrome.'], ['Tap ', h('b', {}, 'Install app'), ' or ', h('b', {}, 'Add to Home screen'), '.'],
+       ['Tap ', h('b', {}, 'Install'), '. Then open One House from its icon.']]
+    : [['Copy this link and open it in ', h('b', {}, 'Chrome'), '.'], ['In Chrome, tap ', h('b', {}, '⋮'), ' at the top right.'],
+       ['Tap ', h('b', {}, 'Install app'), ' or ', h('b', {}, 'Add to Home screen'), '.']];
+  const close = () => box.remove();
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === box) close(); } },
+    h('div', { class: 'sheet' },
+      h('h3', {}, 'Put One House on your home screen'),
+      h('ol', { class: 'steps' }, steps.map(parts => h('li', {}, ...parts))),
+      h('div', { class: 'acts' },
+        inAppBrowser() || !chrome ? h('button', { class: 'btn ghost', onclick: async () => {
+          try { await navigator.clipboard.writeText(location.origin + location.pathname); toast('Link copied. Open Chrome and paste it.'); } catch { toast(location.origin + location.pathname); }
+        } }, 'Copy link') : null,
+        h('button', { class: 'btn', onclick: close }, 'OK'))));
+  document.body.append(box); box.querySelector('.btn:last-child').focus();
 }
 function iphoneSteps() {
   const inSafari = /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|GSA/.test(navigator.userAgent);
@@ -376,7 +432,7 @@ function iphoneSteps() {
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === box) close(); } },
     h('div', { class: 'sheet' },
       h('h3', {}, 'Add One House to your home screen'),
-      inSafari ? null : h('p', { class: 'banner b-warn' }, 'If you opened this from WhatsApp, first tap the Safari compass or "Open in Safari".'),
+      inSafari ? null : h('p', { class: 'banner b-warn' }, 'This opened inside another app, like WhatsApp. First tap the ⋯ or Share button there, then "Open in Safari".'),
       h('ol', { class: 'steps' },
         h('li', {}, 'Tap the Share button ', h('b', {}, '⬆️'), ' at the bottom of Safari (on iPad, at the top).'),
         h('li', {}, 'Scroll down and tap ', h('b', {}, 'Add to Home Screen'), '.'),
@@ -393,7 +449,6 @@ async function boot() {
   OH.rememberJoinCode();                                       // opened from a school's join link?
   OH.rememberInviteCode();                                     // opened from a personal invite link? (step 22)
   OH.rememberCardDsn();                                        // opened from a printed join card's QR? (step 23)
-  armBack();                                                    // phone back button goes back a screen, not out
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
   if (user && lockFor(user.id)) showLock();                     // app lock: cover everything until unlocked
@@ -584,8 +639,8 @@ function screenNeedPhoto() {
 }
 function installLine() {                                        // small tap line on Chats until One House is installed
   if (installed() || localStorage.getItem('onehouse-install-hide')) return null;
-  if (!installOffer && !onIphone()) return null;
-  return h('button', { class: 'banner b-info tapline', onclick: e => { const line = e.currentTarget; if (installOffer) installNow().then(() => { if (!installOffer) line.remove(); }); else iphoneSteps(); } },
+  if (!installOffer && !onIphone() && !onAndroid()) return null;
+  return h('button', { class: 'banner b-info tapline', onclick: e => { const line = e.currentTarget; if (installOffer) installNow().then(() => { if (!installOffer) line.remove(); }); else installHelp(); } },
     '⬇️ Put One House on your home screen so it opens like an app. Tap to install.');
 }
 async function installNow() { const o = installOffer; if (!o) return; installOffer = null; o.prompt(); try { await o.userChoice; } catch {} refreshInstall(); }
@@ -678,6 +733,10 @@ async function openHouse(id) {
       S.kids.set(r.parent_id, [S.kids.get(r.parent_id), r.child_name + ' (' + r.class_name + ')'].filter(Boolean).join(', '));
     await refreshChats();
   } catch (e) { return show(screenSignIn(e.message)); }
+  if (location.hash === '#open=members') {                         // approval alert: straight to Members
+    history.replaceState(null, '', location.pathname);
+    if (isAdmin()) return go('members');
+  }
   const m = location.hash.match(/^#c=([0-9a-f-]{36})$/i);          // opened from a phone alert
   if (m && S.chats.some(c => c.id === m[1])) { history.replaceState(null, '', location.pathname); return openChat(S.chats.find(c => c.id === m[1])); }
   go('chats');
@@ -1092,8 +1151,9 @@ function openMenu() {
   const items = [[isParent() ? 'Message the school' : 'New chat', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(isAdmin() ? [['New group', newGroupForm], ['Members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
-    ...(!installed() && (installOffer || onIphone()) ? [['Install One House app', () => installOffer ? installNow() : iphoneSteps()]] : []),
-    ['Settings', () => go('me')]];
+    ...(!installed() && (installOffer || onIphone() || onAndroid()) ? [['Install One House app', () => installOffer ? installNow() : installHelp()]] : []),
+    ['Settings', () => go('me')],
+    ['Sign out', async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); }]];
   const key = e => { if (e.key === 'Escape') close(); };
   const menu = h('div', { class: 'menu', role: 'menu' },
     items.map(([label, act]) => h('button', { role: 'menuitem', onclick: e => { e.stopPropagation(); close(); act(); } }, label)));
@@ -1102,7 +1162,7 @@ function openMenu() {
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 async function go(tab) {
-  stopChat(); stopVideos(); S.tab = tab; document.querySelector('.menu-cover')?.remove();
+  stopChat(); stopVideos(); S.tab = tab; navTo(tab); document.querySelector('.menu-cover')?.remove();
   const screens = { children: tabChildren, child: tabChild, chats: tabChats, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
 }
@@ -1200,7 +1260,7 @@ function houseBanner() {
 }
 
 async function openChat(c) {
-  stopChat(); S.chat = c; root()?.classList.add('chatmode');
+  stopChat(); S.chat = c; NAV = NAV.filter(x => x !== 'chat').concat('chat'); root()?.classList.add('chatmode');
   show(...frame(chatName(c), 'Loading…', h('div', { class: 'center' }, spinner('big'), h('p', { class: 'note' }, 'Loading messages…')), () => go('chats')));
   let state = 'active';
   try {
@@ -2173,6 +2233,7 @@ async function tabMe() {
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); selfie.click(); } }, '📷 Take selfie'),
       h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
     h('p', { class: 'note' }, PHOTO_RULE),
+    h('button', { class: 'link danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); } }, 'Sign out of One House'),
     alertBox,
     installButton(),
     lockBoxSettings(),
