@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=54';
+import * as OH from './onehouse-core.js?v=55';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -443,8 +443,10 @@ function installHelp() {
         inAppBrowser() || !chrome ? h('button', { class: 'btn ghost', onclick: async () => {
           try { await navigator.clipboard.writeText(location.origin + location.pathname); toast('Link copied. Open Chrome and paste it.'); } catch { toast(location.origin + location.pathname); }
         } }, 'Copy link') : null,
-        h('button', { class: 'btn', onclick: close }, 'OK'))));
-  document.body.append(box); box.querySelector('.btn:last-child').focus();
+        h('button', { class: 'btn', onclick: close }, 'OK')),
+      onAndroid() ? h('p', { class: 'apk-line' }, 'Or get the One House Android app: ',
+        h('a', { href: './OneHouse.apk', download: 'OneHouse.apk', type: 'application/vnd.android.package-archive' }, '⬇️ Download Android app')) : null));
+  document.body.append(box); box.querySelector('.acts .btn:last-child').focus();
 }
 // "Install app" in the ⋮ menu (20 Dec 2026, Imam): always there for every member.
 // Chrome's real install box when the browser offers one; "already installed" when it is; otherwise the steps.
