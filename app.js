@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=63';
+import * as OH from './onehouse-core.js?v=64';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -116,7 +116,13 @@ const person = id => S.members.get(id) || S.groupPeople?.get(id);   // names ins
 const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of ' + S.kids.get(p.user_id) : (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : '');
 const chatName = c => c.kind === 'direct' ? (c.name.split(' and ').find(n => n !== S.me?.display_name) || c.name) : c.name;
 const root = () => $('#app');
-function show(...nodes) { const r = root(); put(r, nodes, true); r.scrollTop = 0; }
+function show(...nodes) {
+  const r = root(); put(r, nodes, true); r.scrollTop = 0;
+  // A page opened without go() (Members list, forms, sheets) that has a ‹ arrow is one more back step (22 Dec 2026, Imam)
+  if (!inGo && S.me && !r.classList.contains('chatmode')) SUB = r.querySelector('header.ab .back') ? 1 : 0;
+  setTimeout(syncBack, 0);
+}
+let inGo = false, SUB = 0;
 const spinner = (cls = '') => h('span', { class: 'spinner ' + cls, 'aria-hidden': 'true' });
 
 // ---------- online dots and typing ----------
@@ -342,7 +348,7 @@ function openBoxes() {
 }
 function syncBack() {
   if (popping) return;
-  const want = Math.min((S.me && S.house ? NAV.length : 0) + openBoxes(), 10);
+  const want = Math.min((S.me && S.house ? NAV.length + SUB : 0) + openBoxes(), 10);
   const tapped = navigator.userActivation ? navigator.userActivation.isActive : true;
   if (G < want && tapped) { try { while (G < want) { history.pushState({ onehouse: G + 1 }, '', location.href); G++; } } catch {} }
   else if (G > want) { popping = G - want; G = want; history.go(-popping); }
@@ -378,7 +384,7 @@ addEventListener('hashchange', () => {
   if (open && isAdmin()) go('members');
   else if (m && S.chats.some(c => c.id === m[1])) openChat(S.chats.find(c => c.id === m[1]));
 });
-addEventListener('click', () => { for (const ms of [0, 500, 1500, 3500]) setTimeout(syncBack, ms); }, true);
+addEventListener('click', () => { for (const ms of [0, 300, 800, 1500, 2500, 3500, 4600]) setTimeout(syncBack, ms); }, true);   // a tap allows history steps for about 5 seconds
 
 const CARDS_ONLY = true;                                       // 22 Dec 2026 (Imam): join by DSN + PIN card only; set false to bring back join links and add by Gmail
 // ---------- install One House on the phone (18 Dec 2026, Imam) ----------
@@ -1231,7 +1237,7 @@ function openMenu() {
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
   const screens = { children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
-  try { show(...await screens[tab]()); } catch (e) { toast(e.message, true); }
+  try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
 // ---------- Chats ----------
@@ -1327,7 +1333,7 @@ function houseBanner() {
 }
 
 async function openChat(c) {
-  stopChat(); S.chat = c; NAV = NAV.filter(x => x !== 'chat').concat('chat'); remember({ chat: c.id }); root()?.classList.add('chatmode');
+  stopChat(); S.chat = c; SUB = 0; NAV = NAV.filter(x => x !== 'chat').concat('chat'); remember({ chat: c.id }); root()?.classList.add('chatmode');
   show(...frame(chatName(c), 'Loading…', h('div', { class: 'center' }, spinner('big'), h('p', { class: 'note' }, 'Loading messages…')), () => go('chats')));
   let state = 'active';
   try {
