@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=59';
+import * as OH from './onehouse-core.js?v=60';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1368,6 +1368,7 @@ async function openChat(c) {
     bar.querySelector('.back')?.after(pic);
   }
   show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
+  if (canPost) draw();                                            // first drawing came before the reply box: draw again so swipe-to-reply and Reply work (22 Dec 2026)
   S.subBase = sub; S.here = new Set(); S.typers = new Map();
   const liveAllowed = S.chatPeople.includes(S.me.user_id) && (c.kind === 'direct' || (!isParent() && c.kind !== 'announcement'));
   const other = S.chatPeople.find(u => u !== S.me.user_id);
