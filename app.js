@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=58';
+import * as OH from './onehouse-core.js?v=59';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -722,12 +722,20 @@ function screenJoinForm(j, pending, hasHouse = false) {
              : h('button', { class: 'btn ghost wide', onclick: leave }, 'Cancel and sign out'));
 }
 function afterJoinSkip() { opening(); if (!localStorage.getItem('onehouse-consent')) return show(screenConsent()); chooseHouse(); }
-function screenWaiting(r) {
+function screenWaiting(r) {                                      // clearer, and checks by itself (22 Dec 2026, Imam)
   const again = h('button', { class: 'btn wide', onclick: () => busy(again, () => enter()) }, 'Check again');
-  return h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Request sent'),
+  const box = h('main', { class: 'center' }, logoBig(), h('h1', {}, 'Request sent ✅'),
     h('p', { class: 'banner b-info' }, 'Your request to join ' + (r.house_name || 'the school') + ' as ' + (ROLE[r.role] || r.role).toLowerCase() +
-      ' is waiting. The school will approve it. Then open One House again.'),
+      ' has reached the school admin, who has been alerted.'),
+    h('p', { class: 'note' }, 'Please wait. One House opens by itself as soon as the admin approves you. You can also close it and open it again later.'),
+    h('p', { class: 'note waitdots' }, spinner(), ' Waiting for approval…'),
     again, installButton(), h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
+  const tick = setInterval(async () => {                          // look every 20 seconds while this screen is open
+    if (!box.isConnected) return clearInterval(tick);
+    const mine = await OH.myJoinRequests().catch(() => null);
+    if (mine && !mine.some(x => x.status === 'pending')) { clearInterval(tick); enter(); }
+  }, 20000);
+  return box;
 }
 async function leave() { OH.forgetJoinCode(); OH.forgetInviteCode(); OH.forgetCardDsn(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
 
@@ -1272,7 +1280,7 @@ async function tabChats() {
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
-  const body = [houseBanner(), await joinWaitBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), await joinWaitBanner(), await alertsOffBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab ext', 'aria-label': 'Members: start a chat', title: 'Members', onclick: newChatForm }, h('span', { 'aria-hidden': 'true' }, '👥'), 'Members'));
   return frame(S.house.name, null, body);
@@ -2770,6 +2778,14 @@ async function addChildBanner() {                                // a parent who
   const kids = await OH.myChildren().catch(() => null);
   if (!kids || kids.length) return null;
   return h('button', { class: 'banner b-warn tapline', onclick: () => go('children') }, '👪 Add your child: tap and type the last 4 digits of the admission number.');
+}
+async function alertsOffBanner() {                              // alerts off on this phone: one tap turns them on (22 Dec 2026, Imam)
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return null;
+  if (await OH.alertsOn().catch(() => true)) return null;
+  const b = h('button', { class: 'banner b-warn bbtn', onclick: () => busy(null, async () => {
+    await OH.turnOnAlerts(); toast('Alerts on. You will hear new messages' + (isAdmin() ? ' and approvals' : '') + ' even when One House is closed.'); b.remove();
+  }) }, '🔕 Alerts are off on this phone. Tap to turn them on' + (isAdmin() ? ', so you hear new approvals and messages' : ', so you hear new messages') + ' even when One House is closed.');
+  return b;
 }
 async function joinWaitBanner() {                               // admins: people waiting to be approved (22 Dec 2026, Imam)
   if (!isAdmin()) return null;
