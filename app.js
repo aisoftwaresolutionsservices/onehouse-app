@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=68';
+import * as OH from './onehouse-core.js?v=69';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -2003,15 +2003,15 @@ async function tabJoinCards() {
     h('span', { class: 'av', style: 'background:' + (c.status === 'used' ? 'var(--ok, #1fa855)' : 'var(--p)') + ';color:#fff' }, c.status === 'used' ? '✓' : c.role === 'teacher' ? 'T' : 'P'),
     h('span', { class: 'grow' }, h('span', { class: 'n mono' }, c.dsn + '   PIN ' + c.pin),
       h('span', { class: 'l' }, c.status === 'used' ? 'Used by ' + c.used_name + ' (' + c.used_email + ') on ' + dayOf(c.used_at) : c.status === 'open' ? (c.role === 'teacher' ? 'Teacher card' : 'Parent card') + ' · not used yet' : c.status === 'held' ? 'Waiting for your approval: ' + c.used_name + ' (' + c.used_email + ')' : 'Cancelled')),
-    c.status === 'open' ? h('div', { class: 'macts' }, h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel card ${c.dsn}? Nobody can join with it any more.`, 'Cancel card', () => OH.cardCancel(c.id), 'joincards') }, 'Cancel')) : null);
+    c.status === 'open' ? h('div', { class: 'macts' }, h('button', { class: 'link', onclick: () => printCards([c], true) }, 'Reprint'), h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel card ${c.dsn}? Nobody can join with it any more.`, 'Cancel card', () => OH.cardCancel(c.id), 'joincards') }, 'Cancel')) : null);
   const draw = () => { const q = search.value.trim().toLowerCase(); list.replaceChildren(...jc.filter(c => !q || (c.dsn + ' ' + (c.used_name || '')).toLowerCase().includes(q)).slice(0, 300).map(row)); };
   search.addEventListener('input', draw); draw();
   const unused = jc.filter(c => c.status === 'open');
   return frame('Join cards', unused.length + ' unused', [
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     unused.length ? h('button', { class: 'btn ghost wide', onclick: () => printCards(unused) }, 'Print unused cards (' + unused.length + ')') : null,
-    h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. Cancel a lost card at once.'),
-    jc.length > 8 ? search : null, list], () => go('joining'));
+    h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. To print one card again, search its DSN and tap Reprint. Cancel a card that may be in the wrong hands.'),
+    search, list], () => go('joining'));
 }
 // ---------- Personal invite codes (19 Dec 2026) ----------
 function codeCardsCard(cards) {
