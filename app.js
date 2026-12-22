@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=60';
+import * as OH from './onehouse-core.js?v=61';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -380,6 +380,7 @@ addEventListener('hashchange', () => {
 });
 addEventListener('click', () => { for (const ms of [0, 500, 1500, 3500]) setTimeout(syncBack, ms); }, true);
 
+const CARDS_ONLY = true;                                       // 22 Dec 2026 (Imam): join by DSN + PIN card only; set false to bring back join links and add by Gmail
 // ---------- install One House on the phone (18 Dec 2026, Imam) ----------
 // Android Chrome: the browser hands us an install offer (beforeinstallprompt); our button shows it.
 // iPhone: Safari has no install offer, so the button shows the two steps (Share, then Add to Home Screen).
@@ -594,6 +595,7 @@ function screenCode(card) {
     OH.forgetCardDsn(); localStorage.setItem('onehouse-consent', new Date().toISOString());
     if (j.house_id) localStorage.setItem('onehouse-house', j.house_id);
     if (j.role === 'parent') sessionStorage.setItem('oh-after-join', 'child');      // next: add your child
+    if (j.pending) return show(screenWaiting({ house_name: j.house_name || r.house_name, role: j.role }));   // the admin approves first (22 Dec 2026)
     toast('Welcome to ' + (j.house_name || r.house_name));
     entering = null; enter();
   }) }, 'Join');
@@ -601,11 +603,11 @@ function screenCode(card) {
   return h('main', { class: 'center' }, logoBig(),
     h('h1', {}, 'Join with your card'),
     card?.message ? h('p', { class: 'banner b-bad', role: 'alert' }, card.message) : null,
-    h('p', { class: 'lead' }, 'Type the DSN and PIN from your card, check your name, then tap Join.'),
+    h('p', { class: 'lead' }, 'Type the DSN and PIN from your card, check your name, then tap Join. The school approves you, then you are in.'),
     h('label', { class: 'fl codefl' }, 'DSN', dsn), h('label', { class: 'fl codefl' }, 'PIN', pin),
     h('label', { class: 'fl' }, 'Your full name', name), check,
     h('p', { class: 'note' }, 'The school sees your name, your Gmail and the messages you send. One House keeps no phone numbers.'),
-    h('p', { class: 'note' }, 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
+    h('p', { class: 'note' }, CARDS_ONLY ? 'No card? Get a One House card (DSN and PIN) from your school. One card for each parent, not for each child.' : 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
     back, out, fromBrand());
 }
 function screenCardJoin(card, back, out) {
@@ -616,6 +618,7 @@ function screenCardJoin(card, back, out) {
     if (!r?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: r?.message, dsn: card.dsn })); }
     OH.forgetCardDsn();
     if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
+    if (r.pending) return show(screenWaiting({ house_name: r.house_name, role: r.role }));
     toast(r.role === 'parent' ? 'Welcome. Now add your child.' : 'Welcome to ' + r.house_name);
     entering = null; enter();
   }) }, 'Join ' + card.house_name);
@@ -1858,10 +1861,10 @@ async function tabMembers() {
   return frame('Manage members', people.length + ' people', [
     requests.length ? h('h3', {}, 'Asking to join (' + requests.length + ')') : null, reqRows,
     links.length ? h('h3', {}, 'Parents adding a child (' + links.length + ')') : null, linkRows,
-    h('div', { class: 'card' }, h('h3', {}, 'Add by Gmail'),
+    CARDS_ONLY ? null : h('div', { class: 'card' }, h('h3', {}, 'Add by Gmail'),
       h('p', { class: 'note' }, 'For a parent who knows their Gmail. Type their name and Gmail and tick their children. Later they open One House on their own phone, sign in with that Gmail and they are in at once. No card or code needed.'),
       h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a parent by Gmail')),
-    h('p', { class: 'note', style: 'padding:0 4px' }, 'Join cards, personal links and the join link are in Settings, under "Join cards and links".'),
+    h('p', { class: 'note', style: 'padding:0 4px' }, CARDS_ONLY ? 'New people join with a DSN and PIN card, and you approve each one here. Make and print cards in Settings, under "Join cards".' : 'Join cards, personal links and the join link are in Settings, under "Join cards and links".'),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
 }
@@ -1869,7 +1872,7 @@ async function tabMembers() {
 function joinCardsCard(jc) {
   const open = jc.filter(c => c.status === 'open').length, used = jc.filter(c => c.status === 'used').length;
   return h('div', { class: 'card' }, h('h3', {}, 'Join cards (DSN and PIN)'),
-    h('p', { class: 'note' }, 'Print one card for each parent. No name on the card. They sign in with any Gmail, type the DSN and PIN, then add each child by the last 4 digits of the admission number. You confirm each child.'),
+    h('p', { class: 'note' }, 'Print one card for each parent (not for each child). They sign in with any Gmail and type the DSN and PIN; you approve them. Then they add each child by the last 4 digits of the admission number, and you confirm each child.'),
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     jc.length ? h('button', { class: 'btn ghost wide', onclick: () => go('joincards') }, `See the cards (${open} unused, ${used} used)`) : null);
 }
@@ -1939,7 +1942,7 @@ async function tabJoinCards() {
   const row = c => h('div', { class: 'row' + (c.status === 'cancelled' ? ' dim' : '') },
     h('span', { class: 'av', style: 'background:' + (c.status === 'used' ? 'var(--ok, #1fa855)' : 'var(--p)') + ';color:#fff' }, c.status === 'used' ? '✓' : c.role === 'teacher' ? 'T' : 'P'),
     h('span', { class: 'grow' }, h('span', { class: 'n mono' }, c.dsn + '   PIN ' + c.pin),
-      h('span', { class: 'l' }, c.status === 'used' ? 'Used by ' + c.used_name + ' (' + c.used_email + ') on ' + dayOf(c.used_at) : c.status === 'open' ? (c.role === 'teacher' ? 'Teacher card' : 'Parent card') + ' · not used yet' : 'Cancelled')),
+      h('span', { class: 'l' }, c.status === 'used' ? 'Used by ' + c.used_name + ' (' + c.used_email + ') on ' + dayOf(c.used_at) : c.status === 'open' ? (c.role === 'teacher' ? 'Teacher card' : 'Parent card') + ' · not used yet' : c.status === 'held' ? 'Waiting for your approval: ' + c.used_name + ' (' + c.used_email + ')' : 'Cancelled')),
     c.status === 'open' ? h('div', { class: 'macts' }, h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel card ${c.dsn}? Nobody can join with it any more.`, 'Cancel card', () => OH.cardCancel(c.id), 'joincards') }, 'Cancel')) : null);
   const draw = () => { const q = search.value.trim().toLowerCase(); list.replaceChildren(...jc.filter(c => !q || (c.dsn + ' ' + (c.used_name || '')).toLowerCase().includes(q)).slice(0, 300).map(row)); };
   search.addEventListener('input', draw); draw();
@@ -2072,7 +2075,7 @@ function joinLinkCard(code, role = 'parent') {                   // two links (2
 async function tabJoining() {
   const [cards, jcards, code, staffCode] = await Promise.all([OH.inviteCards(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => []),
     OH.joinLinkCode(S.house.id, 'parent').catch(() => null), OH.joinLinkCode(S.house.id, 'teacher').catch(() => null)]);
-  return frame('Join cards and links', S.house.name, [joinCardsCard(jcards), joinLinkCard(staffCode, 'teacher'), joinLinkCard(code, 'parent'), codeCardsCard(cards)], () => go('me'));
+  return frame(CARDS_ONLY ? 'Join cards' : 'Join cards and links', S.house.name, CARDS_ONLY ? [joinCardsCard(jcards), codeCardsCard(cards)] : [joinCardsCard(jcards), joinLinkCard(staffCode, 'teacher'), joinLinkCard(code, 'parent'), codeCardsCard(cards)], () => go('me'));
 }
 async function approveSheet(r) {
   // Everyone already reads the announcements channel; these are the extra groups. Teachers get staff groups pre-ticked.
@@ -2324,7 +2327,7 @@ async function tabMe() {
       h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
     h('p', { class: 'note' }, PHOTO_RULE),
     h('button', { class: 'link danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); } }, 'Sign out of One House'),
-    isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => go('joining') }, '🎫 Join cards and links') : null,
+    isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => go('joining') }, (CARDS_ONLY ? '🎫 Join cards' : '🎫 Join cards and links')) : null,
     alertBox,
     installButton(),
     ringSetting(),
@@ -2824,10 +2827,11 @@ async function parentChildren(list, open) {
     const r = await OH.childLinkAsk(S.house.id, d);
     if (!r?.ok) { picks.replaceChildren(h('p', { class: 'banner b-bad' }, r?.message || 'Not found.')); return; }
     picks.replaceChildren(h('p', { class: 'note' }, r.picks.length === 1 ? 'Is this your child?' : 'Which one is your child?'),
-      ...r.picks.map(k => { const b = h('button', { class: 'btn ghost wide', onclick: () => busy(b, async () => {
+      ...r.picks.map(k => { const b = h('button', { class: 'row kidpick', onclick: () => busy(b, async () => {   // photo and name, so a parent sees it is their own child (22 Dec 2026)
         const s2 = await OH.childLinkAsk(S.house.id, d, k.id);
         toast(s2?.message || 'Sent'); go('children');
-      }) }, k.label + '  ·  This is my child'); return b; }));
+      }) }, /^data:image\/webp;base64,/.test(k.thumb || '') ? h('img', { class: 'av kidav', src: k.thumb, alt: '' }) : h('span', { class: 'av', style: 'background:var(--p)' }, initials(k.full_name || k.label)),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, k.full_name || k.label), h('span', { class: 'l' }, (k.class_name || '') + ' · Tap if this is your child'))); return b; }));
   }) }, 'Find my child');
   digits.addEventListener('keydown', e => { if (e.key === 'Enter') find.click(); });
   const waiting = mine.filter(r => r.status !== 'approved').map(r => h('div', { class: 'row' },
