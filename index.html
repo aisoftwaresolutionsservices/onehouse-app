@@ -50,6 +50,12 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 [hidden]{display:none!important}
 .row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:0;border-radius:14px;padding:10px 12px;margin-bottom:8px;min-height:64px;flex-wrap:wrap}
 .grow{flex:1;display:flex;flex-direction:column}
+/* 22 Dec 2026 (Imam): admin cards look the same everywhere: photo and text on top, full width; the buttons on their own line under them */
+.row:has(>.macts){display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:12px;row-gap:8px;align-items:center;padding:12px 14px}
+.row>.macts{grid-column:1/-1;justify-content:flex-start;gap:4px 20px;padding:8px 0 0 56px;border-top:1px solid var(--line);margin:0}
+.row>.macts .link{padding:4px 0}.row>.macts:empty{display:none}
+.row .grow{min-width:0}.row:has(>.macts) .grow .n,.row:has(>.macts) .grow .l{overflow-wrap:anywhere}
+.row:has(>.macts) .grow .n{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
 .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;font-size:15px;object-fit:cover}
 .av.big{width:72px;height:72px;font-size:24px}
 .n{font-weight:600;line-height:1.25}.l{font-size:13px;color:var(--mute)}
@@ -149,7 +155,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 <div id="app" aria-live="polite"><main class="center"><p>One House is opening…</p>
 <div style="margin-top:auto;padding-top:28px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;opacity:.8;text-align:center"><img src="img/ais-logo-264.webp" alt="AHLIY IMAM Software Solutions logo" width="88" height="91"><strong style="font-weight:600">Powered by AHLIY IMAM Software Solutions</strong></div>
 <noscript><p>One House needs JavaScript switched on.</p></noscript></main></div>
-<script src="splash.js?v=66"></script>
-<script type="module" src="app.js?v=66"></script>
+<script src="splash.js?v=67"></script>
+<script type="module" src="app.js?v=67"></script>
 </body>
 </html>

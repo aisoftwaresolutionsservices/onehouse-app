@@ -178,6 +178,8 @@ export async function cardClaim(dsn, pin, fullName) {
 export async function cardsMake(houseId, howMany, role = 'parent') {
   const { data, error } = await sb.rpc('jcard_make', { h: houseId, how_many: howMany, p_role: role }); fail(error); return data || [];
 }
+// 22 Dec 2026 (Imam): join cards are kept by the AHLIY IMAM company Gmail only; the server checks it too.
+export async function isCardMaster() { const { data, error } = await sb.rpc('is_card_master'); if (error) return false; return data === true; }
 export async function cardsList(houseId) { const { data, error } = await sb.rpc('jcard_list', { h: houseId }); fail(error); return data || []; }
 export const cardCancel = i => rpcOrFail('jcard_cancel', { i });
 // Pupil photos, many at once (step 24). Shrunk on the phone to WebP before upload.

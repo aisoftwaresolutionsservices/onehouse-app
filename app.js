@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=66';
+import * as OH from './onehouse-core.js?v=67';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -348,7 +348,11 @@ function openBoxes() {
 }
 function syncBack() {
   if (popping) return;
-  const want = Math.min((S.me && S.house ? NAV.length + SUB : 0) + openBoxes(), 10);
+  // 22 Dec 2026 (Imam): away from Chats, keep 2 spare steps. Some pages open inside others (group info inside a chat,
+  // a card screen inside Join cards) or load slowly after the tap; without spares the phone's back closed One House there.
+  // On Chats the spares are taken away, so back closes One House only from the Chats home page.
+  const depth = S.me && S.house ? NAV.length + SUB : 0;
+  const want = Math.min((depth ? depth + 2 : 0) + openBoxes(), 12);
   const tapped = navigator.userActivation ? navigator.userActivation.isActive : true;
   if (G < want && tapped) { try { while (G < want) { history.pushState({ onehouse: G + 1 }, '', location.href); G++; } } catch {} }
   else if (G > want) { popping = G - want; G = want; history.go(-popping); }
@@ -384,7 +388,7 @@ addEventListener('hashchange', () => {
   if (open && isAdmin()) go('members');
   else if (m && S.chats.some(c => c.id === m[1])) openChat(S.chats.find(c => c.id === m[1]));
 });
-addEventListener('click', () => { for (const ms of [0, 300, 800, 1500, 2500, 3500, 4600]) setTimeout(syncBack, ms); }, true);   // a tap allows history steps for about 5 seconds
+for (const ev of ['click', 'pointerup', 'keydown']) addEventListener(ev, () => { for (const ms of [0, 300, 800, 1500, 2500, 3500, 4600]) setTimeout(syncBack, ms); }, true);   // a tap allows history steps for about 5 seconds
 
 const CARDS_ONLY = true;                                       // 22 Dec 2026 (Imam): join by DSN + PIN card only; set false to bring back join links and add by Gmail
 // ---------- install One House on the phone (18 Dec 2026, Imam) ----------
@@ -775,6 +779,7 @@ async function openHouse(id) {
     S.house = await OH.house(id);
     try { localStorage.setItem('oh-splash', JSON.stringify({ name: S.house.name, logo: safeHttps(S.house.logo_url) || '' })); } catch {}   // loading screen remembers the school
     S.me = await OH.myMembership(id);
+    S.cardMaster = await OH.isCardMaster().catch(() => false);
     S.staffLive?.stop(); S.online = new Set();
     S.staffLive = OH.staffOnline(id, S.me.user_id, S.me.role !== 'parent', set => { S.online = set; refreshOnline(); });
     if (!S.ringLive) S.ringLive = OH.listenForCalls(S.me.user_id, incomingCall, callCancelled);   // my own ring, one per phone
@@ -1828,7 +1833,7 @@ async function tabMembers() {
   const [people, invites, requests, code] = await Promise.all([OH.listMembers(S.house.id), OH.listInvites(S.house.id),
     OH.listJoinRequests(S.house.id).catch(() => []), OH.joinLinkCode(S.house.id).catch(() => null)]);
   const cards = await OH.inviteCards(S.house.id).catch(() => []);
-  const [links, jcards] = await Promise.all([OH.childLinkList(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => [])]);
+  const [links, jcards] = await Promise.all([OH.childLinkList(S.house.id).catch(() => []), S.cardMaster ? OH.cardsList(S.house.id).catch(() => []) : []]);
   const linkRows = links.map(r => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold);color:#241000' }, '👪'),
     h('span', { class: 'grow' }, h('span', { class: 'n' }, r.parent_name + ' → ' + r.child_name),
       h('span', { class: 'l' }, r.class_name + ' · typed ' + r.typed + (r.other_parents ? ' · already linked to ' + r.other_parents : ' · no parent linked yet'))),
@@ -1870,7 +1875,7 @@ async function tabMembers() {
     CARDS_ONLY ? null : h('div', { class: 'card' }, h('h3', {}, 'Add by Gmail'),
       h('p', { class: 'note' }, 'For a parent who knows their Gmail. Type their name and Gmail and tick their children. Later they open One House on their own phone, sign in with that Gmail and they are in at once. No card or code needed.'),
       h('button', { class: 'btn ghost wide', onclick: inviteForm }, '+ Add a parent by Gmail')),
-    h('p', { class: 'note', style: 'padding:0 4px' }, CARDS_ONLY ? 'New people join with a DSN and PIN card, and you approve each one here. Make and print cards in Settings, under "Join cards".' : 'Join cards, personal links and the join link are in Settings, under "Join cards and links".'),
+    h('p', { class: 'note', style: 'padding:0 4px' }, CARDS_ONLY ? (S.cardMaster ? 'New people join with a DSN and PIN card, and you approve each one here. Make and print cards in Settings, under "Join cards".' : 'New people join with a DSN and PIN card from AHLIY IMAM Software Solutions, and you approve each one here.') : 'Join cards, personal links and the join link are in Settings, under "Join cards and links".'),
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
 }
@@ -1942,6 +1947,7 @@ async function printCards(list) {
   w.document.open(); w.document.write(html); w.document.close();
 }
 async function tabJoinCards() {
+  if (!S.cardMaster) throw new Error('Join cards are kept by AHLIY IMAM Software Solutions.');
   const jc = await OH.cardsList(S.house.id);
   const search = h('input', { placeholder: 'Search DSN or name', 'aria-label': 'Search' });
   const list = h('div', {});
@@ -2079,8 +2085,9 @@ function joinLinkCard(code, role = 'parent') {                   // two links (2
 // Join cards, personal links and the join link live here, reached from Settings (20 Dec 2026, Imam),
 // so Manage members shows only people and the requests waiting for approval.
 async function tabJoining() {
-  const [cards, jcards, code, staffCode] = await Promise.all([OH.inviteCards(S.house.id).catch(() => []), OH.cardsList(S.house.id).catch(() => []),
+  const [cards, jcards, code, staffCode] = await Promise.all([OH.inviteCards(S.house.id).catch(() => []), S.cardMaster ? OH.cardsList(S.house.id).catch(() => []) : [],
     OH.joinLinkCode(S.house.id, 'parent').catch(() => null), OH.joinLinkCode(S.house.id, 'teacher').catch(() => null)]);
+  if (!S.cardMaster) return frame('Personal invite links', S.house.name, [codeCardsCard(cards)], () => go('me'));
   return frame(CARDS_ONLY ? 'Join cards' : 'Join cards and links', S.house.name, CARDS_ONLY ? [joinCardsCard(jcards), codeCardsCard(cards)] : [joinCardsCard(jcards), joinLinkCard(staffCode, 'teacher'), joinLinkCard(code, 'parent'), codeCardsCard(cards)], () => go('me'));
 }
 async function approveSheet(r) {
@@ -2333,7 +2340,7 @@ async function tabMe() {
       h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
     h('p', { class: 'note' }, PHOTO_RULE),
     h('button', { class: 'link danger', onclick: async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); } }, 'Sign out of One House'),
-    isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => go('joining') }, (CARDS_ONLY ? '🎫 Join cards' : '🎫 Join cards and links')) : null,
+    isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => go('joining') }, (!S.cardMaster ? '🔗 Personal invite links' : CARDS_ONLY ? '🎫 Join cards' : '🎫 Join cards and links')) : null,
     alertBox,
     installButton(),
     ringSetting(),
