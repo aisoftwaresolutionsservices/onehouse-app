@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=67';
+import * as OH from './onehouse-core.js?v=68';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -342,7 +342,7 @@ function navTo(tab) {                                              // called by 
 }
 function openBoxes() {
   let n = document.querySelectorAll('.modal').length;
-  for (const sel of ['.viewer', '.menu-cover', '.vplayer', 'header.ab input.find']) if (document.querySelector(sel)) n++;
+  for (const sel of ['#cardsheet', '.viewer', '.menu-cover', '.vplayer', 'header.ab input.find']) if (document.querySelector(sel)) n++;
   if (S.closeEmoji) n++;
   return n;
 }
@@ -365,7 +365,8 @@ function onPhoneBack() {
     return;
   }
   const viewer = document.querySelector('.viewer');
-  if (viewer) viewer.click();                                      // photo viewer closes
+  if (document.getElementById('cardsheet')) document.getElementById('cardsheet').remove();   // join cards sheet closes
+  else if (viewer) viewer.click();                                      // photo viewer closes
   else if (document.querySelector('.vplayer .back')) document.querySelector('.vplayer .back').click();   // video closes
   else if (document.querySelector('.menu-cover')) document.querySelector('.menu-cover').click();          // ⋮ menu closes
   else if (document.querySelector('.modal')) {                     // a question box: same as Cancel
@@ -1895,17 +1896,17 @@ function makeCardsForm() {
     if (!(k >= 1 && k <= 500)) throw new Error('Make between 1 and 500 cards at a time.');
     if (role.value === 'teacher' && !await ask('Teacher cards let the holder into the Staff room. Give them only to your teachers. Make them?', 'Make teacher cards')) return;
     const made = await OH.cardsMake(S.house.id, k, role.value);
-    toast(made.length + ' cards made. A.I. Software Solutions prints them for you.');
-    go('joincards');
-  }) }, 'Make the cards');
+    await go('joincards');                                         // 22 Dec 2026 (Imam): make, then straight to the A4 PDF download
+    await printCards(made, true);
+  }) }, 'Make the cards and get the A4 PDF');
   show(...frame('Make join cards', S.house.name, [
     h('label', { class: 'fl' }, 'How many cards', n), h('label', { class: 'fl' }, 'Kind', role),
     h('p', { class: 'note' }, 'Each card gets a DSN (1H and a serial number, like 1H00001) and a 10-number PIN. Each card works once.'), make], () => go('joining')));
 }
 // Print join cards (19 Dec 2026, Imam): A4, 6 cards a page, the approved card design. Built in the admin's own
 // browser and sent to their printer, so the PINs never go into any file or other site.
-async function printCards(list) {
-  if (!await ask('Print ' + list.length + ' unused cards with their PINs? Keep the printed sheets safe: anyone with a card can join.', 'Print')) return;
+async function printCards(list, asked = false) {
+  if (!asked && !await ask('Print ' + list.length + ' unused cards with their PINs? Keep the printed sheets safe: anyone with a card can join.', 'Print')) return;
   const st = await OH.cardStyle(S.house.id).catch(() => ({}));
   const color = /^#[0-9a-f]{6}$/i.test(st.card_color || '') ? st.card_color : '#1f4fb5';
   const accent = /^#[0-9a-f]{6}$/i.test(st.card_accent || '') ? st.card_accent : '#d0202a';
@@ -1921,30 +1922,77 @@ async function printCards(list) {
     ['2. Continue with Google (any Gmail of yours)', 'Shiga da Gmail ɗinka'],
     ['3. Type the DSN and PIN, then your full name', 'Rubuta DSN da PIN, sai cikakken sunanka'],
     ['4. Add each child: last 4 digits of admission no.', 'Saka kowane yaro: lambobi 4 na ƙarshen admission']];
-  const card = c => `<div class="card"><div class="l"><div class="top"><div class="lg"><img src="${esc(logo)}" alt=""></div><div class="oh"><div class="ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="pj">PARENT JOIN CARD</b><small>Katin shiga na iyaye</small></div></div>
-<div class="sn">${esc(S.house.name.toUpperCase())}</div><div class="nt">${esc(st.card_note || '')}</div><div class="cn">CARD ${esc(c.dsn)}</div></div>
-<div class="m"><div class="h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
-<div class="bot"><div class="qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="tx"><b>One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
-<div class="r"><div class="lab">DSN</div><div class="val">${esc(c.dsn)}</div><div class="lab">PIN</div><div class="val">${esc(c.pin)}</div></div></div>`;
+  const card = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">PARENT JOIN CARD</b><small>Katin shiga na iyaye</small></div></div>
+<div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
+<div class="jc-m"><div class="jc-h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
+<div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
+<div class="jc-r"><div class="jc-lab">DSN</div><div class="jc-val">${esc(c.dsn)}</div><div class="jc-lab">PIN</div><div class="jc-val">${esc(c.pin)}</div></div></div>`;
   const pages = [];
-  for (let i = 0; i < list.length; i += 6) pages.push('<div class="page">' + list.slice(i, i + 6).map(card).join('') + '</div>');
-  const css = `@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.page{width:210mm;height:297mm;page-break-after:always;overflow:hidden}.card{height:49.5mm;display:flex;border-bottom:.3mm dashed #9aa3b2}.card:last-child{border-bottom:0}
-.l{width:70mm;background:${color};color:#fff;position:relative;border-right:2mm solid ${accent};display:flex;flex-direction:column;padding:4mm 4mm 0}
-.top{display:flex;gap:2.5mm}.lg{width:25mm;height:22mm;background:#fff;border-radius:3mm;display:flex;align-items:center;justify-content:center}.lg img{max-width:23mm;max-height:20mm}
-.oh{font-size:2.3mm;line-height:1.25}.ohr{display:flex;gap:1.5mm;align-items:center;margin-bottom:2mm}.ohr img{width:9mm;height:9mm;border-radius:2mm}.ohr b{font-size:3.6mm;display:block}.oh small{display:block;font-size:2.2mm;opacity:.9}.pj{font-size:3.1mm;display:block}
-.sn{font-weight:700;font-size:2.7mm;margin-top:3mm}.nt{font-size:2.2mm;opacity:.9;min-height:3mm}.cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
-.m{flex:1;padding:2.5mm 3mm 0 4mm;font-size:2.15mm;color:#1b1f2a;line-height:1.2}.h{color:${color};font-weight:700;font-size:3.4mm;margin-bottom:1.2mm}.h span{font-size:2.3mm}
-.s{margin-bottom:.8mm}.s i{display:block;font-style:normal;color:${color};font-size:1.9mm;padding-left:2.5mm}
-.bot{display:flex;gap:2mm;margin-top:1mm}.qr{width:15mm;height:15mm}.qr svg{width:15mm;height:15mm}.tx{font-size:2mm;line-height:1.3}.tx i{display:block;font-style:normal;color:${color}}
-.pw{display:flex;align-items:center;gap:1mm;color:#5b6475;font-size:1.8mm;margin-top:.6mm}.pw img{width:4.4mm;height:4.6mm}
-.r{width:60mm;padding:3mm 5mm 0 2mm}.lab{background:${color};color:#fff;text-align:center;font-weight:700;font-size:3.5mm;border-radius:1.5mm;padding:1mm 0;margin-top:2mm}
-.val{background:#fff6e5;border:.3mm solid #e9d7b0;color:#d0202a;text-align:center;font:700 5.2mm/1 'Roboto Mono',ui-monospace,monospace;padding:2.6mm 0;letter-spacing:.4mm}
-@media screen{body{background:#888}.page{background:#fff;margin:6mm auto;box-shadow:0 2px 10px #0004}}`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(S.house.name)} join cards</title><style>${css}</style></head><body>${pages.join('')}<script>addEventListener('load',()=>setTimeout(()=>print(),600))<\/script></body></html>`;
-  const w = window.open('', '_blank');
-  if (!w) return toast('Allow pop-ups for One House to print the cards.', true);
-  w.document.open(); w.document.write(html); w.document.close();
+  for (let i = 0; i < list.length; i += 6) pages.push('<div class="jc-page">' + list.slice(i, i + 6).map(card).join('') + '</div>');
+  const css = `#cardsheet .jc-page,#cardsheet .jc-page *{box-sizing:border-box;margin:0;padding:0}#cardsheet .jc-page{font-family:Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#1b1f2a}
+#cardsheet .jc-page{width:210mm;height:297mm;page-break-after:always;overflow:hidden}#cardsheet .jc-card{height:49.5mm;display:flex;border-bottom:.3mm dashed #9aa3b2}#cardsheet .jc-card:last-child{border-bottom:0}
+#cardsheet .jc-l{width:70mm;background:${color};color:#fff;position:relative;border-right:2mm solid ${accent};display:flex;flex-direction:column;padding:4mm 4mm 0}
+#cardsheet .jc-top{display:flex;gap:2.5mm}#cardsheet .jc-lg{width:25mm;height:22mm;background:#fff;border-radius:3mm;display:flex;align-items:center;justify-content:center}#cardsheet .jc-lg img{max-width:23mm;max-height:20mm}
+#cardsheet .jc-oh{font-size:2.3mm;line-height:1.25}#cardsheet .jc-ohr{display:flex;gap:1.5mm;align-items:center;margin-bottom:2mm}#cardsheet .jc-ohr img{width:9mm;height:9mm;border-radius:2mm}#cardsheet .jc-ohr b{font-size:3.6mm;display:block}#cardsheet .jc-oh small{display:block;font-size:2.2mm;opacity:.9}#cardsheet .jc-pj{font-size:3.1mm;display:block}
+#cardsheet .jc-sn{font-weight:700;font-size:2.7mm;margin-top:3mm}#cardsheet .jc-nt{font-size:2.2mm;opacity:.9;min-height:3mm}#cardsheet .jc-cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
+#cardsheet .jc-m{flex:1;padding:2.5mm 3mm 0 4mm;font-size:2.15mm;color:#1b1f2a;line-height:1.2}#cardsheet .jc-h{color:${color};font-weight:700;font-size:3.4mm;margin-bottom:1.2mm}#cardsheet .jc-h span{font-size:2.3mm}
+#cardsheet .jc-s{margin-bottom:.8mm}#cardsheet .jc-s i{display:block;font-style:normal;color:${color};font-size:1.9mm;padding-left:2.5mm}
+#cardsheet .jc-bot{display:flex;gap:2mm;margin-top:1mm}#cardsheet .jc-qr{width:15mm;height:15mm}#cardsheet .jc-qr svg{width:15mm;height:15mm}#cardsheet .jc-tx{font-size:2mm;line-height:1.3}#cardsheet .jc-tx i{display:block;font-style:normal;color:${color}}
+#cardsheet .jc-pw{display:flex;align-items:center;gap:1mm;color:#5b6475;font-size:1.8mm;margin-top:.6mm}#cardsheet .jc-pw img{width:4.4mm;height:4.6mm}
+#cardsheet .jc-r{width:60mm;padding:3mm 5mm 0 2mm}#cardsheet .jc-lab{background:${color};color:#fff;text-align:center;font-weight:700;font-size:3.5mm;border-radius:1.5mm;padding:1mm 0;margin-top:2mm}
+#cardsheet .jc-val{background:#fff6e5;border:.3mm solid #e9d7b0;color:#d0202a;text-align:center;font:700 5.2mm/1 'Roboto Mono',ui-monospace,monospace;padding:2.6mm 0;letter-spacing:.4mm}
+#cardsheet .jc-page{background:#fff}`;
+  cardSheet(pages, css, list.length);
+}
+// 22 Dec 2026 (Imam): in the installed app the pop-up print page showed and then vanished. Now the cards open inside
+// One House and stay on screen, with Save PDF (to Downloads), Share PDF (WhatsApp, Drive, printer apps) and Print.
+async function cardSheet(pages, css, count) {
+  document.getElementById('cardsheet')?.remove();
+  const name = S.house.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-join-cards-' + new Date().toISOString().slice(0, 10) + '.pdf';
+  const style = h('style', {}, css + `
+#cardsheet{position:fixed;inset:0;z-index:9000;background:#6b6480;overflow:auto;-webkit-overflow-scrolling:touch}
+#cardsheet .jc-bar{position:sticky;top:0;z-index:2;background:#fff;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 2px 8px #0003}
+#cardsheet .jc-bar .btn{flex:1 1 30%;min-width:96px}#cardsheet .jc-msg{flex-basis:100%;font-size:13px;color:#4a4360}
+#cardsheet .jc-msg a{color:var(--p);font-weight:600}
+#cardsheet .jc-wrap{padding:8px 0 40px}#cardsheet .jc-page{width:210mm;height:297mm;overflow:hidden;margin:0 auto 10px;box-shadow:0 2px 10px #0005}
+@page{size:A4;margin:0}
+@media print{body.cardprint>*:not(#cardsheet){display:none!important}body.cardprint #cardsheet{position:static;overflow:visible;background:#fff}
+body.cardprint #cardsheet .jc-bar{display:none}body.cardprint #cardsheet .jc-wrap{padding:0;zoom:1!important}body.cardprint #cardsheet .jc-page{margin:0;box-shadow:none;page-break-after:always}}`);
+  const wrap = h('div', { class: 'jc-wrap' }); wrap.innerHTML = pages.join('');
+  const msg = h('div', { class: 'jc-msg' }, 'Making the PDF of ' + count + ' cards…');
+  const save = h('button', { class: 'btn', disabled: true }, '⬇️ Download A4 PDF');
+  const share = h('button', { class: 'btn ghost', disabled: true }, '📤 Share PDF');
+  const print = h('button', { class: 'btn ghost', onclick: () => { document.body.classList.add('cardprint'); try { window.print(); } finally { setTimeout(() => document.body.classList.remove('cardprint'), 1500); } } }, '🖨 Print');
+  const close = h('button', { class: 'link', onclick: () => { sheet.remove(); setTimeout(syncBack, 0); } }, '✕ Close');
+  const sheet = h('div', { id: 'cardsheet' }, style, h('div', { class: 'jc-bar' }, save, share, print, msg, close), wrap);
+  document.body.append(sheet);
+  const fit = () => { wrap.style.zoom = Math.min(1, (innerWidth - 12) / (210 * 96 / 25.4)); };
+  fit(); addEventListener('resize', fit);
+  await new Promise(r => setTimeout(r, 300));
+  let file = null, url = '';
+  try {
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/+esm'), import('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm')]);
+    await Promise.all([...wrap.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const all = [...wrap.querySelectorAll('.jc-page')];
+    wrap.style.zoom = 1;
+    for (let i = 0; i < all.length; i++) {
+      msg.textContent = 'Making the PDF: page ' + (i + 1) + ' of ' + all.length + '…';
+      const cv = await html2canvas(all[i], { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+    }
+    fit();
+    const blob = pdf.output('blob');
+    file = new File([blob], name, { type: 'application/pdf' });
+    url = URL.createObjectURL(blob);
+  } catch (e) { fit(); msg.textContent = 'The PDF could not be made (' + (e.message || 'no internet?') + '). Use Print, then choose "Save as PDF".'; return; }
+  const download = () => { const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); };
+  save.disabled = false; save.onclick = () => { download(); msg.replaceChildren('Saved to Downloads as ' + name + '. ', h('a', { href: url, download: name }, 'Download it again')); };
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  share.disabled = !canShare; if (!canShare) share.title = 'This phone cannot share files from One House';
+  share.onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work. Use Download A4 PDF.', true); } };
+  msg.replaceChildren('PDF ready: ' + count + ' cards on ' + Math.ceil(count / 6) + ' A4 pages. It holds the PINs, so keep it private. ', h('a', { href: url, download: name }, 'Download it again'));
 }
 async function tabJoinCards() {
   if (!S.cardMaster) throw new Error('Join cards are kept by AHLIY IMAM Software Solutions.');
