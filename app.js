@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=57';
+import * as OH from './onehouse-core.js?v=58';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1272,7 +1272,7 @@ async function tabChats() {
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
-  const body = [houseBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), await joinWaitBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab ext', 'aria-label': 'Members: start a chat', title: 'Members', onclick: newChatForm }, h('span', { 'aria-hidden': 'true' }, '👥'), 'Members'));
   return frame(S.house.name, null, body);
@@ -2770,6 +2770,14 @@ async function addChildBanner() {                                // a parent who
   const kids = await OH.myChildren().catch(() => null);
   if (!kids || kids.length) return null;
   return h('button', { class: 'banner b-warn tapline', onclick: () => go('children') }, '👪 Add your child: tap and type the last 4 digits of the admission number.');
+}
+async function joinWaitBanner() {                               // admins: people waiting to be approved (22 Dec 2026, Imam)
+  if (!isAdmin()) return null;
+  const list = await OH.listJoinRequests(S.house.id).catch(() => []);
+  const n = list.length; if (!n) return null;
+  const t = list.filter(r => r.role === 'teacher').length, p = n - t;
+  const who = [t ? t + (t === 1 ? ' teacher' : ' teachers') : '', p ? p + (p === 1 ? ' parent' : ' parents') : ''].filter(Boolean).join(' and ');
+  return h('button', { class: 'banner b-warn bbtn', onclick: () => go('members') }, '🔔 ' + who + (n === 1 ? ' is' : ' are') + ' waiting for your approval. Tap to approve.');
 }
 async function childLinkBanner() {                               // admins: parents waiting for a child tick
   if (!isAdmin()) return null;
