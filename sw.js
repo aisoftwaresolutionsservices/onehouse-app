@@ -1,7 +1,7 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v61';
-const SHELL = ['./', './index.html', './app.js', './app.js?v=61', './splash.js?v=61', './onehouse-core.js?v=61', './config.js', './manifest.webmanifest',
+const CACHE = 'onehouse-v62';
+const SHELL = ['./', './index.html', './app.js', './app.js?v=62', './splash.js?v=62', './onehouse-core.js?v=62', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/apple-touch-icon.png', './icons/maskable-192.png', './icons/maskable-512.png', './img/minhaj-logo.webp', './img/fadraf-logo.webp', './img/ais-logo-264.webp'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });   // 'reload' skips the browser's old copies
@@ -24,8 +24,8 @@ self.addEventListener('push', e => {
   e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'One House', {
     body: d.body || 'You have a new message', icon: './icons/icon-192.png', badge: './icons/icon-192.png',
     tag: d.tag || 'onehouse', renotify: true, silent: false,         // never silent: the phone plays its alert sound
-    requireInteraction: !!d.call,                                   // a call alert stays until tapped
-    vibrate: d.call ? [600, 300, 600, 300, 600, 300, 600] : [200, 100, 200], timestamp: Date.now(), data: { chat: d.chat || '', open: d.open === 'members' ? 'members' : '' }
+    requireInteraction: !!d.call || d.open === 'members',          // a call or an approval alert stays until tapped (22 Dec 2026)
+    vibrate: d.call ? [600, 300, 600, 300, 600, 300, 600] : d.open === 'members' ? [400, 200, 400, 200, 400] : [200, 100, 200], timestamp: Date.now(), data: { chat: d.chat || '', open: d.open === 'members' ? 'members' : '' }
   }), delivered(d)]));
 });
 // The alert reached this phone: tell One House, so the sender sees two ticks (18 Dec 2026). The note is
