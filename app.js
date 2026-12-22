@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=62';
+import * as OH from './onehouse-core.js?v=63';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1117,7 +1117,7 @@ h1,h3{font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-weig
 .mtabs button{flex:none;border:0;border-radius:18px;padding:8px 14px;background:var(--soft);color:var(--ink);font:500 14px Roboto,system-ui,sans-serif}
 .mtabs button[aria-selected="true"]{background:var(--p);color:#fff}
 .cv-dir{font-size:13px;opacity:.85;letter-spacing:.3px;margin-bottom:6px}
-input.find.inline{width:100%;height:44px;border:1px solid var(--line);border-radius:22px;padding:0 16px;margin:4px 0 8px;background:var(--soft);color:var(--ink);font:16px Roboto,system-ui,sans-serif}`;
+input.find.inline{width:100%;height:44px;border:1px solid #cfc6ea;border-radius:22px;padding:0 16px;margin:4px 0 8px;background:#fff;color:#1b1430;font:16px Roboto,system-ui,sans-serif}`;
   document.head.append(st);
 })();
 
