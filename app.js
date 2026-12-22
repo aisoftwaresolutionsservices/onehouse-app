@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=71';
+import * as OH from './onehouse-core.js?v=72';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -113,7 +113,7 @@ const isParent = () => S.me?.role === 'parent';
 const isGroupAdmin = c => !!c && c.kind === 'group' && (isAdmin() || (!!c.class_name && c.class_master === S.me?.user_id && !isParent()));
 const person = id => S.members.get(id) || S.groupPeople?.get(id);   // names inside an open group too
 // How a person is shown: names only. Staff also see which child a parent belongs to.
-const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of ' + S.kids.get(p.user_id) : (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : '');
+const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of ' + S.kids.get(p.user_id) : (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : '') + (p.staff_id ? ' · Staff ID ' + p.staff_id : '');
 const chatName = c => c.kind === 'direct' ? (c.name.split(' and ').find(n => n !== S.me?.display_name) || c.name) : c.name;
 const root = () => $('#app');
 function show(...nodes) {
@@ -588,20 +588,26 @@ function screenCode(card) {
   if (card?.pin) pin.value = card.pin;
   // 20 Dec 2026, Imam: joining made simple. Card number, PIN and name on one screen, one Join button.
   const name = h('input', { maxlength: '80', autocomplete: 'name', placeholder: 'e.g. Abubakar Musa Ibrahim', 'aria-label': 'Your full name', value: card?.name || '' });
+  // 22 Dec 2026 (Imam): a staff card (1S) also asks for the Staff ID the school gave
+  const staffId = h('input', { maxlength: '30', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'e.g. STAFF/004', 'aria-label': 'Your Staff ID' });
+  const staffBox = h('label', { class: 'fl', hidden: true }, 'Your Staff ID', staffId);
+  const staffShow = () => { staffBox.hidden = !/^1S/i.test(dsn.value.trim()); };
+  dsn.addEventListener('input', staffShow); staffShow();
   if (!name.value) OH.currentUser().then(u => { if (!name.value) name.value = u?.user_metadata?.full_name || ''; }).catch(() => {});
   const check = h('button', { class: 'btn wide', onclick: () => busy(check, async () => {
     const d = dsn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p = pin.value.replace(/\D/g, '');
-    if (!p && d.length === 10 && !/^1H\d+$/.test(d)) {                    // a personal code from step 22
+    if (!p && d.length === 10 && !/^1[HS]\d+$/.test(d)) {                    // a personal code from step 22
       const r = await OH.invitePeek(d);
       return show(screenCode(r?.ok ? { code: d, ...r } : { ok: false, message: r?.message, dsn: '' }));
     }
-    if (!/^1H\d{4,}$/.test(d)) throw new Error('The DSN starts with 1H, then the serial number, like 1H00123.');
+    if (!/^1[HS]\d{4,}$/.test(d)) throw new Error('The DSN starts with 1H (parents) or 1S (staff), then the serial number, like 1H00123.');
+    if (/^1S/.test(d) && staffId.value.trim().length < 2) throw new Error('Please type your Staff ID, as the school gave it to you.');
     if (p.length !== 10) throw new Error('The PIN has 10 numbers. Check your card.');
     if (name.value.trim().length < 3) throw new Error('Please type your full name.');
     const r = await OH.cardPeek(d, p);
     if (!r?.ok) return show(screenCode({ ok: false, message: r?.message, dsn: d, name: name.value }));
     if (r.already) return show(screenCode({ ok: false, message: 'You are already in ' + r.house_name + '. Keep this card for someone else.', dsn: '' }));
-    const j = await OH.cardClaim(d, p, name.value.trim());
+    const j = await OH.cardClaim(d, p, name.value.trim(), /^1S/.test(d) ? staffId.value.trim() : null);
     if (!j?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: j?.message, dsn: d, name: name.value })); }
     OH.forgetCardDsn(); localStorage.setItem('onehouse-consent', new Date().toISOString());
     if (j.house_id) localStorage.setItem('onehouse-house', j.house_id);
@@ -616,16 +622,18 @@ function screenCode(card) {
     card?.message ? h('p', { class: 'banner b-bad', role: 'alert' }, card.message) : null,
     h('p', { class: 'lead' }, 'Type the DSN and PIN from your card, check your name, then tap Join. The school approves you, then you are in.'),
     h('label', { class: 'fl codefl' }, 'DSN', dsn), h('label', { class: 'fl codefl' }, 'PIN', pin),
-    h('label', { class: 'fl' }, 'Your full name', name), check,
+    h('label', { class: 'fl' }, 'Your full name', name), staffBox, check,
     h('p', { class: 'note' }, 'The school sees your name, your Gmail and the messages you send. One House keeps no phone numbers.'),
-    h('p', { class: 'note' }, CARDS_ONLY ? 'No card? Get a One House card (DSN and PIN) from your school. One card for each parent, not for each child.' : 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
+    h('p', { class: 'note' }, CARDS_ONLY ? 'No card? Get a One House card (DSN and PIN) from your school. One card for each parent, not for each child. Staff get a staff card (1S).' : 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
     back, out, fromBrand());
 }
 function screenCardJoin(card, back, out) {
   const name = h('input', { maxlength: '80', autocomplete: 'name', placeholder: 'e.g. Abubakar Musa Ibrahim', 'aria-label': 'Your full name' });
+  const staffId = h('input', { maxlength: '30', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'e.g. STAFF/004', 'aria-label': 'Your Staff ID' });
   const join = h('button', { class: 'btn wide', onclick: () => busy(join, async () => {
     if (name.value.trim().length < 3) throw new Error('Please type your full name.');
-    const r = await OH.cardClaim(card.dsn, card.pin, name.value.trim());
+    if (card.role === 'teacher' && staffId.value.trim().length < 2) throw new Error('Please type your Staff ID, as the school gave it to you.');
+    const r = await OH.cardClaim(card.dsn, card.pin, name.value.trim(), card.role === 'teacher' ? staffId.value.trim() : null);
     if (!r?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: r?.message, dsn: card.dsn })); }
     OH.forgetCardDsn();
     if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
@@ -635,8 +643,8 @@ function screenCardJoin(card, back, out) {
   }) }, 'Join ' + card.house_name);
   return h('main', { class: 'center' }, houseLogo(card, 'big-logo'),
     h('h1', {}, 'Welcome to ' + card.house_name),
-    h('p', { class: 'lead' }, card.role === 'teacher' ? 'This card adds you as a teacher.' : 'This card adds you as a parent. After joining, you add each child with the last 4 digits of their admission number.'),
-    h('label', { class: 'fl' }, 'Your full name', name),
+    h('p', { class: 'lead' }, card.role === 'teacher' ? 'This staff card adds you as a teacher. Type your full name and the Staff ID the school gave you.' : 'This card adds you as a parent. After joining, you add each child with the last 4 digits of their admission number.'),
+    h('label', { class: 'fl' }, 'Your full name', name), card.role === 'teacher' ? h('label', { class: 'fl' }, 'Your Staff ID', staffId) : null,
     h('p', { class: 'note' }, 'The school sees this name. After you join, the card works only for this Gmail.'),
     join, back, out, fromBrand());
 }
@@ -1853,6 +1861,7 @@ async function tabMembers() {
       else acts.append(h('button', { class: 'link', onclick: () => memberAct(`Lift the suspension for ${p.display_name}?`, 'Lift suspension', () => OH.unfreeze(S.house.id, p.user_id), false) }, 'Lift suspension'));
       acts.append(h('button', { class: 'link danger', onclick: () => memberAct(`Remove ${p.display_name} from ${S.house.name}? To come back they need a new invite.`, 'Remove', () => OH.removeMember(S.house.id, p.user_id)) }, 'Remove'));
     }
+    if (p.role !== 'parent' && p.role !== 'owner') acts.append(h('button', { class: 'link', onclick: () => staffIdForm(p) }, p.staff_id ? 'Change Staff ID' : 'Add Staff ID'));
     if (p.photo_path && p.user_id !== S.me.user_id) acts.append(h('button', { class: 'link', onclick: () => memberAct(`Ask ${p.display_name} for a new photo? Their photo is removed, and One House asks them for a clear photo of their own face the next time they open it. It is noted in the security log.`, 'Ask for new photo', () => OH.adminRemovePhoto(S.house.id, p.user_id)) }, 'Ask for a new photo'));
     const av = avatar(p, null, { bg: 'var(--p)' });
     if (p.photo_path) av.addEventListener('click', async () => { const u = await OH.photoLink(p.photo_path).catch(() => null); if (u) viewPhoto(u, p.display_name, 'image/jpeg'); });
@@ -1880,24 +1889,34 @@ async function tabMembers() {
     invites.length ? h('h3', {}, 'Invites waiting') : null, inv,
     h('h3', {}, 'In the house'), rows]);
 }
+// Staff ID (22 Dec 2026, Imam): staff type it when they join with a staff card; admins can add or change it here.
+function staffIdForm(p) {
+  const box = h('input', { maxlength: '30', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'e.g. STAFF/004', value: p.staff_id || '' });
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    await OH.setStaffId(S.house.id, p.user_id, box.value.trim());
+    toast('Staff ID saved'); go('members');
+  }) }, 'Save');
+  show(...frame('Staff ID', p.display_name, [h('label', { class: 'fl' }, 'Staff ID', box),
+    h('p', { class: 'note' }, 'As the school writes it, like STAFF/004. Each Staff ID belongs to one person. Leave it empty to remove it.'), save], () => go('members')));
+}
 // ---------- Printed join cards: DSN + PIN (19 Dec 2026) ----------
 function joinCardsCard(jc) {
   const open = jc.filter(c => c.status === 'open').length, used = jc.filter(c => c.status === 'used').length;
   return h('div', { class: 'card' }, h('h3', {}, 'Join cards (DSN and PIN)'),
-    h('p', { class: 'note' }, 'Print one card for each parent (not for each child). They sign in with any Gmail and type the DSN and PIN; you approve them. Then they add each child by the last 4 digits of the admission number, and you confirm each child.'),
+    h('p', { class: 'note' }, 'Parent cards (1H): one for each parent, not each child. They add each child by the last 4 digits of the admission number. Staff cards (1S): one for each staff member; they also type their Staff ID. The school approves everyone.'),
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     jc.length ? h('button', { class: 'btn ghost wide', onclick: () => go('joincards') }, `See the cards (${open} unused, ${used} used)`) : null);
 }
 function makeCardsForm() {
   const n = h('input', { type: 'number', min: '1', max: '500', value: '6', inputmode: 'numeric' });
-  const role = h('select', {}, h('option', { value: 'parent' }, 'Parent cards'), h('option', { value: 'teacher' }, 'Teacher cards'));
+  const role = h('select', {}, h('option', { value: 'parent' }, 'Parent cards (1H)'), h('option', { value: 'teacher' }, 'Staff cards (1S)'));
   const make = h('button', { class: 'btn', onclick: () => busy(make, async () => {
     const k = parseInt(n.value, 10);
     if (!(k >= 1 && k <= 500)) throw new Error('Make between 1 and 500 cards at a time.');
-    if (role.value === 'teacher' && !await ask('Teacher cards let the holder into the Staff room. Give them only to your teachers. Make them?', 'Make teacher cards')) return;
+    if (role.value === 'teacher' && !await ask('Staff cards let the holder into the Staff room. Give them only to your staff. Make them?', 'Make staff cards')) return;
     const made = await OH.cardsMake(S.house.id, k, role.value);
     await go('joincards');                                         // 22 Dec 2026 (Imam): make, then straight to the A4 PDF download
-    await printCards(made, true);
+    await printCards(made.map(c => ({ ...c, role: role.value })), true);
   }) }, 'Make the cards and get the A4 PDF');
   show(...frame('Make join cards', S.house.name, [
     h('label', { class: 'fl' }, 'How many cards', n), h('label', { class: 'fl' }, 'Kind', role),
@@ -1922,7 +1941,15 @@ async function printCards(list, asked = false) {
     ['2. Continue with Google (any Gmail of yours)', 'Shiga da Gmail ɗinka'],
     ['3. Type the DSN and PIN, then your full name', 'Rubuta DSN da PIN, sai cikakken sunanka'],
     ['4. Add each child: last 4 digits of admission no.', 'Saka kowane yaro: lambobi 4 na ƙarshen admission']];
-  const card = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">PARENT JOIN CARD</b><small>Katin shiga na iyaye</small></div></div>
+  // 22 Dec 2026 (Imam): staff cards (1S) say STAFF and ask for the Staff ID instead of the children
+  const staffSteps = [steps[0], steps[1], ['3. Type the DSN, PIN, your full name and Staff ID', 'Rubuta DSN, PIN, cikakken sunanka da Staff ID'],
+    ['4. Wait for the school to approve you', 'Jira makaranta ta amince da kai']];
+  const card = c => c.role === 'teacher' || /^1S/.test(c.dsn) ? staffCard(c) : parentCard(c);
+  const staffCard = c => parentCard(c).replace('PARENT JOIN CARD', 'STAFF JOIN CARD').replace('Katin shiga na iyaye', "Katin shiga na ma'aikata")
+    .replace(steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join(''), staffSteps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join(''))
+    .replace('<b>One card = one parent. Works once.</b><div>Admission no. is on your child&#39;s result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i>', '<b>One card = one staff member. Works once.</b><div>Your Staff ID is on your school staff list.</div><i>Staff ID ɗinka yana jerin ma&#39;aikatan makaranta.</i>')
+    .replace("One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i>", "One card = one staff member. Works once.</b><div>Your Staff ID is on your school staff list.</div><i>Staff ID ɗinka yana jerin ma'aikatan makaranta.</i>");
+  const parentCard = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">PARENT JOIN CARD</b><small>Katin shiga na iyaye</small></div></div>
 <div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
 <div class="jc-m"><div class="jc-h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
 <div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
@@ -2001,15 +2028,16 @@ async function tabJoinCards() {
   const search = h('input', { placeholder: 'Search DSN or name', 'aria-label': 'Search' });
   const list = h('div', {});
   const row = c => h('div', { class: 'row' + (c.status === 'cancelled' ? ' dim' : '') },
-    h('span', { class: 'av', style: 'background:' + (c.status === 'used' ? 'var(--ok, #1fa855)' : 'var(--p)') + ';color:#fff' }, c.status === 'used' ? '✓' : c.role === 'teacher' ? 'T' : 'P'),
+    h('span', { class: 'av', style: 'background:' + (c.status === 'used' ? 'var(--ok, #1fa855)' : c.role === 'teacher' ? 'var(--gold)' : 'var(--p)') + ';color:#fff' }, c.status === 'used' ? '✓' : c.role === 'teacher' ? 'S' : 'P'),
     h('span', { class: 'grow' }, h('span', { class: 'n mono' }, c.dsn + '   PIN ' + c.pin),
-      h('span', { class: 'l' }, c.status === 'used' ? 'Used by ' + c.used_name + ' (' + c.used_email + ') on ' + dayOf(c.used_at) : c.status === 'open' ? (c.role === 'teacher' ? 'Teacher card' : 'Parent card') + ' · not used yet' : c.status === 'held' ? 'Waiting for your approval: ' + c.used_name + ' (' + c.used_email + ')' : 'Cancelled')),
+      h('span', { class: 'l' }, c.status === 'used' ? 'Used by ' + c.used_name + ' (' + c.used_email + ') on ' + dayOf(c.used_at) : c.status === 'open' ? (c.role === 'teacher' ? 'Staff card' : 'Parent card') + ' · not used yet' : c.status === 'held' ? 'Waiting for your approval: ' + c.used_name + ' (' + c.used_email + ')' : 'Cancelled')),
     c.status === 'open' ? h('div', { class: 'macts' }, h('button', { class: 'link', onclick: () => printCards([c], true) }, 'Reprint'), h('button', { class: 'link danger', onclick: () => memberActTo(`Cancel card ${c.dsn}? Nobody can join with it any more.`, 'Cancel card', () => OH.cardCancel(c.id), 'joincards') }, 'Cancel')) : null);
   const draw = () => { const q = search.value.trim().toLowerCase(); list.replaceChildren(...jc.filter(c => !q || (c.dsn + ' ' + (c.used_name || '')).toLowerCase().includes(q)).slice(0, 300).map(row)); };
   search.addEventListener('input', draw); draw();
   const unused = jc.filter(c => c.status === 'open');
   // 22 Dec 2026 (Imam): print a range of cards, From DSN to To DSN. Type the number only (1002) or the whole DSN (1H01002).
-  const dnum = t => parseInt(String(t || '').replace(/^\s*1h/i, '').replace(/\D/g, ''), 10);
+  const dnum = t => parseInt(String(t || '').replace(/^\s*1[hs]/i, '').replace(/\D/g, ''), 10);
+  const kind = h('select', { 'aria-label': 'Kind of card' }, h('option', { value: 'parent' }, 'Parent cards (1H)'), h('option', { value: 'teacher' }, 'Staff cards (1S)'));
   const nums = unused.map(c => dnum(c.dsn)).filter(n => n >= 0);
   const from = h('input', { inputmode: 'numeric', placeholder: nums.length ? String(Math.min(...nums)) : 'e.g. 1', 'aria-label': 'From DSN' });
   const to = h('input', { inputmode: 'numeric', placeholder: nums.length ? String(Math.max(...nums)) : 'e.g. 20', 'aria-label': 'To DSN' });
@@ -2017,7 +2045,7 @@ async function tabJoinCards() {
     let a = dnum(from.value || from.placeholder), b = dnum(to.value || to.placeholder);
     if (!(a >= 0) || !(b >= 0)) throw new Error('Type the From and To DSN numbers, like 1 and 20.');
     if (a > b) [a, b] = [b, a];
-    const inRange = jc.filter(c => { const n = dnum(c.dsn); return n >= a && n <= b; });
+    const inRange = jc.filter(c => { const n = dnum(c.dsn); return c.role === kind.value && n >= a && n <= b; });
     const pick = inRange.filter(c => c.status === 'open'), skipped = inRange.length - pick.length;
     if (!pick.length) throw new Error('No unused cards from ' + a + ' to ' + b + (skipped ? ' (' + skipped + ' already used or cancelled).' : '.'));
     if (pick.length > 300) throw new Error('That is ' + pick.length + ' cards. Print 300 or fewer at a time.');
@@ -2026,10 +2054,10 @@ async function tabJoinCards() {
   }) }, 'Get the A4 PDF for this range');
   const rangeCard = h('div', { class: 'card' }, h('h3', {}, 'Print by DSN range'),
     h('div', { class: 'acts', style: 'justify-content:flex-start;flex-wrap:nowrap' }, h('label', { class: 'fl', style: 'flex:1' }, 'From DSN', from), h('label', { class: 'fl', style: 'flex:1' }, 'To DSN', to)),
-    h('p', { class: 'note' }, 'Type the number only, like 1 to 20 for 1H00001 to 1H00020. Only unused cards are printed.'), rangeBtn);
+    h('label', { class: 'fl' }, 'Kind', kind), h('p', { class: 'note' }, 'Type the number only, like 1 to 20 for 1H00001 to 1H00020. Only unused cards of the kind you pick are printed.'), rangeBtn);
   return frame('Join cards', unused.length + ' unused', [
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
-    unused.length ? h('button', { class: 'btn ghost wide', onclick: () => printCards(unused) }, 'Print unused cards (' + unused.length + ')') : null,
+    ...[['parent', 'Print unused parent cards'], ['teacher', 'Print unused staff cards']].map(([r, t]) => { const u = unused.filter(c => c.role === r); return u.length ? h('button', { class: 'btn ghost wide', onclick: () => printCards(u) }, t + ' (' + u.length + ')') : null; }),
     unused.length ? rangeCard : null,
     h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. To print one card again, search its DSN and tap Reprint. Cancel a card that may be in the wrong hands.'),
     search, list], () => go('joining'));

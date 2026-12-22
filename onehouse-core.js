@@ -164,7 +164,7 @@ const DSN_KEY = 'onehouse-dsn';
 const cleanDsn = d => (d || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export function rememberCardDsn() {                          // the card's QR opens One House with ?dsn=1H00001
   const d = cleanDsn(new URLSearchParams(location.search).get('dsn'));
-  if (/^1H\d{4,}$/.test(d)) { localStorage.setItem(DSN_KEY, d); history.replaceState(null, '', location.pathname); }
+  if (/^1[HS]\d{4,}$/.test(d)) { localStorage.setItem(DSN_KEY, d); history.replaceState(null, '', location.pathname); }
   return cardDsn();
 }
 export const cardDsn = () => localStorage.getItem(DSN_KEY);
@@ -172,8 +172,8 @@ export const forgetCardDsn = () => localStorage.removeItem(DSN_KEY);
 export async function cardPeek(dsn, pin) {
   const { data, error } = await sb.rpc('jcard_peek', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, '') }); fail(error); return data;
 }
-export async function cardClaim(dsn, pin, fullName) {
-  const { data, error } = await sb.rpc('jcard_claim', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, ''), p_full_name: fullName }); fail(error); return data;
+export async function cardClaim(dsn, pin, fullName, staffId = null) {      // staff cards (1S) also need the Staff ID (22 Dec 2026)
+  const { data, error } = await sb.rpc('jcard_claim', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, ''), p_full_name: fullName, p_staff_id: staffId || null }); fail(error); return data;
 }
 export async function cardsMake(houseId, howMany, role = 'parent') {
   const { data, error } = await sb.rpc('jcard_make', { h: houseId, how_many: howMany, p_role: role }); fail(error); return data || [];
@@ -224,7 +224,7 @@ export async function house(houseId) {                        // fresh copy (loc
 export async function myMembership(houseId) {
   const me = await currentUser();
   const { data, error } = await sb.from('house_members')
-    .select('user_id, display_name, role, title, status, photo_path').eq('house_id', houseId).eq('user_id', me.id).single();
+    .select('user_id, display_name, role, title, status, photo_path, staff_id').eq('house_id', houseId).eq('user_id', me.id).single();
   fail(error); return data;
 }
 export const isAdminRole = role => role === 'owner' || role === 'admin';
@@ -838,7 +838,8 @@ export async function listMembers(houseId) {
     .neq('status', 'removed').order('display_name');
   fail(error); return data;
 }
-export const listStaff = listMembers;                         // older name, kept for the guide
+export const listStaff = listMembers;
+export const setStaffId = (h, u, sid) => rpcOrFail('set_staff_id', { h, u, sid });                         // older name, kept for the guide
 async function rpcOrFail(name, args) { const { error } = await sb.rpc(name, args); fail(error); }
 // The screens ask "are you sure" BEFORE calling these (agreed: a check before disabling).
 export const freeze       = (h, u) => rpcOrFail('set_member_status', { h, u, new_status: 'frozen' });
