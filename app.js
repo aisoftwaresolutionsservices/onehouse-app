@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=70';
+import * as OH from './onehouse-core.js?v=71';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1941,7 +1941,8 @@ async function printCards(list, asked = false) {
 #cardsheet .jc-pw{display:flex;align-items:center;gap:1mm;color:#5b6475;font-size:1.8mm;margin-top:.6mm}#cardsheet .jc-pw img{width:4.4mm;height:4.6mm}
 #cardsheet .jc-r{width:60mm;padding:3mm 5mm 0 2mm}#cardsheet .jc-lab{background:${color};color:#fff;text-align:center;font-weight:700;font-size:3.5mm;border-radius:1.5mm;padding:1mm 0;margin-top:2mm}
 #cardsheet .jc-val{background:#fff6e5;border:.3mm solid #e9d7b0;color:#d0202a;text-align:center;font:700 5.2mm/1 'Roboto Mono',ui-monospace,monospace;padding:2.6mm 0;letter-spacing:.4mm}
-#cardsheet .jc-page{background:#fff}`;
+#cardsheet .jc-page{background:#fff}
+#cardsheet .jc-m{border-left:.35mm dashed #8a93a5}#cardsheet .jc-r{border-left:.35mm dashed #8a93a5}`;   // 22 Dec 2026 (Imam): tri-fold lines like his e-PIN cards; DSN/PIN panel folds inside
   cardSheet(pages, css, list.length);
 }
 // 22 Dec 2026 (Imam): in the installed app the pop-up print page showed and then vanished. Now the cards open inside
