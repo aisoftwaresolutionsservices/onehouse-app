@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=69';
+import * as OH from './onehouse-core.js?v=70';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -2007,9 +2007,29 @@ async function tabJoinCards() {
   const draw = () => { const q = search.value.trim().toLowerCase(); list.replaceChildren(...jc.filter(c => !q || (c.dsn + ' ' + (c.used_name || '')).toLowerCase().includes(q)).slice(0, 300).map(row)); };
   search.addEventListener('input', draw); draw();
   const unused = jc.filter(c => c.status === 'open');
+  // 22 Dec 2026 (Imam): print a range of cards, From DSN to To DSN. Type the number only (1002) or the whole DSN (1H01002).
+  const dnum = t => parseInt(String(t || '').replace(/^\s*1h/i, '').replace(/\D/g, ''), 10);
+  const nums = unused.map(c => dnum(c.dsn)).filter(n => n >= 0);
+  const from = h('input', { inputmode: 'numeric', placeholder: nums.length ? String(Math.min(...nums)) : 'e.g. 1', 'aria-label': 'From DSN' });
+  const to = h('input', { inputmode: 'numeric', placeholder: nums.length ? String(Math.max(...nums)) : 'e.g. 20', 'aria-label': 'To DSN' });
+  const rangeBtn = h('button', { class: 'btn wide', onclick: () => busy(rangeBtn, async () => {
+    let a = dnum(from.value || from.placeholder), b = dnum(to.value || to.placeholder);
+    if (!(a >= 0) || !(b >= 0)) throw new Error('Type the From and To DSN numbers, like 1 and 20.');
+    if (a > b) [a, b] = [b, a];
+    const inRange = jc.filter(c => { const n = dnum(c.dsn); return n >= a && n <= b; });
+    const pick = inRange.filter(c => c.status === 'open'), skipped = inRange.length - pick.length;
+    if (!pick.length) throw new Error('No unused cards from ' + a + ' to ' + b + (skipped ? ' (' + skipped + ' already used or cancelled).' : '.'));
+    if (pick.length > 300) throw new Error('That is ' + pick.length + ' cards. Print 300 or fewer at a time.');
+    if (skipped) toast(skipped + ' cards in that range are used or cancelled, so they are left out.');
+    await printCards(pick, true);
+  }) }, 'Get the A4 PDF for this range');
+  const rangeCard = h('div', { class: 'card' }, h('h3', {}, 'Print by DSN range'),
+    h('div', { class: 'acts', style: 'justify-content:flex-start;flex-wrap:nowrap' }, h('label', { class: 'fl', style: 'flex:1' }, 'From DSN', from), h('label', { class: 'fl', style: 'flex:1' }, 'To DSN', to)),
+    h('p', { class: 'note' }, 'Type the number only, like 1 to 20 for 1H00001 to 1H00020. Only unused cards are printed.'), rangeBtn);
   return frame('Join cards', unused.length + ' unused', [
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     unused.length ? h('button', { class: 'btn ghost wide', onclick: () => printCards(unused) }, 'Print unused cards (' + unused.length + ')') : null,
+    unused.length ? rangeCard : null,
     h('p', { class: 'note', style: 'padding:4px 8px' }, 'Keep this list private: anyone with a DSN and its PIN can join. To print one card again, search its DSN and tap Reprint. Cancel a card that may be in the wrong hands.'),
     search, list], () => go('joining'));
 }
