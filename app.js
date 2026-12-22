@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=55';
+import * as OH from './onehouse-core.js?v=56';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -394,25 +394,10 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installOffer 
 addEventListener('appinstalled', () => { installOffer = null; refreshInstall(); toast('One House is now on your home screen.'); });
 function refreshInstall() { document.querySelectorAll('.install-slot').forEach(fillInstall); }
 function installButton() { const slot = h('div', { class: 'install-slot' }); fillInstall(slot); return slot; }
-function fillInstall(slot) {
-  slot.replaceChildren();
+function fillInstall(slot) {                                     // 22 Dec 2026 (Imam): the button always shows until
+  slot.replaceChildren();                                         // One House is opened as the installed app itself
   if (installed()) return;
-  installOffer = installOffer || window.__ohInstall || null;
-  if (onPhoneAlready && !installOffer) {
-    slot.append(h('p', { class: 'banner b-info install-note' }, '✅ One House is already on this phone. Open it from the One House icon on your home screen.'));
-    return;
-  }
-  if (installOffer) {
-    const b = h('button', { class: 'btn install wide', onclick: async () => {
-      const offer = installOffer; if (!offer) return;
-      installOffer = null; window.__ohInstall = null; offer.prompt();
-      try { await offer.userChoice; } catch {}
-      refreshInstall();
-    } }, '⬇️ Install One House app');
-    slot.append(b);
-  } else if (onIphone() || onAndroid()) {
-    slot.append(h('button', { class: 'btn install wide', onclick: installHelp }, '⬇️ Put One House on your home screen'));
-  }
+  slot.append(h('button', { class: 'btn install wide', onclick: installFromMenu }, '⬇️ Install One House app'));
 }
 // Install help for phones where the browser gives no install offer (20 Dec 2026, Imam): the link opened inside
 // WhatsApp or another app, an iPhone, or a browser other than Chrome. Short steps for that phone.
@@ -697,7 +682,7 @@ function screenNeedPhoto() {
     h('button', { class: 'btn ghost wide', onclick: () => go('chats') }, 'Not now'));
 }
 function installLine() {                                        // small tap line on Chats until One House is installed
-  if (installed() || onPhoneAlready || localStorage.getItem('onehouse-install-hide')) return null;
+  if (installed() || localStorage.getItem('onehouse-install-hide')) return null;
   installOffer = installOffer || window.__ohInstall || null;
   if (!installOffer && !onIphone() && !onAndroid()) return null;
   return h('button', { class: 'banner b-info tapline', onclick: e => { const line = e.currentTarget; if (installOffer) installNow().then(() => { if (!installOffer) line.remove(); }); else installHelp(); } },
