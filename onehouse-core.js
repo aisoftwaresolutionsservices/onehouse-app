@@ -217,7 +217,7 @@ export async function childLinkList(houseId) { const { data, error } = await sb.
 export async function childLinkDecide(id, approve) { const { data, error } = await sb.rpc('child_link_decide', { i: id, approve }); fail(error); return data; }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')
-    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked').eq('id', houseId).single();
+    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum').eq('id', houseId).single();
   fail(error); return data;
 }
 // My own membership in a house: role, title, status, photo.
@@ -232,7 +232,7 @@ export const isAdminRole = role => role === 'owner' || role === 'admin';
 // ---------- 3. Chats and messages ----------
 export async function listChats(houseId) {
   const { data, error } = await sb.from('conversations')
-    .select('id, name, kind, admins_only, class_name, class_master, created_at').eq('house_id', houseId).order('created_at');
+    .select('id, name, kind, admins_only, class_name, class_master, everyone, pta_chair, pta_secretary, created_at').eq('house_id', houseId).order('created_at');
   fail(error); return data;
 }
 
@@ -839,6 +839,9 @@ export async function listMembers(houseId) {
   fail(error); return data;
 }
 export const listStaff = listMembers;
+// PTA forum (23 Dec 2026, Imam): a paid add-on switched by the company Gmail; house admins pick the chairman and secretary
+export async function setPtaFeature(h, onOff) { const { data, error } = await sb.rpc('set_pta_feature', { h, on_off: onOff }); fail(error); return data; }
+export const setPtaOfficers = (c, chair, secretary) => rpcOrFail('set_pta_officers', { c, p_chair: chair || null, p_secretary: secretary || null });
 export const setStaffId = (h, u, sid) => rpcOrFail('set_staff_id', { h, u, sid });                         // older name, kept for the guide
 async function rpcOrFail(name, args) { const { error } = await sb.rpc(name, args); fail(error); }
 // The screens ask "are you sure" BEFORE calling these (agreed: a check before disabling).

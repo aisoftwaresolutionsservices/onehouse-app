@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=73';
+import * as OH from './onehouse-core.js?v=74';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -110,7 +110,8 @@ const S = { houses: [], house: null, me: null, members: new Map(), chats: [], un
 const isAdmin = () => OH.isAdminRole(S.me?.role);
 const isParent = () => S.me?.role === 'parent';
 // Class groups (18 Dec 2026, Imam): the class master runs the class group; school admins run every group.
-const isGroupAdmin = c => !!c && c.kind === 'group' && (isAdmin() || (!!c.class_name && c.class_master === S.me?.user_id && !isParent()));
+const isGroupAdmin = c => !!c && c.kind === 'group' && (isAdmin() || (!!c.class_name && c.class_master === S.me?.user_id && !isParent())
+  || (!!c.everyone && !!S.me && (c.pta_chair === S.me.user_id || c.pta_secretary === S.me.user_id)));   // PTA chairman and secretary run the PTA forum
 const person = id => S.members.get(id) || S.groupPeople?.get(id);   // names inside an open group too
 // How a person is shown: names only. Staff also see which child a parent belongs to.
 const labelFor = p => p.role === 'parent' && S.kids?.get(p.user_id) ? 'Parent of ' + S.kids.get(p.user_id) : (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : '') + (p.staff_id ? ' · Staff ID ' + p.staff_id : '');
@@ -1385,8 +1386,8 @@ async function openChat(c) {
   const why = state === 'expired' ? 'The subscription has ended, so the house is read-only. Old messages stay.'
             : !parentsApart ? 'The school speaks here and parents read. To reply, message the school privately from Chats.'
             : S.house.locked && !isAdmin() ? 'The school has locked the house for now. You can read, not post.'
-            : c.admins_only && !isGroupAdmin(c) && !isAdmin() && S.me.role !== 'bursar' ? (c.class_name ? 'Only the class master and the school admins can send here for now.' : 'Only the school admins post here.') : null;
-  const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : (c.admins_only ? 'Only admins can send' : c.class_name ? 'Class group · tap for info' : 'Group chat · tap for info');
+            : c.admins_only && !isGroupAdmin(c) && !isAdmin() && S.me.role !== 'bursar' ? (c.everyone ? 'The PTA forum is closed for now. Only the PTA chairman, the secretary and the school admins post. Everyone can still read.' : c.class_name ? 'Only the class master and the school admins can send here for now.' : 'Only the school admins post here.') : null;
+  const sub = c.kind === 'announcement' ? 'Official announcements' : c.kind === 'direct' ? 'Private chat' : c.everyone ? (c.admins_only ? 'PTA forum · closed, admins post · tap for info' : 'PTA forum · open to everyone · tap for info') : (c.admins_only ? 'Only admins can send' : c.class_name ? 'Class group · tap for info' : 'Group chat · tap for info');
   const [bar, main] = frame(chatName(c), sub, [state === 'grace' ? h('p', { class: 'banner b-warn' }, 'The subscription payment is late. Posting stops when the grace days end.') : null, list, h('div', { class: 'typing-row', 'aria-live': 'polite' })], () => go('chats'));
   main.classList.add('wm');                                       // the faint ais pattern behind the chat
   if (c.kind === 'group') {                                       // tap the name for group info, like WhatsApp
@@ -2243,34 +2244,60 @@ async function groupInfo(c) {
   const people = await OH.groupPeople(c.id).catch(e => { toast(e.message, true); return []; });
   const boss = isGroupAdmin(c);
   const master = people.find(p => p.is_master);
+  const nameOf = id => people.find(p => p.user_id === id)?.display_name;
   const head = h('div', { class: 'card' }, h('h3', {}, chatName(c)),
-    c.class_name ? h('p', {}, 'Class group for ', h('strong', {}, c.class_name), '. Class master: ', master ? h('strong', {}, master.display_name) : h('em', {}, 'not chosen yet')) : h('p', {}, 'Group chat'),
+    c.everyone ? h('p', {}, 'Everyone in the school is here, parents and staff. Chairman: ', h('strong', {}, nameOf(c.pta_chair) || 'not chosen'), '. Secretary: ', h('strong', {}, nameOf(c.pta_secretary) || 'not chosen'), '. They and the school admins open and close the forum.') : c.class_name ? h('p', {}, 'Class group for ', h('strong', {}, c.class_name), '. Class master: ', master ? h('strong', {}, master.display_name) : h('em', {}, 'not chosen yet')) : h('p', {}, 'Group chat'),
     h('p', { class: 'note' }, people.length + (people.length === 1 ? ' member' : ' members') + (c.admins_only ? ' · only admins can send' : ' · everyone can send')));
   const tools = [];
   if (boss) {
     const sw = h('button', { class: 'btn wide' + (c.admins_only ? '' : ' ghost'), onclick: async () => {
       const on = !c.admins_only;
-      if (!await ask(on ? 'Only admins can send? Parents and other members can still read.' : 'Let everyone in the group send again?', on ? 'Only admins' : 'Everyone can send', false)) return;
-      await busy(sw, async () => { await OH.setGroupAdminsOnly(c.id, on); c.admins_only = on; const l = S.chats.find(x => x.id === c.id); if (l) l.admins_only = on; toast(on ? 'Only admins can send now' : 'Everyone can send now'); groupInfo(c); });
-    } }, c.admins_only ? 'Let everyone send again' : 'Only admins can send');
+      if (!await ask(c.everyone ? (on ? 'Close the PTA forum? Everyone can still read, but only the chairman, the secretary and the school admins can post.' : 'Open the PTA forum? Everyone in the school can post again.') : on ? 'Only admins can send? Parents and other members can still read.' : 'Let everyone in the group send again?', on ? (c.everyone ? 'Close forum' : 'Only admins') : (c.everyone ? 'Open forum' : 'Everyone can send'), false)) return;
+      await busy(sw, async () => { await OH.setGroupAdminsOnly(c.id, on); c.admins_only = on; const l = S.chats.find(x => x.id === c.id); if (l) l.admins_only = on; toast(c.everyone ? (on ? 'The PTA forum is closed' : 'The PTA forum is open') : on ? 'Only admins can send now' : 'Everyone can send now'); groupInfo(c); });
+    } }, c.everyone ? (c.admins_only ? '🔓 Open the forum for everyone' : '🔒 Close the forum (notice board)') : c.admins_only ? 'Let everyone send again' : 'Only admins can send');
     tools.push(h('div', { class: 'card' }, h('h3', {}, 'Group settings'),
-      h('p', { class: 'note' }, c.class_name ? 'You run this group as ' + (isAdmin() ? 'a school admin' : 'the class master') + '. You can delete any message (press and hold it in the chat, then Delete), remove a member, and switch who can send.' : 'You can delete any message, remove a member, and switch who can send.'),
-      sw, isAdmin() && c.class_name ? h('button', { class: 'link', onclick: () => go('classes') }, 'Change the class master') : null));
+      c.everyone ? h('p', { class: 'note' }, 'Open the forum when a matter arises, close it when it is done. While closed it works like a notice board.') : h('p', { class: 'note' }, c.class_name ? 'You run this group as ' + (isAdmin() ? 'a school admin' : 'the class master') + '. You can delete any message (press and hold it in the chat, then Delete), remove a member, and switch who can send.' : 'You can delete any message, remove a member, and switch who can send.'),
+      sw, isAdmin() && c.class_name ? h('button', { class: 'link', onclick: () => go('classes') }, 'Change the class master') : null,
+      isAdmin() && c.everyone ? h('button', { class: 'btn ghost wide', onclick: () => ptaOfficersForm(c, people) }, '🎖 Choose the PTA chairman and secretary') : null));
   }
   const rows = people.map(p => {
     const acts = h('div', { class: 'macts' });
-    if (boss && !p.is_master && p.user_id !== S.me.user_id)
+    if (boss && !c.everyone && !p.is_master && p.user_id !== S.me.user_id)
       acts.append(h('button', { class: 'link danger', onclick: async () => {
         if (!await ask(`Remove ${p.display_name} from ${chatName(c)}? They stay in the house, but leave this group.`, 'Remove', true)) return;
         await busy(null, async () => { await OH.groupRemoveMember(c.id, p.user_id); toast('Removed from the group'); groupInfo(c); });
       } }, 'Remove'));
     return h('div', { class: 'row' }, avatar(p, null, { bg: 'var(--p)' }),
-      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.user_id === S.me.user_id ? 'You' : p.display_name, ' ', p.is_master ? h('span', { class: 'tag t-admin' }, 'Class master') : roleTag(p.role)),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.user_id === S.me.user_id ? 'You' : p.display_name, ' ', p.is_master ? h('span', { class: 'tag t-admin' }, 'Class master') : c.everyone && p.user_id === c.pta_chair ? h('span', { class: 'tag t-admin' }, 'PTA chairman') : c.everyone && p.user_id === c.pta_secretary ? h('span', { class: 'tag t-admin' }, 'PTA secretary') : roleTag(p.role)),
         h('span', { class: 'l' }, p.title || (TAG[p.role] || ''))), acts);
   });
   show(...frame(chatName(c), 'Group info', [head, ...tools, h('h3', {}, 'Members'), ...rows], () => openChat(c)));
 }
 
+// PTA forum add-on (23 Dec 2026, Imam): a paid extra, 4 admins instead of 2. Only the company Gmail sees this switch.
+function ptaAddonCard() {
+  const on = !!S.house.pta_forum;
+  const b = h('button', { class: 'btn wide' + (on ? ' ghost' : ''), onclick: () => busy(b, async () => {
+    if (!await ask(on ? 'Switch off the PTA forum for ' + S.house.name + '? It disappears for everyone; its messages are kept.' : 'Switch on the PTA forum for ' + S.house.name + '? Everyone in the school joins it, and the school pays for 4 admins.', on ? 'Switch off' : 'Switch on', false)) return;
+    await OH.setPtaFeature(S.house.id, !on);
+    S.house.pta_forum = !on; toast(on ? 'PTA forum switched off' : 'PTA forum switched on'); setTimeout(() => location.reload(), 800);
+  }) }, on ? 'Switch off the PTA forum' : 'Switch on the PTA forum');
+  return h('div', { class: 'card' }, h('h3', {}, '🏛 PTA forum add-on: ' + (on ? 'ON' : 'OFF')),
+    h('p', { class: 'note' }, 'Paid extra: the school pays for 4 admins (the PTA chairman and secretary join its 2 admins). Only AHLIY IMAM Software Solutions sees this switch.'), b);
+}
+function ptaOfficersForm(c, people) {
+  const opts = sel => [h('option', { value: '' }, 'Not chosen'), ...people.slice().sort((a, b) => a.display_name.localeCompare(b.display_name))
+    .map(p => h('option', { value: p.user_id, selected: p.user_id === sel }, p.display_name + ' (' + (ROLE[p.role] || p.role) + ')'))];
+  const chair = h('select', { 'aria-label': 'PTA chairman' }, ...opts(c.pta_chair)), sec = h('select', { 'aria-label': 'PTA secretary' }, ...opts(c.pta_secretary));
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    await OH.setPtaOfficers(c.id, chair.value, sec.value);
+    c.pta_chair = chair.value || null; c.pta_secretary = sec.value || null;
+    const l = S.chats.find(x => x.id === c.id); if (l) { l.pta_chair = c.pta_chair; l.pta_secretary = c.pta_secretary; }
+    toast('Saved'); groupInfo(c);
+  }) }, 'Save');
+  show(...frame('PTA officers', chatName(c), [h('label', { class: 'fl' }, 'PTA chairman', chair), h('label', { class: 'fl' }, 'PTA secretary', sec),
+    h('p', { class: 'note' }, 'They join the school admins in running the PTA forum: they open and close it and can delete messages there.'), save], () => groupInfo(c)));
+}
 // ---------- Classes and class masters (admins): every class gets a class master from the start ----------
 async function noMasterBanner() {
   if (!isAdmin()) return null;
@@ -2451,6 +2478,7 @@ async function tabMe() {
     alertBox,
     installButton(),
     ringSetting(),
+    S.cardMaster ? ptaAddonCard() : null,
     lockBoxSettings(),
     backupBox(),
     schoolAppButton(true),
