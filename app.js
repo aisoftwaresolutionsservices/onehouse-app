@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=74';
+import * as OH from './onehouse-core.js?v=75';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -790,6 +790,9 @@ function chooseHouse() {
   show(h('main', { class: 'pad' }, h('h1', {}, 'Choose a house'),
     S.houses.map(x => h('button', { class: 'row', onclick: () => openHouse(x.id) }, houseLogo(x), h('span', { class: 'n' }, x.name)))));
 }
+// The PTA forum has its own round picture in every house (23 Dec 2026, Imam approved the redrawn PTA Forum icon)
+const PTA_PIC = 'img/pta-forum.webp';
+const ptaPic = (cls = 'av avlogo') => h('img', { class: cls, src: PTA_PIC, alt: 'PTA Forum' });
 function houseLogo(x, cls = 'crest') {
   const src = safeHttps(x.logo_url) || 'icons/icon-192.png';
   return h('img', { class: cls, src, alt: '' });
@@ -1301,6 +1304,7 @@ function chatRow(c) {
   const other = c.kind === 'direct' ? personNamed(chatName(c)) : null;
   return h('button', { class: 'crow', onclick: () => openChat(c) },
     other ? h('span', { class: 'avw' }, avatar(other, chatName(c), { bg: 'var(--p)' }), dotFor(other.user_id))   // green dot when online, like Members
+      : c.everyone ? ptaPic()                                                          // the PTA forum shows its own picture
       : c.kind === 'group' ? houseLogo(S.house, 'av avlogo')                        // groups show the school's logo
       : h('span', { class: 'av', style: `background:${ann ? 'var(--deep)' : 'var(--p)'}` }, ann ? '📢' : initials(chatName(c))),
     h('span', { class: 'cmain' },
@@ -1402,6 +1406,8 @@ async function openChat(c) {
     pic.classList.add('head');
     if (headWho.photo_path) pic.addEventListener('click', async () => { const u = await OH.photoLink(headWho.photo_path).catch(() => null); if (u) viewPhoto(u, headWho.display_name, 'image/jpeg'); });
     bar.querySelector('.back')?.after(pic);
+  } else if (c.everyone) {                                        // the PTA forum's picture beside its name
+    const pic = ptaPic('av head'); bar.querySelector('.back')?.after(pic);
   }
   show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
   if (canPost) draw();                                            // first drawing came before the reply box: draw again so swipe-to-reply and Reply work (22 Dec 2026)
@@ -2245,7 +2251,7 @@ async function groupInfo(c) {
   const boss = isGroupAdmin(c);
   const master = people.find(p => p.is_master);
   const nameOf = id => people.find(p => p.user_id === id)?.display_name;
-  const head = h('div', { class: 'card' }, h('h3', {}, chatName(c)),
+  const head = h('div', { class: 'card' }, c.everyone ? ptaPic('av big') : null, h('h3', {}, chatName(c)),
     c.everyone ? h('p', {}, 'Everyone in the school is here, parents and staff. Chairman: ', h('strong', {}, nameOf(c.pta_chair) || 'not chosen'), '. Secretary: ', h('strong', {}, nameOf(c.pta_secretary) || 'not chosen'), '. They and the school admins open and close the forum.') : c.class_name ? h('p', {}, 'Class group for ', h('strong', {}, c.class_name), '. Class master: ', master ? h('strong', {}, master.display_name) : h('em', {}, 'not chosen yet')) : h('p', {}, 'Group chat'),
     h('p', { class: 'note' }, people.length + (people.length === 1 ? ' member' : ' members') + (c.admins_only ? ' · only admins can send' : ' · everyone can send')));
   const tools = [];
@@ -2806,7 +2812,7 @@ function shareVideo(v) {
     chats.map(c => h('button', { class: 'vrow', onclick: e => busy(e.currentTarget, async () => {
       await OH.sendMessage(S.house.id, c.id, OH.videoShareText(v));
       close(); toast('Sent to ' + chatName(c));
-    }) }, h('span', { class: 'av', style: 'background:var(--p)' }, c.kind === 'direct' ? initials(chatName(c)) : c.kind === 'announcement' ? '📢' : '👥'), h('span', {}, chatName(c)))));
+    }) }, c.everyone ? ptaPic() : h('span', { class: 'av', style: 'background:var(--p)' }, c.kind === 'direct' ? initials(chatName(c)) : c.kind === 'announcement' ? '📢' : '👥'), h('span', {}, chatName(c)))));
 }
 function levelPicker(pre = ['all']) {
   return h('div', { class: 'vlevels' }, Object.entries(OH.VIDEO_LEVELS).map(([k, t]) =>
