@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One House flyer flipbook</title>
+<meta name="claude:search" content="A page-flip ebook of the One House school messaging app flyer. The reader swipes left or right, taps, or uses arrow buttons to turn six flyer pages with a 3D page-turn. Deep navy background, phone-first, with a zoom view for small text. Also called a flip book, digital brochure or e-flyer.">
+<meta name="description" content="Swipe through the One House flyer. Better than WhatsApp groups, under your school&#x27;s control. Book a FREE live demo: 0806 572 5007.">
+<link rel="canonical" href="https://aisoftwaresolutionsservices.github.io/onehouse-app/flyer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AHLIY IMAM Software Solutions">
+<meta property="og:title" content="One House flyer: private school messaging app">
+<meta property="og:description" content="Swipe through the One House flyer. Better than WhatsApp groups, under your school&#x27;s control. Book a FREE live demo: 0806 572 5007.">
+<meta property="og:url" content="https://aisoftwaresolutionsservices.github.io/onehouse-app/flyer/">
+<meta property="og:image" content="https://aisoftwaresolutionsservices.github.io/onehouse-app/flyer/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Cover of the One House flyer: All in One House, private school messaging app">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://aisoftwaresolutionsservices.github.io/onehouse-app/flyer/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#100c46;--ink:#fff;--soft:#d6deff;--gold:#ffc83d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0,#1d1780 0,var(--bg) 60%);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+header{width:100%;max-width:1240px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px 6px}
+h1{margin:0;font-size:17px;font-weight:800;line-height:1.1}
+h1 span{display:block;font-size:13px;font-weight:500;color:var(--soft)}
+#count{font-weight:700;font-size:15px;color:var(--gold);white-space:nowrap}
+main{flex:1;width:100%;display:flex;align-items:center;justify-content:center;padding:4px 12px}
+#stage{position:relative;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;cursor:grab}
+#stage.clip{overflow:hidden;border-radius:6px}
+#stage:active{cursor:grabbing}
+#book{position:absolute;top:0;perspective:2600px}
+.leaf{position:absolute;inset:0;transform-origin:0 50%;transform-style:preserve-3d;will-change:transform}
+.leaf.anim{transition:transform .55s cubic-bezier(.3,.7,.25,1)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.face img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+.back{transform:rotateY(180deg)}
+.back img{transform:scaleX(1)}
+.shade{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(0,0,0,.05),rgba(0,0,0,.35) 60%,rgba(255,255,255,.25))}
+.front::after{content:"";position:absolute;inset:0 auto 0 0;width:22px;background:linear-gradient(90deg,rgba(0,0,0,.18),transparent);pointer-events:none}
+#hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(16,12,70,.86);color:#fff;font-size:14px;font-weight:700;padding:8px 14px;border-radius:99px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+nav{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 16px 14px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;font-size:15px;min-height:44px;min-width:44px;padding:0 16px;border-radius:12px;border:0;background:#2a24a8;color:#fff;cursor:pointer}
+button:hover{background:#3730c9}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+#zoomBtn{background:var(--gold);color:#100c46}
+.dots{display:flex;gap:6px}
+.dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.3)}
+.dots i.on{background:var(--gold);width:20px;border-radius:4px}
+#zoom{position:fixed;inset:0;background:rgba(5,4,30,.96);display:none;overflow:auto;z-index:9;touch-action:auto}
+#zoom.show{display:block}
+#zoom img{display:block;width:min(1080px,180vw);max-width:none;margin:0 auto}
+#zoomClose{position:fixed;top:12px;right:12px;z-index:10;display:none;background:var(--gold);color:#100c46}
+#zoom.show+#zoomClose{display:block}
+footer{font-size:13px;color:var(--soft);padding:0 16px 10px;text-align:center}
+@media(max-width:600px){h1{font-size:15px}nav{gap:8px}button{padding:0 12px}.dots{display:none}}
+@media(prefers-reduced-motion:reduce){.leaf.anim{transition-duration:.01s}}
+</style>
+</head>
+<body>
+<header><h1>One House<span>Private school messaging app</span></h1><div id="count">1 / 6</div></header>
+<main><div id="stage" aria-roledescription="flipbook" aria-label="One House flyer, six pages"><div id="book"></div><div id="hint">Swipe to turn the page</div></div></main>
+<nav>
+<button id="prev" aria-label="Previous page">&#8592; Back</button>
+<div class="dots" id="dots"></div>
+<button id="zoomBtn" aria-label="Zoom this page">Zoom</button>
+<button id="next" aria-label="Next page">Next &#8594;</button>
+</nav>
+<footer>Powered by AHLIY IMAM Software Solutions</footer>
+<div id="zoom" role="dialog" aria-label="Zoomed page"><img id="zoomImg" alt=""></div>
+<button id="zoomClose" aria-label="Close zoom">Close &#10005;</button>
+<script>
+{
+const PAGES=["pages/p1.jpg","pages/p2.jpg","pages/p3.jpg","pages/p4.jpg","pages/p5.jpg","pages/p6.jpg"];
+const ALT=["Cover: All in One House","Where is your school's stress?","How One House makes it better","Private school messaging app: features 1 to 4","Features 5 to 8 and how we start","Why choose One House, and contact"];
+const N=PAGES.length,AR=2292/1080;
+const stage=document.getElementById('stage'),book=document.getElementById('book'),hint=document.getElementById('hint');
+const $=id=>document.getElementById(id);
+let cur=0,W=300,H=600,spread=false,leaves=[];
+// leaf i: front = page i, back = page i (seen on the left after it turns, like a spread)
+book.innerHTML=PAGES.map((src,i)=>`<div class="leaf" data-i="${i}"><div class="face front"><img src="${src}" alt="${ALT[i]}"><div class="shade"></div></div><div class="face back"><img src="${src}" alt=""><div class="shade"></div></div></div>`).join('');
+leaves=[...book.querySelectorAll('.leaf')];
+$('dots').innerHTML=PAGES.map(()=>'<i></i>').join('');
+function size(){
+  const vw=innerWidth,vh=innerHeight-(document.querySelector('header').offsetHeight+document.querySelector('nav').offsetHeight+document.querySelector('footer').offsetHeight+16);
+  H=Math.max(300,vh);W=H/AR;
+  spread=vw>=2*W+48;
+  if(!spread&&W>vw-24){W=vw-24;H=W*AR;}
+  stage.style.width=(spread?2*W:W)+'px';stage.style.height=H+'px';
+  stage.classList.toggle('clip',!spread);
+  book.style.left=(spread?W:0)+'px';book.style.width=W+'px';book.style.height=H+'px';
+  draw();
+}
+function setAngle(i,a,anim){
+  const l=leaves[i];if(!l)return;
+  l.classList.toggle('anim',!!anim);
+  l.style.transform=`rotateY(${a}deg)`;
+  const s=Math.sin(Math.abs(a)*Math.PI/180);
+  l.querySelectorAll('.shade').forEach(e=>e.style.opacity=(s*0.9).toFixed(2));
+}
+function z(){leaves.forEach((l,i)=>l.style.zIndex=i<cur?i+1:2*N-i);}
+function draw(anim){
+  z();leaves.forEach((l,i)=>setAngle(i,i<cur?-180:0,anim));
+  $('count').textContent=`${cur+1} / ${N}`;
+  $('prev').disabled=cur===0;$('next').disabled=cur===N-1;
+  [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===cur));
+}
+function go(t){
+  t=Math.max(0,Math.min(N-1,t));if(t===cur)return;
+  const old=cur;cur=t;
+  // the leaf that moves sits on top while it turns
+  const mover=t>old?old:t;leaves[mover].style.zIndex=3*N;
+  leaves.forEach((l,i)=>setAngle(i,i<cur?-180:0,true));
+  setTimeout(z,560);
+  $('count').textContent=`${cur+1} / ${N}`;
+  $('prev').disabled=cur===0;$('next').disabled=cur===N-1;
+  [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===cur));
+  hideHint();
+}
+function hideHint(){hint.style.opacity=0;}
+setTimeout(hideHint,4500);
+// swipe and drag
+let sx=0,sy=0,st=0,drag=null,moved=false;
+stage.addEventListener('pointerdown',e=>{if(e.button>0)return;sx=e.clientX;sy=e.clientY;st=performance.now();drag=null;moved=false;stage.setPointerCapture(e.pointerId);});
+stage.addEventListener('pointermove',e=>{
+  if(!stage.hasPointerCapture(e.pointerId))return;
+  const dx=e.clientX-sx,dy=e.clientY-sy;
+  if(!drag){
+    if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy))return;
+    if(dx<0&&cur<N-1)drag={i:cur,dir:-1};else if(dx>0&&cur>0)drag={i:cur-1,dir:1};else return;
+    moved=true;leaves[drag.i].style.zIndex=3*N;hideHint();
+  }
+  const p=Math.min(1,Math.abs(dx)/(W*0.9));
+  drag.p=p;setAngle(drag.i,drag.dir<0?-180*p:-180+180*p,false);
+});
+function end(e){
+  if(!stage.hasPointerCapture(e.pointerId))return;
+  stage.releasePointerCapture(e.pointerId);
+  const dx=e.clientX-sx,fast=Math.abs(dx)/(performance.now()-st)>0.4;
+  if(drag){
+    const ok=drag.p>0.3||(fast&&drag.p>0.08);
+    if(ok)go(drag.dir<0?cur+1:cur-1);else draw(true);
+    drag=null;return;
+  }
+  if(!moved&&e.type==='pointerup'){ // a tap: right side goes on, left side goes back
+    const r=stage.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
+    if(x>0.6)go(cur+1);else if(x<0.4)go(cur-1);
+  }
+}
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+$('prev').addEventListener('click',()=>go(cur-1));
+$('next').addEventListener('click',()=>go(cur+1));
+addEventListener('keydown',e=>{
+  if($('zoom').classList.contains('show')){if(e.key==='Escape')closeZoom();return;}
+  if(e.key==='ArrowRight'||e.key==='PageDown')go(cur+1);
+  else if(e.key==='ArrowLeft'||e.key==='PageUp')go(cur-1);
+  else if(e.key==='Home')go(0);else if(e.key==='End')go(N-1);
+});
+function closeZoom(){$('zoom').classList.remove('show');$('zoomBtn').focus();}
+$('zoomBtn').addEventListener('click',()=>{$('zoomImg').src=PAGES[cur];$('zoomImg').alt=ALT[cur];$('zoom').classList.add('show');$('zoom').scrollTo(0,0);$('zoomClose').focus();});
+$('zoomClose').addEventListener('click',closeZoom);
+addEventListener('resize',size);
+if(document.fonts)document.fonts.ready.then(size);
+size();
+}
+</script>
+</body>
+</html>
