@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=88';
+import * as OH from './onehouse-core.js?v=89';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1415,17 +1415,26 @@ async function tabDashboard() {
       && (!DASH.joined || (DASH.joined === 'yes') === !!r.joined)
       && (!q || [r.name, r.idn, r.sid, r.parent, r.gsm, r.other_gsm].some(x => (x || '').toLowerCase().includes(q)));
   };
-  const card = (n, t, sub, tone) => h('div', { class: 'dash-card' + (tone ? ' ' + tone : '') }, h('b', {}, String(n)), h('span', {}, t), sub ? h('small', {}, sub) : null);
+  // 26 Dec 2026 (Imam): every card opens the list behind its number
+  const only = set => () => { DASH.cls.clear(); DASH.q = ''; find.value = ''; Object.assign(DASH, { gender: '', status: '', dept: '', scholar: '', joined: '' }, set);
+    filters.querySelectorAll('select').forEach((el, i) => { el.value = DASH[['gender', 'status', 'dept', 'scholar', 'joined'][i]]; }); draw(); table.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const card = (n, t, sub, tone, open) => h('button', { class: 'dash-card' + (tone ? ' ' + tone : ''), type: 'button', onclick: open || null, title: 'Show the list' }, h('b', {}, String(n)), h('span', {}, t), sub ? h('small', {}, sub) : null);
   const draw = () => {
     const list = rows.filter(match);
     const boys = list.filter(r => r.gender === 'Male').length, girls = list.filter(r => r.gender === 'Female').length;
     const fams = new Set(list.map(r => r.pgid).filter(Boolean)).size, famIn = new Set(list.filter(r => r.joined).map(r => r.pgid)).size;
     head.replaceChildren(h('div', {}, h('h2', {}, 'School dashboard'), h('p', {}, S.house.name + ' · ' + (tot.session || ''))),
       h('div', { class: 'dash-live' }, ...[[list.length, 'pupils'], [boys, 'boys'], [girls, 'girls'], [fams, 'families']].map(([n, t]) => h('span', {}, h('b', {}, String(n)), ' ' + t))));
-    cards.replaceChildren(card(rows.length, 'Pupils', classes.length + ' classes'), card(rows.filter(r => r.gender === 'Male').length, 'Boys'), card(rows.filter(r => r.gender === 'Female').length, 'Girls'),
-      card(tot.families, 'Families', tot.families_joined + ' in One House'), card(tot.parents_joined, 'Parents in One House', (tot.families - tot.families_joined) + ' families not yet', 'ok'),
-      card(tot.staff, 'Staff', tot.class_teachers + ' of ' + tot.classes + ' classes have a class teacher'), card(rows.filter(r => (r.scholar || '').toUpperCase() === 'YES').length, 'On scholarship'),
-      tot.pending ? card(tot.pending, 'Waiting for approval', null, 'warn') : null);
+    const famOut = new Set(rows.filter(r => r.pgid && !r.joined).map(r => r.pgid)).size;
+    cards.replaceChildren(card(rows.length, 'Pupils', classes.length + ' classes', null, only({})),
+      card(rows.filter(r => r.gender === 'Male').length, 'Boys', null, null, only({ gender: 'Male' })), card(rows.filter(r => r.gender === 'Female').length, 'Girls', null, null, only({ gender: 'Female' })),
+      card(tot.families, 'Families', tot.families_joined + ' in One House', null, () => go('parents')),
+      card(tot.parents_joined, 'Parents in One House', 'tap to see their pupils', 'ok', only({ joined: 'yes' })),
+      card(famOut, 'Families not in One House yet', 'tap to see their pupils', null, only({ joined: 'no' })),
+      card(tot.staff, 'Staff', tot.class_teachers + ' of ' + tot.classes + ' classes have a class teacher', null, () => go('classes')),
+      card(rows.filter(r => (r.scholar || '').toUpperCase() === 'YES').length, 'On scholarship', null, null, only({ scholar: 'YES' })),
+      card(rows.filter(r => r.status === 'New').length, 'New this session', null, null, only({ status: 'New' })),
+      wait ? card(reqs.length + links.length + moves.length, 'Waiting for approval', null, 'warn', () => wait.scrollIntoView({ behavior: 'smooth' })) : null);
     const max = Math.max(1, ...classes.map(c => rows.filter(r => r.class === c.name).length));
     roster.replaceChildren(h('h3', {}, 'Classes'), ...classes.map(c => {
       const all = rows.filter(r => r.class === c.name), b = all.filter(r => r.gender === 'Male').length;
