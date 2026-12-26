@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=85';
+import * as OH from './onehouse-core.js?v=86';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1286,7 +1286,7 @@ function openMenu() {
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(S.cardMaster ? [['🛡 Super-admin', () => go('superadmin')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
-    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class teachers', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['Settings', () => go('me')],
@@ -1323,7 +1323,15 @@ async function tabSuperAdmin() {
 let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', joined: '', ticked: new Set() };
 async function tabDashboard() {
   if (!isAdmin()) throw new Error('Only the school admins see the dashboard.');
-  const [rows, tot] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id)]);
+  const [rows, tot, reqs, links] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => [])]);
+  // Waiting for approval (26 Dec 2026, Imam): people asking to join, and parents asking to link a child
+  const wait = reqs.length || links.length ? h('div', { class: 'dash-wait' }, h('h3', {}, '⏳ Waiting for your approval: ' + (reqs.length + links.length)),
+    ...reqs.map(r => h('div', { class: 'row' }, avatar({ photo_path: r.user_id + '/photo.jpg' }, r.full_name, { bg: 'var(--gold)' }),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, r.full_name, ' ', roleTag(r.role)), h('span', { class: 'l' }, (r.note || r.email) + ' · ' + dayOf(r.created_at))),
+      h('button', { class: 'btn', onclick: () => busy(null, () => approveSheet(r)) }, 'Open'))),
+    links.length ? h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold)' }, '👪'),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, links.length + (links.length === 1 ? ' parent asks' : ' parents ask') + ' to link a child'), h('span', { class: 'l' }, 'Tick each child in Manage members')),
+      h('button', { class: 'btn', onclick: () => go('members') }, 'Open')) : null) : null;
   DASH.ticked = new Set([...DASH.ticked].filter(id => rows.some(r => r.sid === id)));
   const classes = []; for (const r of rows) if (!classes.some(c => c.name === r.class)) classes.push({ name: r.class, rank: r.rank });
   classes.sort((a, b) => a.rank.localeCompare(b.rank));
@@ -1393,7 +1401,9 @@ async function tabDashboard() {
       n ? h('button', { class: 'btn ghost', onclick: () => { DASH.ticked.clear(); draw(); } }, 'Clear ticks') : null, pdf);
   };
   draw();
-  return frame('School dashboard', S.house.name, [h('div', { class: 'dash' }, head, cards, h('div', { class: 'dash-main' }, roster,
+  const assign = h('div', { class: 'acts', style: 'justify-content:flex-start' }, h('button', { class: 'btn ghost', onclick: () => go('classes') }, '🧑‍🏫 Assign class teachers'),
+    h('button', { class: 'btn ghost', onclick: () => go('students') }, '🎒 Students register'), h('button', { class: 'btn ghost', onclick: () => go('parents') }, '👪 Parents'));
+  return frame('School dashboard', S.house.name, [h('div', { class: 'dash' }, head, wait, cards, assign, h('div', { class: 'dash-main' }, roster,
     h('div', { class: 'dash-list' }, filters, chips, count, table)), dock)]);
 }
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1408,7 +1418,7 @@ async function dashPdf(sids, scope, chipText, tot) {
   const letter = `<table class="lh"><colgroup><col style="width:18%"><col style="width:64%"><col style="width:18%"></colgroup><tr>
 <td>${logo ? `<img src="${escH(logo)}" crossorigin="anonymous" style="width:80px;height:80px;object-fit:contain">` : ''}</td>
 <td class="c"><div class="sn">${escH(sc.name || S.house.name)}</div><div class="mo">${escH(sc.motto || '')}</div><div class="ad">${escH(sc.address || '')}</div></td><td></td></tr></table>
-<div class="rule"><i style="background:#0f8a3c"></i><i style="background:#d9dfdc"></i><i style="background:#d62828"></i></div>
+<div class="rule"><i style="background:#2b1673"></i><i style="background:#5b34d6"></i><i style="background:#f5b301"></i></div>
 <h1>Students by Class</h1><div class="sub">${escH(tot.session || '')} · ${scope === 'ticked' ? 'Ticked pupils only' : 'All pupils matching the filters'}</div>
 <table class="sum"><tr><td><b>${rows.length}</b>Pupils</td><td><b>${boys}</b>Boys</td><td><b>${girls}</b>Girls</td><td><b>${groups.length}</b>Classes</td></tr></table>
 <div class="fl">Filters: ${chipText.length ? chipText.map(escH).join(' · ') : 'none (whole school)'}</div>`;
@@ -1424,14 +1434,14 @@ async function dashPdf(sids, scope, chipText, tot) {
     pages.push(`<div class="jc-page dp">${first ? letter : ''}<table class="mt">${cols}<thead>${thead}</thead><tbody>${lines.slice(i, i + take).join('')}</tbody></table>${i + take >= lines.length ? foot : ''}</div>`);
     i += take; first = false;
   }
-  const css = `.dp{background:#fff;color:#1b2b25;font-family:Arial,Helvetica,sans-serif;padding:12mm 12mm 0;box-sizing:border-box;font-size:11px}
+  const css = `.dp{background:#fff;color:#1f1640;font-family:Arial,Helvetica,sans-serif;padding:12mm 12mm 0;box-sizing:border-box;font-size:11px}
 .dp table{border-collapse:collapse;table-layout:fixed;width:100%}.dp .lh td{vertical-align:middle;padding:0}.dp .lh .c{text-align:center}
-.dp .sn{font-size:22px;font-weight:800;color:#0f4c3a;letter-spacing:.5px}.dp .mo{font-style:italic;color:#67796f;margin-top:2px}.dp .ad{color:#67796f;font-size:10px}
-.dp .rule{display:flex;height:5px;margin:8px 0 10px}.dp .rule i{flex:1}.dp h1{font-size:18px;margin:0;color:#0f4c3a}.dp .sub{color:#67796f;margin:2px 0 8px}
-.dp .sum td{border:1px solid #d5dfda;background:#e6efe9;text-align:center;padding:6px;font-size:10px;color:#67796f}.dp .sum b{display:block;font-size:17px;color:#0f4c3a}
-.dp .fl{margin:7px 0;color:#67796f;font-size:10px}.dp .mt th{background:#0f4c3a;color:#fff;text-align:left;padding:5px;font-size:10px}
-.dp .mt td{border-bottom:1px solid #d5dfda;padding:4px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dp .mt tr.g td{background:#e6efe9;color:#0f4c3a;font-weight:700}
-.dp .ft{margin-top:10px;padding-top:6px;border-top:1px solid #d5dfda;color:#67796f;font-size:9px;text-align:center}`;
+.dp .sn{font-size:22px;font-weight:800;color:#2b1673;letter-spacing:.5px}.dp .mo{font-style:italic;color:#6b6480;margin-top:2px}.dp .ad{color:#6b6480;font-size:10px}
+.dp .rule{display:flex;height:5px;margin:8px 0 10px}.dp .rule i{flex:1}.dp h1{font-size:18px;margin:0;color:#2b1673}.dp .sub{color:#6b6480;margin:2px 0 8px}
+.dp .sum td{border:1px solid #e4def5;background:#efe9ff;text-align:center;padding:6px;font-size:10px;color:#6b6480}.dp .sum b{display:block;font-size:17px;color:#2b1673}
+.dp .fl{margin:7px 0;color:#6b6480;font-size:10px}.dp .mt th{background:#2b1673;color:#fff;text-align:left;padding:5px;font-size:10px}
+.dp .mt td{border-bottom:1px solid #e4def5;padding:4px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dp .mt tr.g td{background:#efe9ff;color:#2b1673;font-weight:700}
+.dp .ft{margin-top:10px;padding-top:6px;border-top:1px solid #e4def5;color:#6b6480;font-size:9px;text-align:center}`;
   await cardSheet(pages, css, rows.length, { file: 'students-by-class', what: 'pupils', ready: n => 'PDF ready: ' + rows.length + ' pupils on ' + n + ' A4 ' + (n === 1 ? 'page' : 'pages') + '. It has parents\' phone numbers, so keep it within the school. ' });
 }
 // ---------- Students register (26 Dec 2026, Imam): like his AppSheet Students view, on the Minhaj sheet's own tables ----------
