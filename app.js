@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=89';
+import * as OH from './onehouse-core.js?v=90';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1381,7 +1381,9 @@ async function tabDashboard() {
   if (!isAdmin()) throw new Error('Only the school admins see the dashboard.');
   const [rows, tot, reqs, links, moves] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => []), OH.rootsMoveRequests(S.house.id).catch(() => [])]);
   // Waiting for approval (26 Dec 2026, Imam): people asking to join, and parents asking to link a child
-  const wait = reqs.length || links.length || moves.length ? h('div', { class: 'dash-wait' }, h('h3', {}, '⏳ Waiting for your approval: ' + (reqs.length + links.length + moves.length)),
+  const nWait = reqs.length + links.length + moves.length;
+  const wait = h('div', { class: 'dash-wait' + (nWait ? '' : ' none') }, h('h3', {}, '⏳ Waiting for your approval: ' + nWait),
+    nWait ? null : h('p', { class: 'note' }, 'Nothing waiting. New join requests, parents asking to link a child, and teachers\' class moves show here.'),
     ...moves.map(m => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold)' }, '⇄'),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, m.pupil + ': ' + (m.from_class || 'no class') + ' → ' + m.to_class), h('span', { class: 'l' }, 'Asked by ' + (m.asked_name || 'a class teacher') + ' · ' + dayOf(m.created_at))),
       h('div', { class: 'macts' }, h('button', { class: 'link', onclick: () => busy(null, async () => { await OH.rootsDecideMove(m.id, true); toast(m.pupil + ' moved to ' + m.to_class); go('dashboard'); }) }, 'Approve'),
@@ -1391,7 +1393,7 @@ async function tabDashboard() {
       h('button', { class: 'btn', onclick: () => busy(null, () => approveSheet(r)) }, 'Open'))),
     links.length ? h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold)' }, '👪'),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, links.length + (links.length === 1 ? ' parent asks' : ' parents ask') + ' to link a child'), h('span', { class: 'l' }, 'Tick each child in Manage members')),
-      h('button', { class: 'btn', onclick: () => go('members') }, 'Open')) : null) : null;
+      h('button', { class: 'btn', onclick: () => go('members') }, 'Open')) : null);
   DASH.ticked = new Set([...DASH.ticked].filter(id => rows.some(r => r.sid === id)));
   const classes = []; for (const r of rows) if (!classes.some(c => c.name === r.class)) classes.push({ name: r.class, rank: r.rank });
   classes.sort((a, b) => a.rank.localeCompare(b.rank));
@@ -1434,7 +1436,7 @@ async function tabDashboard() {
       card(tot.staff, 'Staff', tot.class_teachers + ' of ' + tot.classes + ' classes have a class teacher', null, () => go('classes')),
       card(rows.filter(r => (r.scholar || '').toUpperCase() === 'YES').length, 'On scholarship', null, null, only({ scholar: 'YES' })),
       card(rows.filter(r => r.status === 'New').length, 'New this session', null, null, only({ status: 'New' })),
-      wait ? card(reqs.length + links.length + moves.length, 'Waiting for approval', null, 'warn', () => wait.scrollIntoView({ behavior: 'smooth' })) : null);
+      card(nWait, 'Waiting for approval', nWait ? 'tap to see them' : 'nothing waiting', nWait ? 'warn' : null, () => wait.scrollIntoView({ behavior: 'smooth' })));
     const max = Math.max(1, ...classes.map(c => rows.filter(r => r.class === c.name).length));
     roster.replaceChildren(h('h3', {}, 'Classes'), ...classes.map(c => {
       const all = rows.filter(r => r.class === c.name), b = all.filter(r => r.gender === 'Male').length;
