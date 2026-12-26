@@ -840,7 +840,6 @@ export async function listMembers(houseId) {
 }
 export const listStaff = listMembers;
 // ---------- School register ("Roots", 26 Dec 2026, Imam): same tab and column names as the Minhaj sheet ----------
-async function rpcData(name, args) { const { data, error } = await sb.rpc(name, args); fail(error); return data; }
 export const rootsStudents = h => rpcData('roots_student_list', { h }).then(d => d || []);
 export const rootsAddStudent = (h, p, classId) => rpcData('roots_add_student', { h, p, p_class_id: classId });
 export const rootsUpdateStudent = (h, sid, p) => rpcData('roots_update_student', { h, p_sid: sid, p });
