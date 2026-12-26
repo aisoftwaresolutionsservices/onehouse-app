@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=86';
+import * as OH from './onehouse-core.js?v=87';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1323,9 +1323,13 @@ async function tabSuperAdmin() {
 let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', joined: '', ticked: new Set() };
 async function tabDashboard() {
   if (!isAdmin()) throw new Error('Only the school admins see the dashboard.');
-  const [rows, tot, reqs, links] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => [])]);
+  const [rows, tot, reqs, links, moves] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => []), OH.rootsMoveRequests(S.house.id).catch(() => [])]);
   // Waiting for approval (26 Dec 2026, Imam): people asking to join, and parents asking to link a child
-  const wait = reqs.length || links.length ? h('div', { class: 'dash-wait' }, h('h3', {}, '⏳ Waiting for your approval: ' + (reqs.length + links.length)),
+  const wait = reqs.length || links.length || moves.length ? h('div', { class: 'dash-wait' }, h('h3', {}, '⏳ Waiting for your approval: ' + (reqs.length + links.length + moves.length)),
+    ...moves.map(m => h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--gold)' }, '⇄'),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, m.pupil + ': ' + (m.from_class || 'no class') + ' → ' + m.to_class), h('span', { class: 'l' }, 'Asked by ' + (m.asked_name || 'a class teacher') + ' · ' + dayOf(m.created_at))),
+      h('div', { class: 'macts' }, h('button', { class: 'link', onclick: () => busy(null, async () => { await OH.rootsDecideMove(m.id, true); toast(m.pupil + ' moved to ' + m.to_class); go('dashboard'); }) }, 'Approve'),
+        h('button', { class: 'link danger', onclick: () => busy(null, async () => { await OH.rootsDecideMove(m.id, false); toast('Kept in ' + (m.from_class || 'the same class')); go('dashboard'); }) }, 'Reject')))),
     ...reqs.map(r => h('div', { class: 'row' }, avatar({ photo_path: r.user_id + '/photo.jpg' }, r.full_name, { bg: 'var(--gold)' }),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, r.full_name, ' ', roleTag(r.role)), h('span', { class: 'l' }, (r.note || r.email) + ' · ' + dayOf(r.created_at))),
       h('button', { class: 'btn', onclick: () => busy(null, () => approveSheet(r)) }, 'Open'))),
@@ -1484,6 +1488,7 @@ async function tabStudents() {
   return frame('Students', list.length + ' pupils · ' + termLine, [
     h('div', { class: 'acts', style: 'justify-content:flex-start' }, h('button', { class: 'btn', onclick: () => addStudentForm(classes) }, '+ Add student'),
       h('button', { class: 'btn ghost', onclick: () => go('parents') }, '👪 Parents'),
+      classes.length ? h('button', { class: 'btn ghost', onclick: () => busy(null, () => schoolPick(classes)) }, '📋 Tick pupils into ' + (isAdmin() ? 'a class' : 'my class')) : null,
       isAdmin() ? h('button', { class: 'btn ghost', onclick: () => importForm() }, '⬆ Import list') : null),
     isAdmin() ? null : h('p', { class: 'banner b-info' }, 'You see the pupils of your class: ' + myClassNames().join(', ') + '. Search the parent first, so a family is never entered twice.'),
     find, chips, box, !isAdmin() ? null : h('div', { class: 'card' }, h('h3', {}, 'End of term'), h('p', { class: 'note' }, third
@@ -1533,6 +1538,41 @@ async function studentDetail(r) {
     h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
 }
 const whoName = id => !id ? '' : id === S.me?.user_id ? 'you' : (S.members?.get?.(id)?.display_name || 'a school admin');
+// The whole school list (26 Dec 2026, Imam): a class teacher ticks the pupils who belong to their class.
+// No class yet: in at once. In another class: the admin approves the move. Phones and addresses are not shown here.
+async function schoolPick(classes) {
+  const all = await OH.rootsSchoolPupils(S.house.id);
+  const ticked = new Set();
+  const to = h('select', { 'aria-label': 'Put into' }, ...classes.map(c => h('option', { value: c.ClassID }, c['Class Name'] || c['Class Title'])));
+  const find = h('input', { class: 'find inline', placeholder: 'Search name or ID', 'aria-label': 'Search' });
+  const box = h('div', {}), count = h('p', { class: 'note' });
+  const go1 = h('button', { class: 'btn wide', onclick: () => busy(go1, async () => {
+    if (!ticked.size) throw new Error('Tick at least one pupil.');
+    const r = await OH.rootsClaimPupils(S.house.id, [...ticked], to.value);
+    toast(r.added + ' put into the class' + (r.asked ? ', ' + r.asked + ' sent to the admin to approve (they are in another class)' : '') + '.');
+    schoolPick(classes);
+  }) }, 'Put ticked pupils into the class');
+  const draw = () => {
+    const q = find.value.trim().toLowerCase();
+    const list = all.filter(p => !q || [p.full_name, p.idn, p.sid].some(x => (x || '').toLowerCase().includes(q)));
+    let cur = null; const rows = [];
+    for (const p of list.slice(0, 400)) {
+      const cn = p.class_name || 'No class yet';
+      if (cn !== cur) { cur = cn; rows.push(h('div', { class: 'stu-head' }, h('span', {}, cn), h('b', {}, String(list.filter(x => (x.class_name || 'No class yet') === cn).length)))); }
+      const tk = h('input', { type: 'checkbox', checked: ticked.has(p.sid), disabled: p.mine || !!p.pending_to, 'aria-label': 'Tick ' + p.full_name });
+      tk.addEventListener('change', () => { tk.checked ? ticked.add(p.sid) : ticked.delete(p.sid); count.textContent = ticked.size + ' ticked'; });
+      rows.push(h('label', { class: 'stu-row', style: 'grid-template-columns:28px 52px minmax(0,1fr)' }, tk, stuPhoto(p),
+        h('span', { class: 'stu-txt' }, h('span', { class: 'n' }, p.full_name), h('span', { class: 'l' }, p.idn || p.sid),
+          h('span', { class: 'stu-cls' }, p.mine ? 'In your class' : p.pending_to ? 'Waiting for the admin: move to ' + p.pending_to : (p.class_name || 'No class yet')))));
+    }
+    box.replaceChildren(...(rows.length ? rows : [h('p', { class: 'note' }, 'No pupil matches.')]));
+    count.textContent = ticked.size + ' ticked · ' + list.length + ' pupils shown';
+  };
+  find.addEventListener('input', draw);
+  draw();
+  show(...frame('Whole school list', 'Tick the pupils of your class', [h('p', { class: 'note' }, 'Tick each pupil who belongs to your class. A pupil with no class comes in at once. A pupil already in another class goes to the admin to approve the move.'),
+    h('label', { class: 'fl' }, 'Put into', to), find, count, box, go1], () => go('students')));
+}
 function stuFields(s = {}) {
   const f = {
     FullName: h('input', { maxlength: '80', value: s.FullName || '', placeholder: 'e.g. Aisha Musa Bello' }),
