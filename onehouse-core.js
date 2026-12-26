@@ -105,8 +105,8 @@ export async function listJoinRequests(houseId) {
     .eq('house_id', houseId).eq('status', 'pending').order('created_at');
   fail(error); return data || [];
 }
-export async function decideJoin(requestId, approve, groupIds = [], childIds = []) {
-  const { data, error } = await sb.rpc('decide_join', { p_request: requestId, approve, p_group_ids: groupIds, p_child_ids: childIds });
+export async function decideJoin(requestId, approve, groupIds = [], childIds = [], pgid = null) {
+  const { data, error } = await sb.rpc('decide_join', { p_request: requestId, approve, p_group_ids: groupIds, p_child_ids: childIds, p_pgid: pgid });
   fail(error); return data;
 }
 export function joinShareText(houseName, code, role = 'parent') {   // two links (20 Dec 2026): staff and parents
@@ -217,7 +217,7 @@ export async function childLinkList(houseId) { const { data, error } = await sb.
 export async function childLinkDecide(id, approve) { const { data, error } = await sb.rpc('child_link_decide', { i: id, approve }); fail(error); return data; }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')
-    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum').eq('id', houseId).single();
+    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum, people_per_card').eq('id', houseId).single();
   fail(error); return data;
 }
 // My own membership in a house: role, title, status, photo.
@@ -847,6 +847,12 @@ export const rootsUpdateStudent = (h, sid, p) => rpcData('roots_update_student',
 export const rootsImport = (h, rows) => rpcData('roots_import', { h, p_rows: rows });
 export const rootsHoldBack = (h, reg, onOff) => rpcData('roots_hold_back', { h, p_reg: reg, on_off: onOff });
 export const rootsNextTerm = h => rpcData('roots_next_term', { h });
+// Parent first (26 Dec 2026, Imam): a parent is registered once in ParenGuadian; each child points to it by PGID
+export const rootsParents = h => rpcData('roots_parent_list', { h }).then(d => d || []);
+export const rootsAddParent = (h, p) => rpcData('roots_add_parent', { h, p });
+export const rootsUpdateParent = (h, pgid, p) => rpcData('roots_update_parent', { h, p_pgid: pgid, p });
+export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
+export const setPeoplePerCard = (h, n) => rpcOrFail('set_people_per_card', { h, n });
 export async function rootsClasses(h) { const { data, error } = await sb.from('Create Classroom').select('*').eq('oh_house_id', h); fail(error); return data || []; }
 export async function rootsTerm(h) { const { data, error } = await sb.from('Termly Settings').select('*').eq('oh_house_id', h).order('ID').limit(1).maybeSingle(); fail(error); return data; }
 export async function rootsStudent(h, sid) { const { data, error } = await sb.from('New Student').select('*').eq('oh_house_id', h).eq('StudentID', sid).maybeSingle(); fail(error); return data; }

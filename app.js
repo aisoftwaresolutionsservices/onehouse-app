@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=77';
+import * as OH from './onehouse-core.js?v=78';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1266,7 +1266,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { students: tabStudents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
@@ -1308,6 +1308,7 @@ async function tabStudents() {
   }) }, third ? '🎓 Promote to the next class (end of session)' : '➡️ Move to the next term');
   return frame('Students', list.length + ' pupils · ' + termLine, [
     h('div', { class: 'acts', style: 'justify-content:flex-start' }, h('button', { class: 'btn', onclick: () => addStudentForm(classes) }, '+ Add student'),
+      h('button', { class: 'btn ghost', onclick: () => go('parents') }, '👪 Parents'),
       h('button', { class: 'btn ghost', onclick: () => importForm() }, '⬆ Import list')),
     find, chips, box, h('div', { class: 'card' }, h('h3', {}, 'End of term'), h('p', { class: 'note' }, third
       ? 'After 3rd term, promote: every class moves up one, and the last class graduates. To keep a pupil back, open them and tap "Repeat this class".'
@@ -1351,7 +1352,8 @@ async function studentDetail(r) {
     line('FullName', r.full_name, 'stu-name'), line('Identification Number', r.idn, 'stu-idn'), line('Current Class', r.class_name, 'stu-cls big'),
     line('Gender', s.Gender), line('Parent/Guardian', r.parent_name), line('Parent/Guardian GSM', r.parent_gsm), line('Other GSM', r.other_gsm),
     line('Home Address', s['Home Address']), line('Date of birth', s.DateOfBirth), line('Student Status', s['Student Status'])),
-    acts, hold, h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
+    acts, hold, r.pgid ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => parentDetail(r.pgid, () => studentDetail(r))) }, '👪 Family of ' + (r.parent_name || 'this pupil')) : null,
+    h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
 }
 function stuFields(s = {}) {
   const f = {
@@ -1366,25 +1368,141 @@ function stuFields(s = {}) {
   return [f, Object.keys(f).map(k => h('label', { class: 'fl' }, labels[k], f[k]))];
 }
 const fieldVals = f => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()]));
-function addStudentForm(classes) {
+// Parent picker: the admin picks the parent first; the child takes the parent's phone and address (Minhaj way)
+function parentPicker(parents, current, onPick) {
+  let chosen = parents.find(p => p.pgid === current) || null, adding = false;
+  const box = h('div', { class: 'card pp' });
+  const q = h('input', { class: 'find inline', placeholder: 'Search parent name or phone', 'aria-label': 'Search parents' });
+  const hits = h('div', {});
+  const nf = { 'Parent Guadian FullName': h('input', { maxlength: '80', placeholder: 'e.g. Malam Sani Bello' }), 'WhatsApp Number': h('input', { inputmode: 'tel', maxlength: '20' }),
+    'Other GSM': h('input', { inputmode: 'tel', maxlength: '20' }), 'Home Address': h('input', { maxlength: '160' }) };
+  const draw = () => {
+    if (chosen) {
+      box.replaceChildren(h('h3', {}, 'Parent/Guardian'), h('div', { class: 'row' }, h('span', { class: 'av', style: 'background:var(--p)' }, initials(chosen.full_name)),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, chosen.full_name), h('span', { class: 'l' }, [chosen.gsm, chosen.pgid].filter(Boolean).join(' · ')))),
+        h('p', { class: 'note' }, 'The phone number and home address come from this parent.' + (chosen.children?.length ? ' Already here: ' + chosen.children.map(c => c.name).join(', ') + '.' : '')),
+        h('button', { class: 'link', onclick: () => { chosen = null; onPick(null); draw(); } }, 'Change parent'));
+      return;
+    }
+    if (adding) {
+      box.replaceChildren(h('h3', {}, 'New parent'), ...[['Parent Guadian FullName', 'Full name'], ['WhatsApp Number', 'WhatsApp number'], ['Other GSM', 'Other GSM'], ['Home Address', 'Home address']]
+        .map(([k, t]) => h('label', { class: 'fl' }, t, nf[k])), h('p', { class: 'note' }, 'Saved once in ParenGuadian. Brothers and sisters pick the same parent later.'),
+        h('button', { class: 'link', onclick: () => { adding = false; onPick(null); draw(); } }, 'Pick a registered parent instead'));
+      onPick({ isNew: true, vals: () => fieldVals(nf) });
+      return;
+    }
+    const t = q.value.trim().toLowerCase(), d = t.replace(/\D/g, '');
+    const list = t ? parents.filter(p => (p.full_name || '').toLowerCase().includes(t) || (d.length > 3 && (p.gsm || '').replace(/\D/g, '').includes(d))).slice(0, 8) : [];
+    hits.replaceChildren(...list.map(p => h('button', { class: 'row pp-hit', onclick: () => { chosen = p; onPick(p); draw(); } },
+      h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.full_name)),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, p.full_name), h('span', { class: 'l' }, [p.gsm, (p.children || []).map(c => c.name).join(', ')].filter(Boolean).join(' · '))))),
+      t && !list.length ? h('p', { class: 'note' }, 'No parent matches.') : null);
+    box.replaceChildren(h('h3', {}, 'Parent/Guardian'), h('p', { class: 'note' }, 'Pick the parent first. If the family is new, add the parent once.'), q, hits,
+      h('button', { class: 'btn ghost wide', onclick: () => { adding = true; draw(); } }, '+ New parent'));
+  };
+  q.addEventListener('input', draw);
+  draw();
+  return box;
+}
+async function pickedPgid(pick) {
+  if (!pick) return null;
+  if (pick.isNew) return OH.rootsAddParent(S.house.id, pick.vals());
+  return pick.pgid;
+}
+async function addStudentForm(classes, pgid) {
+  const parents = await OH.rootsParents(S.house.id).catch(() => []);
   const [f, rows] = stuFields();
+  const own = rows.filter((_, i) => i >= 2 && i <= 4);
+  let pick = parents.find(p => p.pgid === pgid) || null;
+  const showOwn = () => own.forEach(el => { el.style.display = pick ? 'none' : ''; });
+  const picker = parentPicker(parents, pgid, p => { pick = p; showOwn(); });
+  showOwn();
   const cls = h('select', {}, h('option', { value: '' }, 'Pick the class'), ...classes.slice().sort((a, b) => +a.ClassID - +b.ClassID).map(c => h('option', { value: c.ClassID }, c['Class Name'] || c['Class Title'])));
   const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
     if (!cls.value) throw new Error('Pick the class.');
-    const sid = await OH.rootsAddStudent(S.house.id, fieldVals(f), cls.value);
+    const v = fieldVals(f);
+    if (v.FullName.length < 3) throw new Error("Type the pupil's full name.");
+    const g = await pickedPgid(pick);
+    if (g) { v.PGID = g; delete v['Parent/Guardian GSM']; delete v['Other GSM']; delete v['Home Address']; }
+    const sid = await OH.rootsAddStudent(S.house.id, v, cls.value);
     toast('Added as Student ID ' + sid); go('students');
   }) }, 'Add student');
-  show(...frame('Add a new student', S.house.name, [...rows, h('label', { class: 'fl' }, 'Class', cls),
-    h('p', { class: 'note' }, 'One House gives the Student ID and Identification Number in the school\'s own pattern, and registers the pupil for this term.'), save], () => go('students')));
+  show(...frame('Add a new student', S.house.name, [picker, ...rows, h('label', { class: 'fl' }, 'Class', cls),
+    h('p', { class: 'note' }, 'One House gives the Student ID and Identification Number in the school\'s own pattern, and registers the pupil for this term. A parent already in One House sees the new child at once.'), save], () => go('students')));
 }
-function editStudentForm(r, s) {
+async function editStudentForm(r, s) {
+  const parents = await OH.rootsParents(S.house.id).catch(() => []);
   const [f, rows] = stuFields(s);
-  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => { await OH.rootsUpdateStudent(S.house.id, r.student_id, fieldVals(f)); toast('Saved'); go('students'); }) }, 'Save');
+  const own = rows.filter((_, i) => i >= 2 && i <= 4);
+  let pick = parents.find(p => p.pgid === s.PGID) || null;
+  const showOwn = () => own.forEach(el => { el.style.display = pick ? 'none' : ''; });
+  const picker = parentPicker(parents, s.PGID, p => { pick = p; showOwn(); });
+  showOwn();
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    const v = fieldVals(f);
+    const g = await pickedPgid(pick);
+    if (g) { v.PGID = g; delete v['Parent/Guardian GSM']; delete v['Other GSM']; delete v['Home Address']; } else if (s.PGID) v.PGID = '';
+    await OH.rootsUpdateStudent(S.house.id, r.student_id, v); toast('Saved'); go('students');
+  }) }, 'Save');
   const quit = h('button', { class: 'link danger', onclick: () => busy(quit, async () => {
     if (!await ask(r.full_name + ' has left the school? They leave the register list; nothing is deleted.', 'Mark as left', true)) return;
     await OH.rootsUpdateStudent(S.house.id, r.student_id, { 'Quitted?': 'YES' }); toast('Marked as left'); go('students');
   }) }, 'Mark as left the school');
-  show(...frame('Edit student', r.full_name, [...rows, save, quit], () => studentDetail(r)));
+  show(...frame('Edit student', r.full_name, [picker, ...rows, save, quit], () => studentDetail(r)));
+}
+// ---------- Parents (ParenGuadian): one line per family, with all its children ----------
+let PAR = { q: '' };
+async function tabParents() {
+  if (!isAdmin()) throw new Error('Only the school admins see the parents list.');
+  const list = await OH.rootsParents(S.house.id);
+  const find = h('input', { class: 'find inline', placeholder: 'Search parent, child or phone', 'aria-label': 'Search parents', value: PAR.q });
+  const box = h('div', {});
+  const draw = () => {
+    const q = PAR.q.toLowerCase(), d = q.replace(/\D/g, '');
+    const hit = list.filter(p => !q || (p.full_name || '').toLowerCase().includes(q) || (p.children || []).some(c => c.name.toLowerCase().includes(q)) || (d.length > 3 && (p.gsm || '').replace(/\D/g, '').includes(d)));
+    box.replaceChildren(...(hit.length ? hit.slice(0, 300).map(p => h('div', { class: 'stu-row', onclick: () => busy(null, () => parentDetail(p.pgid, () => go('parents'))) },
+      h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.full_name)),
+      h('span', { class: 'stu-txt' }, h('span', { class: 'n' }, p.full_name),
+        h('span', { class: 'l' }, (p.children || []).length + ((p.children || []).length === 1 ? ' child: ' : ' children: ') + (p.children || []).map(c => c.name.split(' ')[0]).join(', ')),
+        h('span', { class: 'stu-cls' }, p.joined ? '✓ ' + p.joined + ' in One House' : 'Not in One House yet')),
+      h('span', { class: 'stu-acts' }, telOf(p.gsm) ? h('a', { class: 'stu-ic', href: 'tel:' + telOf(p.gsm), 'aria-label': 'Call', onclick: e => e.stopPropagation() }, '📞') : null))) : [h('p', { class: 'note' }, 'No parent matches.')]));
+  };
+  find.addEventListener('input', () => { PAR.q = find.value.trim(); draw(); });
+  draw();
+  const add = h('button', { class: 'btn', onclick: () => parentForm(null, () => go('parents')) }, '+ Add parent');
+  return frame('Parents', list.length + ' families · ' + list.reduce((n, p) => n + (p.children || []).length, 0) + ' children', [
+    h('div', { class: 'acts', style: 'justify-content:flex-start' }, add, h('button', { class: 'btn ghost', onclick: () => go('students') }, '🎒 Students')), find, box], () => go('students'));
+}
+async function parentDetail(pgid, back) {
+  const list = await OH.rootsParents(S.house.id);
+  const p = list.find(x => x.pgid === pgid);
+  if (!p) throw new Error('Parent not found.');
+  const classes = await OH.rootsClasses(S.house.id).catch(() => []);
+  const line = (k, v) => v ? h('div', { class: 'stu-f' }, h('small', {}, k), h('div', {}, v)) : null;
+  const acts = h('div', { class: 'acts', style: 'justify-content:center' });
+  if (telOf(p.gsm)) acts.append(h('a', { class: 'btn', href: 'tel:' + telOf(p.gsm) }, '📞 Call ' + p.gsm));
+  if (p.address) acts.append(h('a', { class: 'btn ghost', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.address), target: '_blank', rel: 'noopener' }, '📍 Map'));
+  const per = S.house.people_per_card || 2;
+  const joinLine = p.joined ? p.joined + (p.joined === 1 ? ' person' : ' people') + ' of this family in One House' + (p.card_dsn ? ' (card ' + p.card_dsn + ')' : '') + '.'
+    : 'Nobody of this family is in One House yet. When a parent joins with a card, pick this family at approval.';
+  show(...frame('Family', p.full_name, [h('div', { class: 'stu-detail' }, h('span', { class: 'av big stu-big', style: 'background:var(--p)' }, initials(p.full_name)),
+      line('Parent Guadian FullName', p.full_name), line('PGID', p.pgid), line('WhatsApp Number', p.gsm), line('Other GSM', p.other_gsm), line('Home Address', p.address)),
+    acts, h('p', { class: 'banner b-info' }, joinLine + (per === 2 && p.joined === 1 && p.card_status === 'open' ? ' One more person (for example the mother) can join with the same card.' : '')),
+    h('h3', {}, 'Children'), ...(p.children || []).map(c => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, c.name), h('span', { class: 'l' }, [c.class, c.sid].filter(Boolean).join(' · '))))),
+    h('button', { class: 'btn ghost wide', onclick: () => addStudentForm(classes, p.pgid) }, '+ Add a child to this family'),
+    h('button', { class: 'btn ghost wide', onclick: () => parentForm(p, () => parentDetail(pgid, back)) }, '✏️ Edit parent')], back));
+}
+function parentForm(p, back) {
+  const f = { 'Parent Guadian FullName': h('input', { maxlength: '80', value: p?.full_name || '', placeholder: 'e.g. Malam Sani Bello' }), 'WhatsApp Number': h('input', { inputmode: 'tel', maxlength: '20', value: p?.gsm || '' }),
+    'Other GSM': h('input', { inputmode: 'tel', maxlength: '20', value: p?.other_gsm || '' }), 'Home Address': h('input', { maxlength: '160', value: p?.address || '' }) };
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    const v = fieldVals(f);
+    if (p) { await OH.rootsUpdateParent(S.house.id, p.pgid, v); toast('Saved. The children now carry this phone and address.'); }
+    else { const g = await OH.rootsAddParent(S.house.id, v); toast('Parent saved as ' + g); }
+    back();
+  }) }, 'Save');
+  show(...frame(p ? 'Edit parent' : 'Add a parent', S.house.name, [...[['Parent Guadian FullName', 'Full name'], ['WhatsApp Number', 'WhatsApp number'], ['Other GSM', 'Other GSM'], ['Home Address', 'Home address']]
+    .map(([k, t]) => h('label', { class: 'fl' }, t, f[k])), h('p', { class: 'note' }, 'Only the school admins see parents\' phone numbers. Parents never type a phone number to join One House.'), save], back));
 }
 // One-time import of a school's full list: a CSV with the Minhaj "New Student" columns plus "Class"
 function parseCsv(text) {
@@ -1412,12 +1530,13 @@ function importForm() {
     if (!await ask('Import ' + list.length + ' students as existing students of ' + S.house.name + ' for this term?', 'Import', false)) return;
     const res = await OH.rootsImport(S.house.id, list);
     out.replaceChildren(h('div', { class: 'card' }, h('h3', {}, res.added + ' imported'),
-      h('p', {}, res.already + ' were already in the register. ' + res.not_imported + ' could not be imported.'),
+      h('p', {}, res.already + ' were already in the register. ' + res.not_imported + ' could not be imported. ' + (res.families || 0) + ' new families made from parent phone numbers.'),
       ...(res.problems || []).map(t => h('p', { class: 'note' }, t)), h('button', { class: 'btn wide', onclick: () => go('students') }, 'See the students')));
   }) }, 'Import');
   show(...frame('Import the school list', S.house.name, [
     h('p', {}, 'Use once, when a school starts. Save the school\'s "New Student" sheet as CSV, add a column "Class" with each pupil\'s class (like JSS 1 or Primary 3), and choose the file.'),
     h('p', { class: 'note' }, 'Columns are read by their Minhaj names: StudentID, Identification Number, FullName, Gender, Parent/Guardian GSM, Other GSM, Home Address and the rest. Students already in the register are skipped.'),
+    h('p', { class: 'note' }, 'Pupils with the same Parent/Guardian GSM become one family: the parent is saved once in ParenGuadian and the brothers and sisters are linked. Add a column "Parent Guadian FullName" to keep the parents\' names, or a "PGID" column if the school already has them.'),
     h('label', { class: 'fl' }, 'CSV file', file), go1, out], () => go('students')));
 }
 
@@ -2121,7 +2240,7 @@ async function printCards(list, asked = false) {
   const parentCard = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">JOIN CARD</b><small>Parents and staff · Iyaye da ma'aikata</small></div></div>
 <div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
 <div class="jc-m"><div class="jc-h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
-<div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
+<div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>${(S.house.people_per_card || 2) === 2 ? 'One card = one family: father and mother can both use it.' : 'One card = one person. Works once.'}</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
 <div class="jc-r"><div class="jc-lab">DSN</div><div class="jc-val">${esc(c.dsn)}</div><div class="jc-lab">PIN</div><div class="jc-val">${esc(c.pin)}</div></div></div>`;
   const pages = [];
   for (let i = 0; i < list.length; i += 6) pages.push('<div class="jc-page">' + list.slice(i, i + 6).map(card).join('') + '</div>');
@@ -2370,6 +2489,21 @@ async function approveSheet(r) {
                   return h('label', { class: 'tickrow' }, i, ` ${k.full_name} · ${k.class_name}${k.admission_no ? ' · ' + k.admission_no : ''}`); }));
   };
   search.addEventListener('input', drawKids);
+  // Parent first (26 Dec 2026, Imam): the admin picks the family (ParenGuadian); the card then belongs to that family
+  let fam = null, famPick = null, famBox = null;
+  if (r.role === 'parent') {
+    const [bound, parents] = await Promise.all([OH.joinRequestFamily(S.house.id).catch(() => []), OH.rootsParents(S.house.id).catch(() => [])]);
+    fam = bound.find(b => b.request_id === r.id) || null;
+    const per = S.house.people_per_card || 2;
+    if (fam) famBox = h('div', { class: 'card' }, h('h3', {}, 'Family'), h('p', {}, 'This card already belongs to the family of ', h('strong', {}, fam.family_name || fam.card_pgid), '.'),
+      h('p', { class: 'note' }, 'Approve, and ' + r.full_name + ' sees the same children: ' + (fam.children || 'none yet') + '. The card is then full.'));
+    else {
+      const guess = parents.filter(p => (p.full_name || '').toLowerCase() === (r.full_name || '').toLowerCase());
+      famBox = h('div', {}, parentPicker(parents, guess.length === 1 ? guess[0].pgid : null, p => { famPick = p; }),
+        h('p', { class: 'note' }, 'Pick the family, and ' + r.full_name + ' gets all its children, now and any added later.' + (per === 2 ? ' One more person (for example the mother) can then join with the same card and see the same children.' : ' This school uses one card per person, so the second parent joins with their own card.')));
+      if (guess.length === 1) famPick = guess[0];
+    }
+  }
   if (r.role === 'parent') {
     kids = await OH.allChildren(S.house.id).catch(() => []);
     const words = (r.note || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && w !== 'jss' && w !== 'class');
@@ -2378,8 +2512,9 @@ async function approveSheet(r) {
   }
   const ok = h('button', { class: 'btn', onclick: () => busy(ok, async () => {
     const childIds = kids.filter(k => k._on).map(k => k.id);
-    if (r.role === 'parent' && !childIds.length && !await ask('No child is ticked. Approve anyway? They will see no class chat until you link a child.', 'Approve')) return;
-    await OH.decideJoin(r.id, true, groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value), childIds);
+    const pgid = fam ? null : famPick ? await pickedPgid(famPick) : null;
+    if (r.role === 'parent' && !fam && !pgid && !childIds.length && !await ask('No family is picked and no child is ticked. Approve anyway? They will see no class chat until you link a child.', 'Approve')) return;
+    await OH.decideJoin(r.id, true, groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value), childIds, pgid);
     toast(r.full_name + ' approved. They join the next time they open One House.');
     go('members');
   }) }, 'Approve ' + r.full_name);
@@ -2390,7 +2525,8 @@ async function approveSheet(r) {
     big,
     h('p', { class: 'note' }, 'Is this ' + r.full_name + ' alone? Reject a group, family, cartoon or someone else\'s picture.'),
     h('p', { class: 'banner b-info' }, `${r.full_name} (${r.email}) asked to join as ${(ROLE[r.role] || r.role).toLowerCase()}.` + (r.note ? ' They wrote: ' + r.note : '')),
-    r.role === 'parent' ? h('div', { class: 'kids' }, h('h3', {}, 'Their children'), h('p', { class: 'note' }, 'Tick each child. The parent joins each child\'s class chat.'), search, kidsBox) : null,
+    famBox,
+    r.role === 'parent' ? h('details', { class: 'kids' }, h('summary', {}, 'Other children (not in this family)'), h('p', { class: 'note' }, 'Only if needed: tick a child who is not in the family above. The parent joins each child\'s class chat.'), search, kidsBox) : null,
     groups.length ? h('h3', {}, 'Groups') : null, groups,
     h('p', { class: 'note' }, 'No typing needed. Only Teacher or Parent can be asked for; you can change a role later by inviting again.'), ok,
     h('button', { class: 'btn ghost wide', onclick: () => go('members') }, 'Back')], () => go('members')));
@@ -2441,6 +2577,18 @@ function ptaAddonCard() {
   }) }, on ? 'Switch off the PTA forum' : 'Switch on the PTA forum');
   return h('div', { class: 'card' }, h('h3', {}, '🏛 PTA forum add-on: ' + (on ? 'ON' : 'OFF')),
     h('p', { class: 'note' }, 'Paid extra: the school pays for 4 admins (the PTA chairman and secretary join its 2 admins). Only AHLIY IMAM Software Solutions sees this switch.'), b);
+}
+// People per card (26 Dec 2026, Imam): each school picks 1 or 2 people per join card. Only the company Gmail sees this.
+function peoplePerCardCard() {
+  const n = S.house.people_per_card || 2;
+  const pick = k => busy(null, async () => {
+    if (k === n) return;
+    if (!await ask(k === 1 ? 'One person per card for ' + S.house.name + '? The mother and the father each need their own card; both still see the same children.' : 'Two people per card for ' + S.house.name + '? The mother and the father can join with the same card.', 'Save', false)) return;
+    await OH.setPeoplePerCard(S.house.id, k); S.house.people_per_card = k; toast('Saved: ' + k + (k === 1 ? ' person' : ' people') + ' per card'); go('me');
+  });
+  return h('div', { class: 'card' }, h('h3', {}, '🎫 People per join card: ' + n),
+    h('p', { class: 'note' }, 'Two: one card for a family, the mother and the father both join with it. One: every person needs their own card, so a school can sell each card. Cards already given to a family keep their number. Only AHLIY IMAM Software Solutions sees this setting.'),
+    h('div', { class: 'acts' }, h('button', { class: 'btn' + (n === 1 ? '' : ' ghost'), onclick: () => pick(1) }, '1 person'), h('button', { class: 'btn' + (n === 2 ? '' : ' ghost'), onclick: () => pick(2) }, '2 people')));
 }
 function ptaOfficersForm(c, people) {
   const opts = sel => [h('option', { value: '' }, 'Not chosen'), ...people.slice().sort((a, b) => a.display_name.localeCompare(b.display_name))
@@ -2636,6 +2784,7 @@ async function tabMe() {
     installButton(),
     ringSetting(),
     S.cardMaster ? ptaAddonCard() : null,
+    S.cardMaster ? peoplePerCardCard() : null,
     lockBoxSettings(),
     backupBox(),
     schoolAppButton(true),
