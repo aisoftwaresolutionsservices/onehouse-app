@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=84';
+import * as OH from './onehouse-core.js?v=85';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -487,6 +487,7 @@ async function boot() {
   if (!OH.configured) return show(screenSetupNeeded());
   OH.rememberJoinCode();                                       // opened from a school's join link?
   OH.rememberInviteCode();                                     // opened from a personal invite link? (step 22)
+  if (location.hash === '#superadmin') { sessionStorage.setItem('oh-go', 'superadmin'); history.replaceState(null, '', location.pathname + location.search); }   // 26 Dec 2026: direct link
   const scanned = /[?&]dsn=/i.test(location.search);           // opened just now from a card's QR
   OH.rememberCardDsn();                                        // opened from a printed join card's QR? (step 23)
   OH.onSignedIn(() => enter());
@@ -841,6 +842,11 @@ async function openHouse(id) {
       S.kids.set(r.parent_id, [S.kids.get(r.parent_id), r.child_name + ' (' + r.class_name + ')'].filter(Boolean).join(', '));
     await refreshChats();
   } catch (e) { return show(screenSignIn(e.message)); }
+  if (sessionStorage.getItem('oh-go') === 'superadmin') {          // the company's direct link (26 Dec 2026, Imam)
+    sessionStorage.removeItem('oh-go');
+    if (S.cardMaster) return go('superadmin');
+    toast('The super-admin page is only for the AHLIY IMAM Software Solutions company Gmail.', true);
+  }
   if (location.hash === '#open=members') {                         // approval alert: straight to Members
     history.replaceState(null, '', location.pathname);
     if (isAdmin()) return go('members');
@@ -856,7 +862,7 @@ async function openHouse(id) {
   if (was?.house === S.house.id) {
     if (was.chat && S.chats.some(c => c.id === was.chat)) return openChat(S.chats.find(c => c.id === was.chat));
     if (was.tab === 'child' && was.child) { S.childId = was.child; return go('child'); }
-    if (['children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
+    if (['superadmin', 'dashboard', 'students', 'parents', 'children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
   }
   go('chats');
 }
@@ -1278,6 +1284,7 @@ function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
+    ...(S.cardMaster ? [['🛡 Super-admin', () => go('superadmin')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
     ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
@@ -1293,10 +1300,24 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { superadmin: tabSuperAdmin, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
+// ---------- Super-admin page (26 Dec 2026, Imam): the company Gmail's tools in one place, opened by /onehouse-app/#superadmin ----------
+async function tabSuperAdmin() {
+  if (!S.cardMaster) throw new Error('The super-admin page is only for the AHLIY IMAM Software Solutions company Gmail.');
+  const others = (S.houses || []).filter(x => x.id !== S.house.id);
+  return frame('Super-admin', 'AHLIY IMAM Software Solutions', [
+    h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
+      others.length ? h('div', { class: 'acts', style: 'justify-content:flex-start' }, ...others.map(x => h('button', { class: 'btn ghost', onclick: () => { sessionStorage.setItem('oh-go', 'superadmin'); opening(); openHouse(x.id); } }, 'Switch to ' + x.name))) : null),
+    h('button', { class: 'btn wide', onclick: () => go('joincards') }, '🎫 Join cards: make, print, reprint'),
+    peoplePerCardCard(), ptaAddonCard(),
+    h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
+    h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
+    h('button', { class: 'btn ghost wide', onclick: () => go('members') }, '👥 Manage members and approvals'),
+    h('p', { class: 'note' }, 'Only the company Gmail opens this page; the server refuses everyone else. Direct link: ' + location.origin + location.pathname + '#superadmin')]);
+}
 // ---------- School dashboard (26 Dec 2026, Imam): admins only, in his "dashboard style" ----------
 // Totals cards, a class roster with bars, filters with chips, a table with ticks, and a letterhead PDF of Students by Class.
 let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', joined: '', ticked: new Set() };
@@ -2762,7 +2783,7 @@ function peoplePerCardCard() {
   const pick = k => busy(null, async () => {
     if (k === n) return;
     if (!await ask(k === 1 ? 'One person per card for ' + S.house.name + '? The mother and the father each need their own card; both still see the same children.' : 'Two people per card for ' + S.house.name + '? The mother and the father can join with the same card.', 'Save', false)) return;
-    await OH.setPeoplePerCard(S.house.id, k); S.house.people_per_card = k; toast('Saved: ' + k + (k === 1 ? ' person' : ' people') + ' per card'); go('me');
+    await OH.setPeoplePerCard(S.house.id, k); S.house.people_per_card = k; toast('Saved: ' + k + (k === 1 ? ' person' : ' people') + ' per card'); go(S.tab === 'superadmin' ? 'superadmin' : 'me');
   });
   return h('div', { class: 'card' }, h('h3', {}, '🎫 People per join card: ' + n),
     h('p', { class: 'note' }, 'Two: one card for a family, the mother and the father both join with it. One: every person needs their own card, so a school can sell each card. Cards already given to a family keep their number. Only AHLIY IMAM Software Solutions sees this setting.'),
