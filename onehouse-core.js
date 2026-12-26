@@ -1036,7 +1036,7 @@ export async function flushOutbox() {
 // ---------- Videos (18 Dec 2026, Imam): YouTube links in a TikTok-style feed ----------
 // Only links and titles are stored. New videos from the school's channels wait for an admin's tick.
 async function rpcData(name, args) { const { data, error } = await sb.rpc(name, args); fail(error); return data; }
-export const VIDEO_CATS = ["Qur'an", 'Arabic', 'Hausa', 'Nasheeds', 'Maths', 'English', 'Science', 'Lessons', 'Parenting', 'School events'];   // Arabic and Nasheeds added 22 Dec 2026 (Imam)
+export const VIDEO_CATS = ["Qur'an", 'Arabic', 'Hausa', 'Nasheeds', 'Computers', 'Maths', 'English', 'Science', 'Lessons', 'Parenting', 'School events'];   // Arabic and Nasheeds added 22 Dec 2026, Computers 26 Dec 2026 (Imam)
 export const VIDEO_LEVELS = { all: 'All levels', nursery: 'Nursery', primary: 'Primary', jss: 'JSS', ss_science: 'SS Science', ss_arts: 'SS Arts' };
 export const videoFeed        = h => rpcData('video_feed', { h }).then(d => d || []);
 export const videoQueue       = h => rpcData('video_queue', { h }).then(d => d || []);
