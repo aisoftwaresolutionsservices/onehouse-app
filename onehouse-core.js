@@ -839,6 +839,17 @@ export async function listMembers(houseId) {
   fail(error); return data;
 }
 export const listStaff = listMembers;
+// ---------- School register ("Roots", 26 Dec 2026, Imam): same tab and column names as the Minhaj sheet ----------
+async function rpcData(name, args) { const { data, error } = await sb.rpc(name, args); fail(error); return data; }
+export const rootsStudents = h => rpcData('roots_student_list', { h }).then(d => d || []);
+export const rootsAddStudent = (h, p, classId) => rpcData('roots_add_student', { h, p, p_class_id: classId });
+export const rootsUpdateStudent = (h, sid, p) => rpcData('roots_update_student', { h, p_sid: sid, p });
+export const rootsImport = (h, rows) => rpcData('roots_import', { h, p_rows: rows });
+export const rootsHoldBack = (h, reg, onOff) => rpcData('roots_hold_back', { h, p_reg: reg, on_off: onOff });
+export const rootsNextTerm = h => rpcData('roots_next_term', { h });
+export async function rootsClasses(h) { const { data, error } = await sb.from('Create Classroom').select('*').eq('oh_house_id', h); fail(error); return data || []; }
+export async function rootsTerm(h) { const { data, error } = await sb.from('Termly Settings').select('*').eq('oh_house_id', h).order('ID').limit(1).maybeSingle(); fail(error); return data; }
+export async function rootsStudent(h, sid) { const { data, error } = await sb.from('New Student').select('*').eq('oh_house_id', h).eq('StudentID', sid).maybeSingle(); fail(error); return data; }
 // PTA forum (23 Dec 2026, Imam): a paid add-on switched by the company Gmail; house admins pick the chairman and secretary
 export async function setPtaFeature(h, onOff) { const { data, error } = await sb.rpc('set_pta_feature', { h, on_off: onOff }); fail(error); return data; }
 export const setPtaOfficers = (c, chair, secretary) => rpcOrFail('set_pta_officers', { c, p_chair: chair || null, p_secretary: secretary || null });

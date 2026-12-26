@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=76';
+import * as OH from './onehouse-core.js?v=77';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1252,7 +1252,7 @@ function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
-    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['Students register', () => go('students')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['Settings', () => go('me')],
@@ -1266,8 +1266,159 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { students: tabStudents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
+}
+
+// ---------- Students register (26 Dec 2026, Imam): like his AppSheet Students view, on the Minhaj sheet's own tables ----------
+let STU = { cls: '', q: '' };
+async function tabStudents() {
+  if (!isAdmin()) throw new Error('Only the school admins see the student register.');
+  const [list, classes, term] = await Promise.all([OH.rootsStudents(S.house.id), OH.rootsClasses(S.house.id), OH.rootsTerm(S.house.id)]);
+  S.stu = list;
+  const byClass = new Map();
+  for (const r of list) { const k = r.class_name || 'No class this term'; if (!byClass.has(k)) byClass.set(k, []); byClass.get(k).push(r); }
+  const chips = h('div', { class: 'stu-chips' });
+  const box = h('div', {});
+  const find = h('input', { class: 'find inline', placeholder: 'Search name, ID or phone', 'aria-label': 'Search students', value: STU.q });
+  const draw = () => {
+    const q = STU.q.toLowerCase();
+    chips.replaceChildren(...[['', 'All', list.length], ...[...byClass].map(([k, v]) => [k, k, v.length])].map(([k, t, n]) =>
+      h('button', { class: 'stu-chip' + (STU.cls === k ? ' on' : ''), onclick: () => { STU.cls = k; draw(); } }, t, h('b', {}, String(n)))));
+    const parts = [];
+    for (const [k, rows] of byClass) {
+      if (STU.cls && STU.cls !== k) continue;
+      const hit = rows.filter(r => !q || [r.full_name, r.idn, r.student_id, r.parent_gsm, r.parent_name].some(x => (x || '').toLowerCase().includes(q)));
+      if (!hit.length) continue;
+      parts.push(h('div', { class: 'stu-head' }, h('span', {}, k), h('b', {}, String(hit.length))), ...hit.map(stuRow));
+    }
+    box.replaceChildren(...(parts.length ? parts : [h('p', { class: 'note' }, list.length ? 'No student matches.' : 'No students yet. Tap + Add student, or import the school\'s list.')]));
+  };
+  find.addEventListener('input', () => { STU.q = find.value.trim(); draw(); });
+  draw();
+  const termLine = term ? term.Session + ' · ' + term.Term : 'Term not set';
+  const third = /^3/.test(term?.Term || '');
+  const next = h('button', { class: 'btn ghost wide', onclick: () => busy(next, async () => {
+    const msg = third ? 'Promote every pupil to the next class for the new session? SS 3 (the last class) will be marked graduated, not deleted. Pupils you set to repeat stay in their class.'
+                      : 'Move the whole school from ' + termLine + ' to the next term? Every pupil stays in the same class.';
+    if (!await ask(msg, third ? 'Promote' : 'Next term', false)) return;
+    const r = await OH.rootsNextTerm(S.house.id);
+    toast(r.promotion ? `Promoted: ${r.moved} moved up, ${r.repeating} repeating, ${r.graduated} graduated. Now ${r.session} ${r.term}.` : `Now ${r.session} ${r.term}: ${r.moved} pupils carried over.`);
+    go('students');
+  }) }, third ? '🎓 Promote to the next class (end of session)' : '➡️ Move to the next term');
+  return frame('Students', list.length + ' pupils · ' + termLine, [
+    h('div', { class: 'acts', style: 'justify-content:flex-start' }, h('button', { class: 'btn', onclick: () => addStudentForm(classes) }, '+ Add student'),
+      h('button', { class: 'btn ghost', onclick: () => importForm() }, '⬆ Import list')),
+    find, chips, box, h('div', { class: 'card' }, h('h3', {}, 'End of term'), h('p', { class: 'note' }, third
+      ? 'After 3rd term, promote: every class moves up one, and the last class graduates. To keep a pupil back, open them and tap "Repeat this class".'
+      : 'At the end of this term, move everyone to the next term. After 3rd term this button becomes Promote.'), next)]);
+}
+const stuPhoto = (r, big) => {
+  const el = h('span', { class: 'av' + (big ? ' big stu-big' : ''), style: 'background:var(--p)' }, initials(r.full_name));
+  if (r.thumb) el.replaceChildren(h('img', { class: 'avimg', src: r.thumb, alt: '' }));
+  return el;
+};
+const telOf = g => (g || '').replace(/[^\d+]/g, '');
+function stuRow(r) {
+  const acts = h('span', { class: 'stu-acts' });
+  if (r.home_address) acts.append(h('a', { class: 'stu-ic', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.home_address), target: '_blank', rel: 'noopener', 'aria-label': 'Map', onclick: e => e.stopPropagation() }, '📍'));
+  if (telOf(r.parent_gsm)) acts.append(h('a', { class: 'stu-ic', href: 'tel:' + telOf(r.parent_gsm), 'aria-label': 'Call the parent', onclick: e => e.stopPropagation() }, '📞'));
+  if (r.parent_user) acts.append(h('button', { class: 'stu-ic', 'aria-label': 'Message the parent in One House', onclick: e => { e.stopPropagation(); busy(null, () => messagePerson({ user_id: r.parent_user, display_name: r.parent_name })); } }, '💬'));
+  return h('div', { class: 'stu-row', onclick: () => studentDetail(r) }, stuPhoto(r),
+    h('span', { class: 'stu-txt' }, h('span', { class: 'n' }, r.full_name),
+      h('span', { class: 'l' }, (r.idn || r.student_id) + (r.hold_back ? ' · repeats' : '')),
+      h('span', { class: 'stu-cls' }, r.class_name || '')), acts);
+}
+async function studentDetail(r) {
+  const s = await OH.rootsStudent(S.house.id, r.student_id).catch(() => null) || {};
+  r.home_address = s['Home Address'];
+  const line = (k, v, cls) => v ? h('div', { class: 'stu-f' }, h('small', {}, k), h('div', { class: cls || '' }, v)) : null;
+  const acts = h('div', { class: 'acts', style: 'justify-content:center' });
+  if (telOf(r.parent_gsm)) acts.append(h('a', { class: 'btn', href: 'tel:' + telOf(r.parent_gsm) }, '📞 Call ' + r.parent_gsm));
+  if (r.parent_user) {
+    acts.append(h('button', { class: 'btn ghost', onclick: () => busy(null, () => messagePerson({ user_id: r.parent_user, display_name: r.parent_name })) }, '💬 Message'));
+    acts.append(h('button', { class: 'btn ghost', onclick: () => busy(null, async () => {
+      const id = await OH.startDirect(S.house.id, r.parent_user); await refreshChats();
+      const c = S.chats.find(x => x.id === id) || { id, kind: 'direct', name: r.parent_name, admins_only: false };
+      placeCall(c, r.parent_user, false);
+    }) }, '🎧 Free call in One House'));
+  }
+  if (s['Home Address']) acts.append(h('a', { class: 'btn ghost', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(s['Home Address']), target: '_blank', rel: 'noopener' }, '📍 Map'));
+  const hold = r.reg_id ? h('button', { class: 'btn ghost wide', onclick: () => busy(hold, async () => {
+    await OH.rootsHoldBack(S.house.id, r.reg_id, !r.hold_back); r.hold_back = !r.hold_back; toast(r.hold_back ? 'Will repeat this class at the next promotion' : 'Will move up with the class'); studentDetail(r);
+  }) }, r.hold_back ? '↩ Move up with the class' : '⏸ Repeat this class next session') : null;
+  show(...frame('Student details', r.class_name || '', [h('div', { class: 'stu-detail' }, stuPhoto(r, true),
+    line('FullName', r.full_name, 'stu-name'), line('Identification Number', r.idn, 'stu-idn'), line('Current Class', r.class_name, 'stu-cls big'),
+    line('Gender', s.Gender), line('Parent/Guardian', r.parent_name), line('Parent/Guardian GSM', r.parent_gsm), line('Other GSM', r.other_gsm),
+    line('Home Address', s['Home Address']), line('Date of birth', s.DateOfBirth), line('Student Status', s['Student Status'])),
+    acts, hold, h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
+}
+function stuFields(s = {}) {
+  const f = {
+    FullName: h('input', { maxlength: '80', value: s.FullName || '', placeholder: 'e.g. Aisha Musa Bello' }),
+    Gender: h('select', {}, ...['', 'Male', 'Female'].map(g => h('option', { value: g, selected: (s.Gender || '') === g }, g || 'Pick'))),
+    'Parent/Guardian GSM': h('input', { inputmode: 'tel', maxlength: '20', value: s['Parent/Guardian GSM'] || '' }),
+    'Other GSM': h('input', { inputmode: 'tel', maxlength: '20', value: s['Other GSM'] || '' }),
+    'Home Address': h('input', { maxlength: '160', value: s['Home Address'] || '' }),
+    DateOfBirth: h('input', { maxlength: '20', placeholder: 'e.g. 04-Oct-15', value: s.DateOfBirth || '' })
+  };
+  const labels = { FullName: 'Full name', Gender: 'Gender', 'Parent/Guardian GSM': 'Parent/Guardian GSM', 'Other GSM': 'Other GSM', 'Home Address': 'Home address', DateOfBirth: 'Date of birth' };
+  return [f, Object.keys(f).map(k => h('label', { class: 'fl' }, labels[k], f[k]))];
+}
+const fieldVals = f => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()]));
+function addStudentForm(classes) {
+  const [f, rows] = stuFields();
+  const cls = h('select', {}, h('option', { value: '' }, 'Pick the class'), ...classes.slice().sort((a, b) => +a.ClassID - +b.ClassID).map(c => h('option', { value: c.ClassID }, c['Class Name'] || c['Class Title'])));
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+    if (!cls.value) throw new Error('Pick the class.');
+    const sid = await OH.rootsAddStudent(S.house.id, fieldVals(f), cls.value);
+    toast('Added as Student ID ' + sid); go('students');
+  }) }, 'Add student');
+  show(...frame('Add a new student', S.house.name, [...rows, h('label', { class: 'fl' }, 'Class', cls),
+    h('p', { class: 'note' }, 'One House gives the Student ID and Identification Number in the school\'s own pattern, and registers the pupil for this term.'), save], () => go('students')));
+}
+function editStudentForm(r, s) {
+  const [f, rows] = stuFields(s);
+  const save = h('button', { class: 'btn', onclick: () => busy(save, async () => { await OH.rootsUpdateStudent(S.house.id, r.student_id, fieldVals(f)); toast('Saved'); go('students'); }) }, 'Save');
+  const quit = h('button', { class: 'link danger', onclick: () => busy(quit, async () => {
+    if (!await ask(r.full_name + ' has left the school? They leave the register list; nothing is deleted.', 'Mark as left', true)) return;
+    await OH.rootsUpdateStudent(S.house.id, r.student_id, { 'Quitted?': 'YES' }); toast('Marked as left'); go('students');
+  }) }, 'Mark as left the school');
+  show(...frame('Edit student', r.full_name, [...rows, save, quit], () => studentDetail(r)));
+}
+// One-time import of a school's full list: a CSV with the Minhaj "New Student" columns plus "Class"
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+function importForm() {
+  const file = h('input', { type: 'file', accept: '.csv,text/csv' });
+  const out = h('div', {});
+  const go1 = h('button', { class: 'btn', onclick: () => busy(go1, async () => {
+    const fl = file.files?.[0]; if (!fl) throw new Error('Choose the CSV file first.');
+    const rows = parseCsv(await fl.text()); if (rows.length < 2) throw new Error('The file has no student rows.');
+    const head = rows[0].map(x => x.trim());
+    for (const need of ['StudentID', 'FullName', 'Class']) if (!head.includes(need)) throw new Error('The first row needs a "' + need + '" column.');
+    const list = rows.slice(1).map(r => Object.fromEntries(head.map((k, i) => [k, (r[i] || '').trim()])));
+    if (!await ask('Import ' + list.length + ' students as existing students of ' + S.house.name + ' for this term?', 'Import', false)) return;
+    const res = await OH.rootsImport(S.house.id, list);
+    out.replaceChildren(h('div', { class: 'card' }, h('h3', {}, res.added + ' imported'),
+      h('p', {}, res.already + ' were already in the register. ' + res.not_imported + ' could not be imported.'),
+      ...(res.problems || []).map(t => h('p', { class: 'note' }, t)), h('button', { class: 'btn wide', onclick: () => go('students') }, 'See the students')));
+  }) }, 'Import');
+  show(...frame('Import the school list', S.house.name, [
+    h('p', {}, 'Use once, when a school starts. Save the school\'s "New Student" sheet as CSV, add a column "Class" with each pupil\'s class (like JSS 1 or Primary 3), and choose the file.'),
+    h('p', { class: 'note' }, 'Columns are read by their Minhaj names: StudentID, Identification Number, FullName, Gender, Parent/Guardian GSM, Other GSM, Home Address and the rest. Students already in the register are skipped.'),
+    h('label', { class: 'fl' }, 'CSV file', file), go1, out], () => go('students')));
 }
 
 // ---------- Chats ----------
