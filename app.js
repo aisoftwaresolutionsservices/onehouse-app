@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=78';
+import * as OH from './onehouse-core.js?v=79';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -592,7 +592,10 @@ function screenCode(card) {
   // 22 Dec 2026 (Imam): a staff card (1S) also asks for the Staff ID the school gave
   const staffId = h('input', { maxlength: '30', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'e.g. STAFF/004', 'aria-label': 'Your Staff ID' });
   const staffBox = h('label', { class: 'fl', hidden: true }, 'Your Staff ID', staffId);
-  const iAm = whoPicker(v => { staffBox.hidden = v !== 'staff'; });   // 22 Dec 2026 (Imam): one card for everyone, pick Parent or Staff
+  // 26 Dec 2026 (Imam): a parent types their phone number once, only so the school finds their children. Other members never see it.
+  const phone = h('input', { inputmode: 'tel', maxlength: '20', autocomplete: 'tel', placeholder: 'e.g. 08061234567', 'aria-label': 'Your phone number' });
+  const phoneBox = h('label', { class: 'fl', hidden: true }, 'Your phone number', phone, h('small', { class: 'note' }, 'The number the school has for you. It only helps the school find your children; other parents never see it.'));
+  const iAm = whoPicker(v => { staffBox.hidden = v !== 'staff'; phoneBox.hidden = v !== 'parent'; });   // 22 Dec 2026 (Imam): one card for everyone, pick Parent or Staff
   if (!name.value) OH.currentUser().then(u => { if (!name.value) name.value = u?.user_metadata?.full_name || ''; }).catch(() => {});
   const check = h('button', { class: 'btn wide', onclick: () => busy(check, async () => {
     const d = dsn.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p = pin.value.replace(/\D/g, '');
@@ -605,10 +608,11 @@ function screenCode(card) {
     if (iAm.value === 'staff' && staffId.value.trim().length < 2) throw new Error('Please type your Staff ID, as the school gave it to you.');
     if (p.length !== 10) throw new Error('The PIN has 10 numbers. Check your card.');
     if (name.value.trim().length < 3) throw new Error('Please type your full name.');
+    if (iAm.value === 'parent' && phone.value.replace(/\D/g, '').length < 10) throw new Error('Please type your phone number in full, like 08061234567.');
     const r = await OH.cardPeek(d, p);
     if (!r?.ok) return show(screenCode({ ok: false, message: r?.message, dsn: d, name: name.value }));
     if (r.already) return show(screenCode({ ok: false, message: 'You are already in ' + r.house_name + '. Keep this card for someone else.', dsn: '' }));
-    const j = await OH.cardClaim(d, p, name.value.trim(), iAm.value === 'staff' ? staffId.value.trim() : null);
+    const j = await OH.cardClaim(d, p, name.value.trim(), iAm.value === 'staff' ? staffId.value.trim() : null, iAm.value === 'parent' ? phone.value.trim() : null);
     if (!j?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: j?.message, dsn: d, name: name.value })); }
     OH.forgetCardDsn(); localStorage.setItem('onehouse-consent', new Date().toISOString());
     if (j.house_id) localStorage.setItem('onehouse-house', j.house_id);
@@ -623,8 +627,8 @@ function screenCode(card) {
     card?.message ? h('p', { class: 'banner b-bad', role: 'alert' }, card.message) : null,
     h('p', { class: 'lead' }, 'Type the DSN and PIN from your card, check your name, then tap Join. The school approves you, then you are in.'),
     h('label', { class: 'fl codefl' }, 'DSN', dsn), h('label', { class: 'fl codefl' }, 'PIN', pin),
-    iAm, h('label', { class: 'fl' }, 'Your full name', name), staffBox, check,
-    h('p', { class: 'note' }, 'The school sees your name, your Gmail and the messages you send. One House keeps no phone numbers.'),
+    iAm, h('label', { class: 'fl' }, 'Your full name', name), staffBox, phoneBox, check,
+    h('p', { class: 'note' }, 'The school sees your name, your Gmail and the messages you send. Nobody in One House sees your phone number except the school admins.'),
     h('p', { class: 'note' }, CARDS_ONLY ? 'No card? Get a One House card (DSN and PIN) from your school. One card for each parent (not for each child) or staff member.' : 'No card? Ask your school. If the school added your Gmail instead, sign out and sign in with that exact Gmail.'),
     back, out, fromBrand());
 }
@@ -641,12 +645,15 @@ function screenCardJoin(card, back, out) {
   const name = h('input', { maxlength: '80', autocomplete: 'name', placeholder: 'e.g. Abubakar Musa Ibrahim', 'aria-label': 'Your full name' });
   const staffId = h('input', { maxlength: '30', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'e.g. STAFF/004', 'aria-label': 'Your Staff ID' });
   const staffBox = h('label', { class: 'fl', hidden: true }, 'Your Staff ID', staffId);
-  const iAm = whoPicker(v => { staffBox.hidden = v !== 'staff'; });
+  const phone = h('input', { inputmode: 'tel', maxlength: '20', autocomplete: 'tel', placeholder: 'e.g. 08061234567', 'aria-label': 'Your phone number' });
+  const phoneBox = h('label', { class: 'fl', hidden: true }, 'Your phone number', phone, h('small', { class: 'note' }, 'The number the school has for you. It only helps the school find your children; other parents never see it.'));
+  const iAm = whoPicker(v => { staffBox.hidden = v !== 'staff'; phoneBox.hidden = v !== 'parent'; });
   const join = h('button', { class: 'btn wide', onclick: () => busy(join, async () => {
     if (name.value.trim().length < 3) throw new Error('Please type your full name.');
     if (!iAm.value) throw new Error('Tap Parent or Staff first.');
     if (iAm.value === 'staff' && staffId.value.trim().length < 2) throw new Error('Please type your Staff ID, as the school gave it to you.');
-    const r = await OH.cardClaim(card.dsn, card.pin, name.value.trim(), iAm.value === 'staff' ? staffId.value.trim() : null);
+    if (iAm.value === 'parent' && phone.value.replace(/\D/g, '').length < 10) throw new Error('Please type your phone number in full, like 08061234567.');
+    const r = await OH.cardClaim(card.dsn, card.pin, name.value.trim(), iAm.value === 'staff' ? staffId.value.trim() : null, iAm.value === 'parent' ? phone.value.trim() : null);
     if (!r?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: r?.message, dsn: card.dsn })); }
     OH.forgetCardDsn();
     if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
@@ -656,8 +663,8 @@ function screenCardJoin(card, back, out) {
   }) }, 'Join ' + card.house_name);
   return h('main', { class: 'center' }, houseLogo(card, 'big-logo'),
     h('h1', {}, 'Welcome to ' + card.house_name),
-    h('p', { class: 'lead' }, 'Tap Parent or Staff. Parents add each child after joining, with the last 4 digits of the admission number. Staff type the Staff ID the school gave them.'),
-    iAm, h('label', { class: 'fl' }, 'Your full name', name), staffBox,
+    h('p', { class: 'lead' }, 'Tap Parent or Staff. Parents type their phone number, so the school finds their children. Staff type the Staff ID the school gave them.'),
+    iAm, h('label', { class: 'fl' }, 'Your full name', name), staffBox, phoneBox,
     h('p', { class: 'note' }, 'The school sees this name. After you join, the card works only for this Gmail.'),
     join, back, out, fromBrand());
 }
@@ -1350,7 +1357,7 @@ async function studentDetail(r) {
   }) }, r.hold_back ? '↩ Move up with the class' : '⏸ Repeat this class next session') : null;
   show(...frame('Student details', r.class_name || '', [h('div', { class: 'stu-detail' }, stuPhoto(r, true),
     line('FullName', r.full_name, 'stu-name'), line('Identification Number', r.idn, 'stu-idn'), line('Current Class', r.class_name, 'stu-cls big'),
-    line('Gender', s.Gender), line('Parent/Guardian', r.parent_name), line('Parent/Guardian GSM', r.parent_gsm), line('Other GSM', r.other_gsm),
+    line('Gender', s.Gender), line('Parent/Guardian', r.parent_name), line("Father's phone", r.parent_gsm), line("Mother's phone", r.other_gsm),
     line('Home Address', s['Home Address']), line('Date of birth', s.DateOfBirth), line('Student Status', s['Student Status'])),
     acts, hold, r.pgid ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => parentDetail(r.pgid, () => studentDetail(r))) }, '👪 Family of ' + (r.parent_name || 'this pupil')) : null,
     h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
@@ -1364,7 +1371,7 @@ function stuFields(s = {}) {
     'Home Address': h('input', { maxlength: '160', value: s['Home Address'] || '' }),
     DateOfBirth: h('input', { maxlength: '20', placeholder: 'e.g. 04-Oct-15', value: s.DateOfBirth || '' })
   };
-  const labels = { FullName: 'Full name', Gender: 'Gender', 'Parent/Guardian GSM': 'Parent/Guardian GSM', 'Other GSM': 'Other GSM', 'Home Address': 'Home address', DateOfBirth: 'Date of birth' };
+  const labels = { FullName: 'Full name', Gender: 'Gender', 'Parent/Guardian GSM': "Father's phone (Parent/Guardian GSM)", 'Other GSM': "Mother's phone (Other GSM)", 'Home Address': 'Home address', DateOfBirth: 'Date of birth' };
   return [f, Object.keys(f).map(k => h('label', { class: 'fl' }, labels[k], f[k]))];
 }
 const fieldVals = f => Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()]));
@@ -1385,7 +1392,7 @@ function parentPicker(parents, current, onPick) {
       return;
     }
     if (adding) {
-      box.replaceChildren(h('h3', {}, 'New parent'), ...[['Parent Guadian FullName', 'Full name'], ['WhatsApp Number', 'WhatsApp number'], ['Other GSM', 'Other GSM'], ['Home Address', 'Home address']]
+      box.replaceChildren(h('h3', {}, 'New parent'), ...[['Parent Guadian FullName', 'Full name'], ['WhatsApp Number', "Father's phone (WhatsApp Number)"], ['Other GSM', "Mother's phone (Other GSM)"], ['Home Address', 'Home address']]
         .map(([k, t]) => h('label', { class: 'fl' }, t, nf[k])), h('p', { class: 'note' }, 'Saved once in ParenGuadian. Brothers and sisters pick the same parent later.'),
         h('button', { class: 'link', onclick: () => { adding = false; onPick(null); draw(); } }, 'Pick a registered parent instead'));
       onPick({ isNew: true, vals: () => fieldVals(nf) });
@@ -1486,7 +1493,7 @@ async function parentDetail(pgid, back) {
   const joinLine = p.joined ? p.joined + (p.joined === 1 ? ' person' : ' people') + ' of this family in One House' + (p.card_dsn ? ' (card ' + p.card_dsn + ')' : '') + '.'
     : 'Nobody of this family is in One House yet. When a parent joins with a card, pick this family at approval.';
   show(...frame('Family', p.full_name, [h('div', { class: 'stu-detail' }, h('span', { class: 'av big stu-big', style: 'background:var(--p)' }, initials(p.full_name)),
-      line('Parent Guadian FullName', p.full_name), line('PGID', p.pgid), line('WhatsApp Number', p.gsm), line('Other GSM', p.other_gsm), line('Home Address', p.address)),
+      line('Parent Guadian FullName', p.full_name), line('PGID', p.pgid), line("Father's phone (WhatsApp Number)", p.gsm), line("Mother's phone (Other GSM)", p.other_gsm), line('Home Address', p.address)),
     acts, h('p', { class: 'banner b-info' }, joinLine + (per === 2 && p.joined === 1 && p.card_status === 'open' ? ' One more person (for example the mother) can join with the same card.' : '')),
     h('h3', {}, 'Children'), ...(p.children || []).map(c => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, c.name), h('span', { class: 'l' }, [c.class, c.sid].filter(Boolean).join(' · '))))),
     h('button', { class: 'btn ghost wide', onclick: () => addStudentForm(classes, p.pgid) }, '+ Add a child to this family'),
@@ -1501,7 +1508,7 @@ function parentForm(p, back) {
     else { const g = await OH.rootsAddParent(S.house.id, v); toast('Parent saved as ' + g); }
     back();
   }) }, 'Save');
-  show(...frame(p ? 'Edit parent' : 'Add a parent', S.house.name, [...[['Parent Guadian FullName', 'Full name'], ['WhatsApp Number', 'WhatsApp number'], ['Other GSM', 'Other GSM'], ['Home Address', 'Home address']]
+  show(...frame(p ? 'Edit parent' : 'Add a parent', S.house.name, [...[['Parent Guadian FullName', 'Full name'], ['WhatsApp Number', "Father's phone (WhatsApp Number)"], ['Other GSM', "Mother's phone (Other GSM)"], ['Home Address', 'Home address']]
     .map(([k, t]) => h('label', { class: 'fl' }, t, f[k])), h('p', { class: 'note' }, 'Only the school admins see parents\' phone numbers. Parents never type a phone number to join One House.'), save], back));
 }
 // One-time import of a school's full list: a CSV with the Minhaj "New Student" columns plus "Class"
@@ -2493,13 +2500,21 @@ async function approveSheet(r) {
   let fam = null, famPick = null, famBox = null;
   if (r.role === 'parent') {
     const [bound, parents] = await Promise.all([OH.joinRequestFamily(S.house.id).catch(() => []), OH.rootsParents(S.house.id).catch(() => [])]);
-    fam = bound.find(b => b.request_id === r.id) || null;
+    const info = bound.find(b => b.request_id === r.id) || null;
+    fam = info?.card_pgid ? info : null;
     const per = S.house.people_per_card || 2;
+    const kidCards = list => h('div', { class: 'fam-kids' }, ...(list || []).map(k => h('div', { class: 'fam-kid' },
+      k.thumb ? h('img', { class: 'avimg', src: k.thumb, alt: '' }) : h('span', { class: 'av', style: 'background:var(--p)' }, initials(k.name)),
+      h('span', {}, h('b', {}, k.name), h('small', {}, k.class || '')))));
     if (fam) famBox = h('div', { class: 'card' }, h('h3', {}, 'Family'), h('p', {}, 'This card already belongs to the family of ', h('strong', {}, fam.family_name || fam.card_pgid), '.'),
-      h('p', { class: 'note' }, 'Approve, and ' + r.full_name + ' sees the same children: ' + (fam.children || 'none yet') + '. The card is then full.'));
+      kidCards(fam.children), h('p', { class: 'note' }, 'Approve, and ' + r.full_name + ' sees these children too. The card is then full.'));
     else {
-      const guess = parents.filter(p => (p.full_name || '').toLowerCase() === (r.full_name || '').toLowerCase());
-      famBox = h('div', {}, parentPicker(parents, guess.length === 1 ? guess[0].pgid : null, p => { famPick = p; }),
+      const match = info?.match_pgid ? parents.find(p => p.pgid === info.match_pgid) : null;
+      const guess = match ? [match] : parents.filter(p => (p.full_name || '').toLowerCase() === (r.full_name || '').toLowerCase());
+      famBox = h('div', {}, match ? h('div', { class: 'card' }, h('h3', {}, '📞 Phone matched a family'),
+          h('p', {}, 'The phone number ' + r.full_name + ' typed is the father\'s or mother\'s phone of ', h('strong', {}, match.full_name), '. Check the children below are theirs before you approve.'), kidCards(info.children))
+        : info?.phone_given ? h('p', { class: 'banner b-warn' }, 'The phone number ' + r.full_name + ' typed is not in the parents list. Pick the family by hand, or add a new parent.') : null,
+        parentPicker(parents, guess.length === 1 ? guess[0].pgid : null, p => { famPick = p; }),
         h('p', { class: 'note' }, 'Pick the family, and ' + r.full_name + ' gets all its children, now and any added later.' + (per === 2 ? ' One more person (for example the mother) can then join with the same card and see the same children.' : ' This school uses one card per person, so the second parent joins with their own card.')));
       if (guess.length === 1) famPick = guess[0];
     }

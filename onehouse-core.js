@@ -172,8 +172,8 @@ export const forgetCardDsn = () => localStorage.removeItem(DSN_KEY);
 export async function cardPeek(dsn, pin) {
   const { data, error } = await sb.rpc('jcard_peek', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, '') }); fail(error); return data;
 }
-export async function cardClaim(dsn, pin, fullName, staffId = null) {      // staff cards (1S) also need the Staff ID (22 Dec 2026)
-  const { data, error } = await sb.rpc('jcard_claim', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, ''), p_full_name: fullName, p_staff_id: staffId || null }); fail(error); return data;
+export async function cardClaim(dsn, pin, fullName, staffId = null, phone = null) {      // staff: Staff ID; parent: phone, only to find the family (26 Dec 2026)
+  const { data, error } = await sb.rpc('jcard_claim', { d: cleanDsn(dsn), p: (pin || '').replace(/\D/g, ''), p_full_name: fullName, p_staff_id: staffId || null, p_phone: phone || null }); fail(error); return data;
 }
 export async function cardsMake(houseId, howMany, role = 'parent') {
   const { data, error } = await sb.rpc('jcard_make', { h: houseId, how_many: howMany, p_role: role }); fail(error); return data || [];
