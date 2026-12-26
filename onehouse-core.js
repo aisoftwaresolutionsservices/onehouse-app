@@ -873,6 +873,8 @@ export const rootsClaimPupils = (h, sids, to) => rpcData('roots_claim_pupils', {
 export const rootsMoveRequests = h => rpcData('roots_move_requests', { h }).then(d => d || []);
 export const rootsDecideMove = (id, approve) => rpcData('roots_decide_move', { p_id: id, approve });
 export const rootsAddClass = (h, p, master) => rpcData('roots_add_class', { h, p, p_master: master || null });
+export const rootsRecent = h => rpcData('roots_recent', { h }).then(d => d || []);
+export const cardsHouseView = h => rpcData('jcard_house_view', { h }).then(d => d || []);
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
 export const setPeoplePerCard = (h, n) => rpcOrFail('set_people_per_card', { h, n });
 export async function rootsClasses(h) { const { data, error } = await sb.from('Create Classroom').select('*').eq('oh_house_id', h); fail(error); return data || []; }

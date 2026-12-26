@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=90';
+import * as OH from './onehouse-core.js?v=91';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -918,7 +918,7 @@ async function openHouse(id) {
   if (was?.house === S.house.id) {
     if (was.chat && S.chats.some(c => c.id === was.chat)) return openChat(S.chats.find(c => c.id === was.chat));
     if (was.tab === 'child' && was.child) { S.childId = was.child; return go('child'); }
-    if (['superadmin', 'dashboard', 'students', 'parents', 'children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
+    if (['cardsview', 'superadmin', 'dashboard', 'students', 'parents', 'children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
   }
   go('chats');
 }
@@ -1342,7 +1342,7 @@ function openMenu() {
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(S.cardMaster ? [['🛡 Super-admin', () => go('superadmin')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
-    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class teachers', () => go('classes')], ['➕ Add a class', addClassForm], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['🎫 Join cards (used and unused)', () => go('cardsview')], ['Students register', () => go('students')], ['Classes and class teachers', () => go('classes')], ['➕ Add a class', addClassForm], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['Settings', () => go('me')],
@@ -1356,10 +1356,33 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { superadmin: tabSuperAdmin, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { cardsview: tabCardsView, superadmin: tabSuperAdmin, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
+// ---------- Join cards for school admins (26 Dec 2026, Imam): read only, no PINs; making and printing stay with the company ----------
+let CV = { f: '', q: '' };
+async function tabCardsView() {
+  if (!isAdmin()) throw new Error('Only the school admins see the join cards.');
+  const list = await OH.cardsHouseView(S.house.id);
+  const n = k => list.filter(c => c.status === k).length;
+  const box = h('div', {}), chips = h('div', { class: 'stu-chips' });
+  const find = h('input', { class: 'find inline', placeholder: 'Search DSN or name', 'aria-label': 'Search', value: CV.q });
+  const label = { unused: 'Unused', used: 'Used', 'part used': 'One more person can join', waiting: 'Waiting for approval', cancelled: 'Cancelled' };
+  const draw = () => {
+    chips.replaceChildren(...[['', 'All', list.length], ['unused', 'Unused', n('unused')], ['used', 'Used', n('used')], ['part used', 'Part used', n('part used')], ['waiting', 'Waiting', n('waiting')], ['cancelled', 'Cancelled', n('cancelled')]]
+      .filter(([k, , c]) => !k || c).map(([k, t, c]) => h('button', { class: 'stu-chip' + (CV.f === k ? ' on' : ''), onclick: () => { CV.f = k; draw(); } }, t, h('b', {}, String(c)))));
+    const q = CV.q.toLowerCase();
+    const hit = list.filter(c => (!CV.f || c.status === CV.f) && (!q || [c.dsn, c.people, c.family].some(x => (x || '').toLowerCase().includes(q))));
+    box.replaceChildren(...(hit.length ? hit.slice(0, 500).map(c => h('div', { class: 'row' + (c.status === 'cancelled' ? ' dim' : '') },
+      h('span', { class: 'av', style: 'background:' + (c.status === 'unused' ? 'var(--p)' : c.status === 'waiting' ? 'var(--gold)' : 'var(--ok, #1fa855)') + ';color:#fff' }, c.status === 'unused' ? '○' : '✓'),
+      h('span', { class: 'grow' }, h('span', { class: 'n mono' }, c.dsn + '  ·  ' + (label[c.status] || c.status) + (c.max_uses > 1 ? '  ·  ' + c.uses + ' of ' + c.max_uses : '')),
+        h('span', { class: 'l' }, [c.people, c.family ? 'Family: ' + c.family : '', c.used_at ? dayOf(c.used_at) : ''].filter(Boolean).join(' · ') || 'Not used yet')))) : [h('p', { class: 'note' }, 'No card matches.')]));
+  };
+  find.addEventListener('input', () => { CV.q = find.value.trim(); draw(); });
+  draw();
+  return frame('Join cards', n('unused') + ' unused · ' + n('used') + ' used', [h('p', { class: 'note' }, 'See which cards are used and who joined with each. PINs are not shown here. New cards and printing come from AHLIY IMAM Software Solutions.'), find, chips, box], () => go('dashboard'));
+}
 // ---------- Super-admin page (26 Dec 2026, Imam): the company Gmail's tools in one place, opened by /onehouse-app/#superadmin ----------
 async function tabSuperAdmin() {
   if (!S.cardMaster) throw new Error('The super-admin page is only for the AHLIY IMAM Software Solutions company Gmail.');
@@ -1379,7 +1402,14 @@ async function tabSuperAdmin() {
 let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', joined: '', ticked: new Set() };
 async function tabDashboard() {
   if (!isAdmin()) throw new Error('Only the school admins see the dashboard.');
-  const [rows, tot, reqs, links, moves] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => []), OH.rootsMoveRequests(S.house.id).catch(() => [])]);
+  const [rows, tot, reqs, links, moves, recent, jcards] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => []), OH.rootsMoveRequests(S.house.id).catch(() => []), OH.rootsRecent(S.house.id).catch(() => []), OH.cardsHouseView(S.house.id).catch(() => [])]);
+  // Recent registrations (26 Dec 2026, Imam): newest pupils, parents and staff, with who added or approved them
+  const recentBox = h('details', { class: 'card', open: true }, h('summary', {}, h('b', {}, '🆕 Recent registrations')),
+    ...(recent.length ? recent.map(x => h('button', { class: 'row pp-hit', onclick: () => x.kind === 'pupil' ? busy(null, async () => { const r = (await OH.rootsStudents(S.house.id)).find(y => y.student_id === x.ref); if (r) studentDetail(r); }) : go('members') },
+      h('span', { class: 'av', style: 'background:var(--p)' }, x.kind === 'pupil' ? '🎒' : x.kind === 'parent' ? '👪' : '🧑‍🏫'),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, x.full_name), h('span', { class: 'l' }, (x.kind === 'pupil' ? 'New pupil · ' + x.detail : x.kind === 'parent' ? 'Parent joined' : 'Staff joined · ' + (TAG[x.detail] || x.detail)) +
+        ' · ' + dayOf(x.at) + (x.by_name ? ' · by ' + x.by_name : ''))))) : [h('p', { class: 'note' }, 'Nobody new yet.')]));
+  const cUsed = jcards.filter(c => c.status === 'used').length, cFree = jcards.filter(c => c.status === 'unused').length;
   // Waiting for approval (26 Dec 2026, Imam): people asking to join, and parents asking to link a child
   const nWait = reqs.length + links.length + moves.length;
   const wait = h('div', { class: 'dash-wait' + (nWait ? '' : ' none') }, h('h3', {}, '⏳ Waiting for your approval: ' + nWait),
@@ -1436,7 +1466,8 @@ async function tabDashboard() {
       card(tot.staff, 'Staff', tot.class_teachers + ' of ' + tot.classes + ' classes have a class teacher', null, () => go('classes')),
       card(rows.filter(r => (r.scholar || '').toUpperCase() === 'YES').length, 'On scholarship', null, null, only({ scholar: 'YES' })),
       card(rows.filter(r => r.status === 'New').length, 'New this session', null, null, only({ status: 'New' })),
-      card(nWait, 'Waiting for approval', nWait ? 'tap to see them' : 'nothing waiting', nWait ? 'warn' : null, () => wait.scrollIntoView({ behavior: 'smooth' })));
+      card(nWait, 'Waiting for approval', nWait ? 'tap to see them' : 'nothing waiting', nWait ? 'warn' : null, () => wait.scrollIntoView({ behavior: 'smooth' })),
+      card(cFree, 'Join cards unused', cUsed + ' used · ' + jcards.length + ' in all', null, () => go('cardsview')));
     const max = Math.max(1, ...classes.map(c => rows.filter(r => r.class === c.name).length));
     roster.replaceChildren(h('h3', {}, 'Classes'), ...classes.map(c => {
       const all = rows.filter(r => r.class === c.name), b = all.filter(r => r.gender === 'Male').length;
@@ -1474,7 +1505,7 @@ async function tabDashboard() {
   draw();
   const assign = h('div', { class: 'acts', style: 'justify-content:flex-start' }, h('button', { class: 'btn ghost', onclick: () => go('classes') }, '🧑‍🏫 Assign class teachers'),
     h('button', { class: 'btn ghost', onclick: () => go('students') }, '🎒 Students register'), h('button', { class: 'btn ghost', onclick: () => go('parents') }, '👪 Parents'));
-  return frame('School dashboard', S.house.name, [h('div', { class: 'dash' }, head, wait, cards, assign, h('div', { class: 'dash-main' }, roster,
+  return frame('School dashboard', S.house.name, [h('div', { class: 'dash' }, head, wait, cards, assign, recentBox, h('div', { class: 'dash-main' }, roster,
     h('div', { class: 'dash-list' }, filters, chips, count, table)), dock)]);
 }
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
