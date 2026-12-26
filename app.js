@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=80';
+import * as OH from './onehouse-core.js?v=81';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -484,10 +484,13 @@ async function boot() {
   if (!OH.configured) return show(screenSetupNeeded());
   OH.rememberJoinCode();                                       // opened from a school's join link?
   OH.rememberInviteCode();                                     // opened from a personal invite link? (step 22)
+  const scanned = /[?&]dsn=/i.test(location.search);           // opened just now from a card's QR
   OH.rememberCardDsn();                                        // opened from a printed join card's QR? (step 23)
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
   if (user && lockFor(user.id)) showLock();                     // app lock: cover everything until unlocked
+  // 26 Dec 2026 (Imam): a card scanned on a phone where someone is already signed in asks which Gmail joins first
+  if (user && scanned && OH.cardDsn()) return show(screenCardWho(user));
   if (user) enter(); else show(screenSignIn());
 }
 
@@ -517,6 +520,19 @@ function screenSignIn(errorText) {
     installButton(),
     h('p', { class: 'note' }, OH.joinCode() || OH.inviteCode() || OH.cardDsn() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
                                            : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'), fromBrand());
+}
+// Card scanned on a phone that is already signed in: continue as this Gmail, or sign in with another (the mother's, for example)
+function screenCardWho(user) {
+  const nm = user.user_metadata?.full_name || user.email;
+  const goOn = h('button', { class: 'btn wide', onclick: () => enter() }, 'Continue as ' + nm);
+  const other = h('button', { class: 'btn google wide', onclick: () => busy(other, async () => { await OH.signOut(); await OH.signIn(); }) }, 'Use another Gmail');
+  return h('main', { class: 'center' }, logoBig(),
+    h('h1', {}, 'Join card ' + OH.cardDsn()),
+    h('p', { class: 'lead' }, 'Who is joining with this card?'),
+    h('p', { class: 'banner b-info' }, 'This phone is signed in as ' + nm + (user.email && nm !== user.email ? ' (' + user.email + ')' : '') + '.'),
+    goOn, other,
+    h('p', { class: 'note' }, 'Each parent joins with their own Gmail. "Use another Gmail" signs this phone out of ' + nm + ' only; nothing of theirs is lost, and they sign in again with their Gmail any time.'),
+    fromBrand());
 }
 function joinLine() {                                          // "You are asking to join <school>" on the sign-in screen
   const code = OH.joinCode(); if (!code) return null;

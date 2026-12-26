@@ -19,7 +19,8 @@ function fail(error, fallback) {
 export async function signIn() {
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: location.origin + location.pathname }   // must be in Supabase's Redirect URLs (guide 5.5)
+    // 26 Dec 2026 (Imam): always show Google's account chooser, so a second parent on the same phone can pick or add their own Gmail
+    options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } }   // must be in Supabase's Redirect URLs (guide 5.5)
   });
   if (error) throw new Error('Google sign-in could not start: ' + error.message);
 }
