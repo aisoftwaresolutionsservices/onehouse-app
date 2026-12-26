@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=87';
+import * as OH from './onehouse-core.js?v=88';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -637,6 +637,7 @@ function screenCode(card) {
     OH.forgetCardDsn(); localStorage.setItem('onehouse-consent', new Date().toISOString());
     if (j.house_id) localStorage.setItem('onehouse-house', j.house_id);
     if (j.role === 'parent') sessionStorage.setItem('oh-after-join', 'child');      // next: add your child
+    if (j.pending && j.role === 'teacher') return screenStaffForm({ house_id: j.house_id, house_name: j.house_name || r.house_name, role: j.role });   // new staff fill their details (26 Dec 2026)
     if (j.pending) return show(screenWaiting({ house_name: j.house_name || r.house_name, role: j.role }));   // the admin approves first (22 Dec 2026)
     toast('Welcome to ' + (j.house_name || r.house_name));
     entering = null; enter();
@@ -677,6 +678,7 @@ function screenCardJoin(card, back, out) {
     if (!r?.ok) { OH.forgetCardDsn(); return show(screenCode({ ok: false, message: r?.message, dsn: card.dsn })); }
     OH.forgetCardDsn();
     if (r.house_id) localStorage.setItem('onehouse-house', r.house_id);
+    if (r.pending && r.role === 'teacher') return screenStaffForm({ house_id: r.house_id, house_name: r.house_name, role: r.role });
     if (r.pending) return show(screenWaiting({ house_name: r.house_name, role: r.role }));
     toast(r.role === 'parent' ? 'Welcome. Now add your child.' : 'Welcome to ' + r.house_name);
     entering = null; enter();
@@ -791,6 +793,7 @@ function screenWaiting(r) {                                      // clearer, and
       ' has reached the school admin, who has been alerted.'),
     h('p', { class: 'note' }, 'Please wait. One House opens by itself as soon as the admin approves you. You can also close it and open it again later.'),
     h('p', { class: 'note waitdots' }, spinner(), ' Waiting for approval…'),
+    r.role === 'teacher' && r.house_id ? h('button', { class: 'btn ghost wide', onclick: () => screenStaffForm(r) }, '🧑‍🏫 My staff details') : null,
     again, installButton(), h('button', { class: 'btn ghost wide', onclick: leave }, 'Sign out'));
   const tick = setInterval(async () => {                          // look every 20 seconds while this screen is open
     if (!box.isConnected) return clearInterval(tick);
@@ -798,6 +801,59 @@ function screenWaiting(r) {                                      // clearer, and
     if (mine && !mine.some(x => x.status === 'pending')) { clearInterval(tick); enter(); }
   }, 20000);
   return box;
+}
+// The "New Staff" form, in the Minhaj column names. Used by a new staff member, and by the admin to check and correct it.
+async function staffFields(v = {}) {
+  const states = await OH.rootsStates().catch(() => ({}));
+  const inp = (k, o = {}) => h('input', { maxlength: o.max || '80', value: v[k] || '', ...o.attrs });
+  const pick = (k, opts) => h('select', {}, h('option', { value: '' }, 'Pick'), ...opts.map(x => h('option', { value: x, selected: v[k] === x }, x)));
+  const f = {
+    'Staff Name': inp('Staff Name', { attrs: { placeholder: 'e.g. Malam Sani Bello Ahmad' } }), Gender: pick('Gender', ['Male', 'Female']),
+    DateOfBirth: inp('DateOfBirth', { attrs: { placeholder: 'e.g. 04-Oct-90' } }),
+    'WhatsApp GSM': inp('WhatsApp GSM', { max: '20', attrs: { inputmode: 'tel' } }), GSM: inp('GSM', { max: '20', attrs: { inputmode: 'tel' } }),
+    Address: inp('Address', { max: '160' }), State: pick('State', Object.keys(states).sort()), 'Local Govt Area': h('select', {}),
+    'Last Qualification': inp('Last Qualification', { attrs: { placeholder: 'e.g. NCE, B.Ed, B.Sc' } }),
+    StaffRole: inp('StaffRole', { attrs: { placeholder: 'e.g. Teacher, Bursar, Secretary', list: 'staffroles' } }), 'Staff Status': pick('Staff Status', ['Academic', 'Non-Academic']),
+    BankName: inp('BankName'), BankAccountNo: inp('BankAccountNo', { max: '12', attrs: { inputmode: 'numeric' } })
+  };
+  const lga = () => { const l = states[f.State.value] || []; f['Local Govt Area'].replaceChildren(h('option', { value: '' }, 'Pick'), ...l.map(x => h('option', { value: x, selected: v['Local Govt Area'] === x }, x))); };
+  f.State.addEventListener('change', lga); lga();
+  const labels = { 'Staff Name': 'Full name', Gender: 'Gender', DateOfBirth: 'Date of birth', 'WhatsApp GSM': 'WhatsApp number', GSM: 'Other phone', Address: 'Home address', State: 'State',
+    'Local Govt Area': 'Local government', 'Last Qualification': 'Last qualification', StaffRole: 'Your work at the school', 'Staff Status': 'Academic or non-academic', BankName: 'Bank name', BankAccountNo: 'Bank account number' };
+  return [f, [h('datalist', { id: 'staffroles' }, ...['Teacher', 'Bursar', 'Secretary', 'Head Teacher', 'Security', 'Cleaner', 'Driver'].map(x => h('option', { value: x }))),
+    ...Object.keys(f).map(k => h('label', { class: 'fl' }, labels[k], f[k]))]];
+}
+async function screenStaffForm(r) {
+  const v = await OH.staffGet(r.house_id).catch(() => null) || {};
+  if (!v['Staff Name']) { const u = await OH.currentUser().catch(() => null); v['Staff Name'] = u?.user_metadata?.full_name || ''; }
+  const [f, rows] = await staffFields(v);
+  const photo = stuPhotoField(v.thumb ? { full_name: v['Staff Name'] || '', thumb: v.thumb } : null);
+  const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
+    if (!v.thumb && !photo.file()) throw new Error('Please add your passport photo.');
+    await OH.staffSelf(r.house_id, fieldVals(f), photo.file());
+    toast('Your staff details are saved. The school admin checks them and approves you.');
+    show(screenWaiting(r));
+  }) }, 'Save my details');
+  show(h('main', { class: 'pad' }, h('h1', {}, 'Your staff details'),
+    h('p', { class: 'banner b-info' }, 'Welcome to ' + (r.house_name || 'the school') + '. Fill in your details for the school\'s staff list. The admin checks them, can correct them, and approves you.'),
+    photo, ...rows, h('p', { class: 'note' }, 'Only the school admins see these details. Your bank details are for the school\'s salary records.'), save,
+    h('button', { class: 'btn ghost wide', onclick: () => show(screenWaiting(r)) }, 'Later'), fromBrand()));
+}
+// Add a class (26 Dec 2026, Imam): the Minhaj "Create Classroom" row; its class group is made at once
+async function addClassForm() {
+  if (!isAdmin()) throw new Error('Only the school admins can add a class.');
+  const people = [...(S.members?.values() || [])].filter(p => p.status === 'active' && p.role !== 'parent').sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const f = { 'Class Name': h('input', { maxlength: '40', placeholder: 'e.g. Primary 6 or JSS 1A' }),
+    ClassType: h('select', {}, ...[['Nursery', 'Nursery'], ['Primary', 'Primary'], ['Junior', 'Junior secondary (JSS)'], ['Senior', 'Senior secondary (SS)']].map(([v, t]) => h('option', { value: v }, t))),
+    ClassArm: h('input', { maxlength: '10', placeholder: 'e.g. A (leave empty if none)' }), 'Class Short': h('input', { maxlength: '12', placeholder: 'e.g. PRI 6' }) };
+  const master = h('select', {}, h('option', { value: '' }, 'Choose later'), ...people.map(p => h('option', { value: p.user_id }, p.display_name)));
+  const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
+    const cid = await OH.rootsAddClass(S.house.id, fieldVals(f), master.value);
+    toast(f['Class Name'].value.trim() + ' added (ClassID ' + cid + '), with its class group.'); await refreshChats(); go('classes');
+  }) }, 'Add class');
+  show(...frame('Add a class', S.house.name, [h('label', { class: 'fl' }, 'Class name', f['Class Name']), h('label', { class: 'fl' }, 'Class type', f.ClassType),
+    h('label', { class: 'fl' }, 'Arm', f.ClassArm), h('label', { class: 'fl' }, 'Short name', f['Class Short']), h('label', { class: 'fl' }, 'Class teacher (optional)', master),
+    h('p', { class: 'note' }, 'The class gets its own class group straight away. Promotion follows the class type and number, so Primary 6 comes after Primary 5.'), save], () => go('classes')));
 }
 async function leave() { OH.forgetJoinCode(); OH.forgetInviteCode(); OH.forgetCardDsn(); lockClear(); await OH.signOut().catch(() => {}); entering = null; show(screenSignIn()); }
 
@@ -1286,7 +1342,7 @@ function openMenu() {
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(S.cardMaster ? [['🛡 Super-admin', () => go('superadmin')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
-    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class teachers', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class teachers', () => go('classes')], ['➕ Add a class', addClassForm], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['Settings', () => go('me')],
@@ -2730,6 +2786,16 @@ async function approveSheet(r) {
                   return h('label', { class: 'tickrow' }, i, ` ${k.full_name} · ${k.class_name}${k.admission_no ? ' · ' + k.admission_no : ''}`); }));
   };
   search.addEventListener('input', drawKids);
+  // New staff (26 Dec 2026, Imam): the details they filled, for the admin to check and correct before approving
+  let staffBox = null, staffF = null, staffV = null;
+  if (r.role === 'teacher') {
+    staffV = await OH.staffGet(S.house.id, r.user_id).catch(() => null);
+    if (staffV) { let rows; [staffF, rows] = await staffFields(staffV);
+      staffBox = h('details', { class: 'card', open: true }, h('summary', {}, h('b', {}, 'Staff details they filled')),
+        staffV.thumb ? h('img', { class: 'avimg', src: staffV.thumb, alt: '', style: 'width:110px;height:110px;border-radius:50%;display:block;margin:6px auto' }) : null,
+        h('p', { class: 'note' }, 'Staff ID ' + (staffV['Staff IDN'] || '') + ' · ' + (staffV['Email Address'] || '') + '. Correct anything wrong; it is saved when you approve.'), ...rows);
+    } else staffBox = h('p', { class: 'banner b-warn' }, r.full_name + ' has not filled the staff form yet. You can approve now, or wait for their details.');
+  }
   // Parent first (26 Dec 2026, Imam): the admin picks the family (ParenGuadian); the card then belongs to that family
   let fam = null, famPick = null, famBox = null;
   if (r.role === 'parent') {
@@ -2763,6 +2829,7 @@ async function approveSheet(r) {
     const childIds = kids.filter(k => k._on).map(k => k.id);
     const pgid = fam ? null : famPick ? await pickedPgid(famPick) : null;
     if (r.role === 'parent' && !fam && !pgid && !childIds.length && !await ask('No family is picked and no child is ticked. Approve anyway? They will see no class chat until you link a child.', 'Approve')) return;
+    if (staffF) await OH.staffAdminUpdate(S.house.id, r.user_id, fieldVals(staffF));
     await OH.decideJoin(r.id, true, groups.map(g => g.querySelector('input')).filter(i => i.checked).map(i => i.value), childIds, pgid);
     toast(r.full_name + ' approved. They join the next time they open One House.');
     go('members');
@@ -2774,7 +2841,7 @@ async function approveSheet(r) {
     big,
     h('p', { class: 'note' }, 'Is this ' + r.full_name + ' alone? Reject a group, family, cartoon or someone else\'s picture.'),
     h('p', { class: 'banner b-info' }, `${r.full_name} (${r.email}) asked to join as ${(ROLE[r.role] || r.role).toLowerCase()}.` + (r.note ? ' They wrote: ' + r.note : '')),
-    famBox,
+    famBox, staffBox,
     r.role === 'parent' ? h('details', { class: 'kids' }, h('summary', {}, 'Other children (not in this family)'), h('p', { class: 'note' }, 'Only if needed: tick a child who is not in the family above. The parent joins each child\'s class chat.'), search, kidsBox) : null,
     groups.length ? h('h3', {}, 'Groups') : null, groups,
     h('p', { class: 'note' }, 'No typing needed. Only Teacher or Parent can be asked for; you can change a role later by inviting again.'), ok,

@@ -208,6 +208,15 @@ export async function setStudentPhoto(houseId, sid, file) {   // Students regist
   const [photo, thumb] = await Promise.all([webpOf(file, 288, 0.8), webpOf(file, 128, 0.75)]);
   const { data, error } = await sb.rpc('roots_student_photo', { h: houseId, p_sid: sid, p_photo: photo, p_thumb: thumb }); fail(error); return data;
 }
+// New staff fill their own "New Staff" details (26 Dec 2026, Imam); the admin reviews and approves
+export async function staffSelf(houseId, p, file) {
+  const [photo, thumb] = file ? await Promise.all([webpOf(file, 288, 0.8), webpOf(file, 128, 0.75)]) : [null, null];
+  const { error } = await sb.rpc('roots_staff_self', { h: houseId, p, p_photo: photo, p_thumb: thumb }); fail(error);
+}
+export const staffGet = (h, u = null) => rpcData('roots_staff_get', { h, p_user: u });
+export const staffAdminUpdate = (h, u, p) => rpcData('roots_staff_admin_update', { h, p_user: u, p });
+let STATES = null;
+export async function rootsStates() { if (!STATES) STATES = await rpcData('roots_states', {}); return STATES || {}; }
 export async function cardStyle(houseId) {                    // the school's own colours and line for printed cards
   const { data } = await sb.from('houses').select('card_color, card_accent, card_note').eq('id', houseId).maybeSingle();
   return data || {};
@@ -863,6 +872,7 @@ export const rootsSchoolPupils = h => rpcData('roots_school_pupils', { h }).then
 export const rootsClaimPupils = (h, sids, to) => rpcData('roots_claim_pupils', { h, p_sids: sids, p_to: to });
 export const rootsMoveRequests = h => rpcData('roots_move_requests', { h }).then(d => d || []);
 export const rootsDecideMove = (id, approve) => rpcData('roots_decide_move', { p_id: id, approve });
+export const rootsAddClass = (h, p, master) => rpcData('roots_add_class', { h, p, p_master: master || null });
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
 export const setPeoplePerCard = (h, n) => rpcOrFail('set_people_per_card', { h, n });
 export async function rootsClasses(h) { const { data, error } = await sb.from('Create Classroom').select('*').eq('oh_house_id', h); fail(error); return data || []; }
