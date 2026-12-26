@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=81';
+import * as OH from './onehouse-core.js?v=82';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1427,6 +1427,20 @@ function parentPicker(parents, current, onPick) {
   draw();
   return box;
 }
+// Passport photo for a pupil: camera or gallery, cut to a square and made small on the phone before upload
+function stuPhotoField(r) {
+  let file = null;
+  const pic = r ? stuPhoto(r, true) : h('span', { class: 'av big stu-big', style: 'background:var(--p)' }, '📷');
+  const inp = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  inp.addEventListener('change', () => {
+    file = inp.files?.[0] || null; if (!file) return;
+    pic.replaceChildren(h('img', { class: 'avimg', src: URL.createObjectURL(file), alt: '' }));
+  });
+  const btn = h('button', { class: 'btn ghost', type: 'button', onclick: () => inp.click() }, r?.thumb ? '📷 Change photo' : '📷 Add passport photo');
+  const box = h('div', { class: 'stu-detail' }, pic, inp, btn, h('p', { class: 'note' }, 'Take a picture or choose one. It is cut to a square and kept privately: only the school and the child\'s parents see it.'));
+  box.file = () => file;
+  return box;
+}
 async function pickedPgid(pick) {
   if (!pick) return null;
   if (pick.isNew) return OH.rootsAddParent(S.house.id, pick.vals());
@@ -1440,6 +1454,7 @@ async function addStudentForm(classes, pgid) {
   const showOwn = () => own.forEach(el => { el.style.display = pick ? 'none' : ''; });
   const picker = parentPicker(parents, pgid, p => { pick = p; showOwn(); });
   showOwn();
+  const photo = stuPhotoField(null);
   const cls = h('select', {}, h('option', { value: '' }, 'Pick the class'), ...classes.slice().sort((a, b) => +a.ClassID - +b.ClassID).map(c => h('option', { value: c.ClassID }, c['Class Name'] || c['Class Title'])));
   const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
     if (!cls.value) throw new Error('Pick the class.');
@@ -1448,9 +1463,10 @@ async function addStudentForm(classes, pgid) {
     const g = await pickedPgid(pick);
     if (g) { v.PGID = g; delete v['Parent/Guardian GSM']; delete v['Other GSM']; delete v['Home Address']; }
     const sid = await OH.rootsAddStudent(S.house.id, v, cls.value);
+    if (photo.file()) { try { await OH.setStudentPhoto(S.house.id, sid, photo.file()); } catch (e) { toast('Added as ' + sid + ', but the photo was not saved: ' + e.message, true); return go('students'); } }
     toast('Added as Student ID ' + sid); go('students');
   }) }, 'Add student');
-  show(...frame('Add a new student', S.house.name, [picker, ...rows, h('label', { class: 'fl' }, 'Class', cls),
+  show(...frame('Add a new student', S.house.name, [photo, picker, ...rows, h('label', { class: 'fl' }, 'Class', cls),
     h('p', { class: 'note' }, 'One House gives the Student ID and Identification Number in the school\'s own pattern, and registers the pupil for this term. A parent already in One House sees the new child at once.'), save], () => go('students')));
 }
 async function editStudentForm(r, s) {
@@ -1461,17 +1477,20 @@ async function editStudentForm(r, s) {
   const showOwn = () => own.forEach(el => { el.style.display = pick ? 'none' : ''; });
   const picker = parentPicker(parents, s.PGID, p => { pick = p; showOwn(); });
   showOwn();
+  const photo = stuPhotoField(r);
   const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
     const v = fieldVals(f);
     const g = await pickedPgid(pick);
     if (g) { v.PGID = g; delete v['Parent/Guardian GSM']; delete v['Other GSM']; delete v['Home Address']; } else if (s.PGID) v.PGID = '';
-    await OH.rootsUpdateStudent(S.house.id, r.student_id, v); toast('Saved'); go('students');
+    await OH.rootsUpdateStudent(S.house.id, r.student_id, v);
+    if (photo.file()) await OH.setStudentPhoto(S.house.id, r.student_id, photo.file());
+    toast('Saved'); go('students');
   }) }, 'Save');
   const quit = h('button', { class: 'link danger', onclick: () => busy(quit, async () => {
     if (!await ask(r.full_name + ' has left the school? They leave the register list; nothing is deleted.', 'Mark as left', true)) return;
     await OH.rootsUpdateStudent(S.house.id, r.student_id, { 'Quitted?': 'YES' }); toast('Marked as left'); go('students');
   }) }, 'Mark as left the school');
-  show(...frame('Edit student', r.full_name, [picker, ...rows, save, quit], () => studentDetail(r)));
+  show(...frame('Edit student', r.full_name, [photo, picker, ...rows, save, quit], () => studentDetail(r)));
 }
 // ---------- Parents (ParenGuadian): one line per family, with all its children ----------
 let PAR = { q: '' };

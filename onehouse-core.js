@@ -204,6 +204,10 @@ export async function setChildPhoto(childId, file) {
   const [photo, thumb] = await Promise.all([webpOf(file, 288, 0.8), webpOf(file, 128, 0.75)]);
   const { error } = await sb.rpc('child_photo_set', { c: childId, p_photo: photo, p_thumb: thumb }); fail(error);
 }
+export async function setStudentPhoto(houseId, sid, file) {   // Students register (26 Dec 2026): same private photo, AppSheet-style name in "Student Photo"
+  const [photo, thumb] = await Promise.all([webpOf(file, 288, 0.8), webpOf(file, 128, 0.75)]);
+  const { data, error } = await sb.rpc('roots_student_photo', { h: houseId, p_sid: sid, p_photo: photo, p_thumb: thumb }); fail(error); return data;
+}
 export async function cardStyle(houseId) {                    // the school's own colours and line for printed cards
   const { data } = await sb.from('houses').select('card_color, card_accent, card_note').eq('id', houseId).maybeSingle();
   return data || {};
