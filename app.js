@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=83';
+import * as OH from './onehouse-core.js?v=84';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1279,7 +1279,7 @@ function openMenu() {
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
-    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['Students register', () => go('students')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
+    ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['Students register', () => go('students')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['Settings', () => go('me')],
@@ -1293,10 +1293,126 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
+// ---------- School dashboard (26 Dec 2026, Imam): admins only, in his "dashboard style" ----------
+// Totals cards, a class roster with bars, filters with chips, a table with ticks, and a letterhead PDF of Students by Class.
+let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', joined: '', ticked: new Set() };
+async function tabDashboard() {
+  if (!isAdmin()) throw new Error('Only the school admins see the dashboard.');
+  const [rows, tot] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id)]);
+  DASH.ticked = new Set([...DASH.ticked].filter(id => rows.some(r => r.sid === id)));
+  const classes = []; for (const r of rows) if (!classes.some(c => c.name === r.class)) classes.push({ name: r.class, rank: r.rank });
+  classes.sort((a, b) => a.rank.localeCompare(b.rank));
+  const head = h('div', { class: 'dash-head' }), cards = h('div', { class: 'dash-cards' }), roster = h('div', { class: 'dash-roster' });
+  const chips = h('div', { class: 'dash-chips' }), count = h('div', { class: 'dash-count' }), table = h('div', { class: 'dash-tablewrap' });
+  const dock = h('div', { class: 'dash-dock' });
+  const find = h('input', { class: 'find inline', placeholder: 'Search name, ID, parent or phone', 'aria-label': 'Search', value: DASH.q });
+  const sel = (key, label, opts) => { const el = h('select', { 'aria-label': label }, h('option', { value: '' }, label + ': all'), ...opts.map(([v, t]) => h('option', { value: v, selected: DASH[key] === v }, t)));
+    el.addEventListener('change', () => { DASH[key] = el.value; draw(); }); return el; };
+  const filters = h('div', { class: 'dash-filters' }, find,
+    sel('gender', 'Gender', [['Male', 'Boys'], ['Female', 'Girls']]),
+    sel('status', 'Status', [['New', 'New'], ['Existing', 'Existing']]),
+    sel('dept', 'Department', [['Science', 'Science'], ['Arts', 'Arts'], ['Commercial', 'Commercial']]),
+    sel('scholar', 'Scholarship', [['YES', 'On scholarship'], ['NO', 'Not on scholarship']]),
+    sel('joined', 'Parents', [['yes', 'In One House'], ['no', 'Not in One House yet']]));
+  find.addEventListener('input', () => { DASH.q = find.value.trim(); draw(); });
+  const match = r => {
+    const q = DASH.q.toLowerCase();
+    return (!DASH.cls.size || DASH.cls.has(r.class)) && (!DASH.gender || r.gender === DASH.gender) && (!DASH.status || r.status === DASH.status)
+      && (!DASH.dept || r.dept === DASH.dept) && (!DASH.scholar || (r.scholar || 'NO').toUpperCase() === DASH.scholar)
+      && (!DASH.joined || (DASH.joined === 'yes') === !!r.joined)
+      && (!q || [r.name, r.idn, r.sid, r.parent, r.gsm, r.other_gsm].some(x => (x || '').toLowerCase().includes(q)));
+  };
+  const card = (n, t, sub, tone) => h('div', { class: 'dash-card' + (tone ? ' ' + tone : '') }, h('b', {}, String(n)), h('span', {}, t), sub ? h('small', {}, sub) : null);
+  const draw = () => {
+    const list = rows.filter(match);
+    const boys = list.filter(r => r.gender === 'Male').length, girls = list.filter(r => r.gender === 'Female').length;
+    const fams = new Set(list.map(r => r.pgid).filter(Boolean)).size, famIn = new Set(list.filter(r => r.joined).map(r => r.pgid)).size;
+    head.replaceChildren(h('div', {}, h('h2', {}, 'School dashboard'), h('p', {}, S.house.name + ' · ' + (tot.session || ''))),
+      h('div', { class: 'dash-live' }, ...[[list.length, 'pupils'], [boys, 'boys'], [girls, 'girls'], [fams, 'families']].map(([n, t]) => h('span', {}, h('b', {}, String(n)), ' ' + t))));
+    cards.replaceChildren(card(rows.length, 'Pupils', classes.length + ' classes'), card(rows.filter(r => r.gender === 'Male').length, 'Boys'), card(rows.filter(r => r.gender === 'Female').length, 'Girls'),
+      card(tot.families, 'Families', tot.families_joined + ' in One House'), card(tot.parents_joined, 'Parents in One House', (tot.families - tot.families_joined) + ' families not yet', 'ok'),
+      card(tot.staff, 'Staff', tot.class_teachers + ' of ' + tot.classes + ' classes have a class teacher'), card(rows.filter(r => (r.scholar || '').toUpperCase() === 'YES').length, 'On scholarship'),
+      tot.pending ? card(tot.pending, 'Waiting for approval', null, 'warn') : null);
+    const max = Math.max(1, ...classes.map(c => rows.filter(r => r.class === c.name).length));
+    roster.replaceChildren(h('h3', {}, 'Classes'), ...classes.map(c => {
+      const all = rows.filter(r => r.class === c.name), b = all.filter(r => r.gender === 'Male').length;
+      return h('button', { class: 'dash-cls' + (DASH.cls.has(c.name) ? ' on' : ''), onclick: () => { DASH.cls.has(c.name) ? DASH.cls.delete(c.name) : DASH.cls.add(c.name); draw(); } },
+        h('span', { class: 'dash-cn' }, c.name, h('b', {}, String(all.length))),
+        h('span', { class: 'dash-bar' }, h('i', { style: `width:${100 * b / max}%` }), h('em', { style: `width:${100 * (all.length - b) / max}%` })),
+        h('small', {}, b + ' boys · ' + (all.length - b) + ' girls'));
+    }), DASH.cls.size ? h('button', { class: 'link', onclick: () => { DASH.cls.clear(); draw(); } }, 'Show all classes') : null);
+    const ch = [];
+    for (const c of DASH.cls) ch.push([c, () => DASH.cls.delete(c)]);
+    for (const [k, t] of [['gender', 'Gender'], ['status', 'Status'], ['dept', 'Department'], ['scholar', 'Scholarship'], ['joined', 'Parents']]) if (DASH[k]) ch.push([t + ': ' + DASH[k], () => { DASH[k] = ''; }]);
+    if (DASH.q) ch.push(['"' + DASH.q + '"', () => { DASH.q = ''; find.value = ''; }]);
+    chips.replaceChildren(...ch.map(([t, off]) => h('button', { class: 'dash-chip', onclick: () => { off(); draw(); filters.querySelectorAll('select').forEach((el, i) => { el.value = DASH[['gender', 'status', 'dept', 'scholar', 'joined'][i]]; }); } }, t + ' ✕')));
+    count.textContent = list.length + ' of ' + rows.length + ' pupils';
+    const all = h('input', { type: 'checkbox', 'aria-label': 'Tick all shown', checked: list.length > 0 && list.every(r => DASH.ticked.has(r.sid)) });
+    all.addEventListener('change', () => { for (const r of list) all.checked ? DASH.ticked.add(r.sid) : DASH.ticked.delete(r.sid); draw(); });
+    let cur = '', sn = 0;
+    const body = [];
+    for (const r of list) {
+      if (r.class !== cur) { cur = r.class; const n = list.filter(x => x.class === cur).length; body.push(h('tr', { class: 'dash-grp' }, h('td', { colspan: '8' }, cur + ' · ' + n + (n === 1 ? ' pupil' : ' pupils')))); }
+      const tk = h('input', { type: 'checkbox', checked: DASH.ticked.has(r.sid), 'aria-label': 'Tick ' + r.name });
+      tk.addEventListener('change', () => { tk.checked ? DASH.ticked.add(r.sid) : DASH.ticked.delete(r.sid); draw(); });
+      body.push(h('tr', { class: DASH.ticked.has(r.sid) ? 'on' : '' }, h('td', {}, tk), h('td', {}, String(++sn)),
+        h('td', {}, r.thumb ? h('img', { class: 'dash-pic', src: r.thumb, alt: '' }) : h('span', { class: 'dash-pic av' }, initials(r.name))),
+        h('td', {}, h('b', {}, r.name), h('small', {}, r.idn || r.sid)), h('td', {}, r.gender === 'Male' ? 'M' : r.gender === 'Female' ? 'F' : ''),
+        h('td', {}, r.parent || '', h('small', {}, r.joined ? '✓ in One House' : '')), h('td', { class: 'mono' }, r.gsm || ''), h('td', {}, r.status || '')));
+    }
+    table.replaceChildren(h('table', { class: 'dash-t' }, h('thead', {}, h('tr', {}, h('th', {}, all), h('th', {}, 'S/N'), h('th', {}, ''), h('th', {}, 'Pupil'), h('th', {}, 'Sex'), h('th', {}, 'Parent'), h('th', {}, "Father's phone"), h('th', {}, 'Status'))),
+      h('tbody', {}, ...(body.length ? body : [h('tr', {}, h('td', { colspan: '8', class: 'note' }, 'No pupil matches these filters.'))]))));
+    const n = DASH.ticked.size;
+    const pdf = h('button', { class: 'btn', onclick: () => busy(pdf, () => dashPdf(n ? [...DASH.ticked] : list.map(r => r.sid), n ? 'ticked' : 'filtered', ch.map(c => c[0]), tot)) }, '⬇️ Download PDF');
+    dock.replaceChildren(h('span', {}, h('b', {}, String(n ? n : list.length)), ' ready for PDF', h('small', {}, n ? 'Only the ticked pupils' : 'All pupils matching the filters')),
+      n ? h('button', { class: 'btn ghost', onclick: () => { DASH.ticked.clear(); draw(); } }, 'Clear ticks') : null, pdf);
+  };
+  draw();
+  return frame('School dashboard', S.house.name, [h('div', { class: 'dash' }, head, cards, h('div', { class: 'dash-main' }, roster,
+    h('div', { class: 'dash-list' }, filters, chips, count, table)), dock)]);
+}
+const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function dashPdf(sids, scope, chipText, tot) {
+  if (!sids.length) throw new Error('No pupil to print. Change the filters or tick some pupils.');
+  const rows = await OH.dashRows(S.house.id, sids);            // re-read on the server, never the rows on screen
+  const sc = tot.school || {};
+  const logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '';
+  const boys = rows.filter(r => r.gender === 'Male').length, girls = rows.filter(r => r.gender === 'Female').length;
+  const groups = []; for (const r of rows) { let g = groups.find(x => x.name === r.class); if (!g) groups.push(g = { name: r.class, rows: [] }); g.rows.push(r); }
+  const stamp = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const letter = `<table class="lh"><colgroup><col style="width:18%"><col style="width:64%"><col style="width:18%"></colgroup><tr>
+<td>${logo ? `<img src="${escH(logo)}" crossorigin="anonymous" style="width:80px;height:80px;object-fit:contain">` : ''}</td>
+<td class="c"><div class="sn">${escH(sc.name || S.house.name)}</div><div class="mo">${escH(sc.motto || '')}</div><div class="ad">${escH(sc.address || '')}</div></td><td></td></tr></table>
+<div class="rule"><i style="background:#0f8a3c"></i><i style="background:#d9dfdc"></i><i style="background:#d62828"></i></div>
+<h1>Students by Class</h1><div class="sub">${escH(tot.session || '')} · ${scope === 'ticked' ? 'Ticked pupils only' : 'All pupils matching the filters'}</div>
+<table class="sum"><tr><td><b>${rows.length}</b>Pupils</td><td><b>${boys}</b>Boys</td><td><b>${girls}</b>Girls</td><td><b>${groups.length}</b>Classes</td></tr></table>
+<div class="fl">Filters: ${chipText.length ? chipText.map(escH).join(' · ') : 'none (whole school)'}</div>`;
+  const thead = `<tr><th>S/N</th><th>Student ID</th><th>Full name</th><th>Sex</th><th>Parent/Guardian</th><th>Father's phone</th><th>Status</th></tr>`;
+  const cols = `<colgroup><col style="width:6%"><col style="width:15%"><col style="width:29%"><col style="width:6%"><col style="width:24%"><col style="width:12%"><col style="width:8%"></colgroup>`;
+  const foot = `<div class="ft">Generated ${escH(stamp)} · ${escH(sc.name || S.house.name)} · Powered by AHLIY IMAM Software Solutions</div>`;
+  const lines = []; let sn = 0;
+  for (const g of groups) { lines.push(`<tr class="g"><td colspan="7">${escH(g.name)} · ${g.rows.length} ${g.rows.length === 1 ? 'pupil' : 'pupils'}</td></tr>`);
+    for (const r of g.rows) lines.push(`<tr><td>${++sn}</td><td>${escH(r.idn || r.sid)}</td><td>${escH(r.name)}</td><td>${r.gender === 'Male' ? 'M' : r.gender === 'Female' ? 'F' : ''}</td><td>${escH(r.parent || '')}</td><td>${escH(r.gsm || '')}</td><td>${escH(r.status || '')}</td></tr>`); }
+  const pages = []; let i = 0, first = true;
+  while (i < lines.length || first) {
+    const take = first ? 30 : 42;
+    pages.push(`<div class="jc-page dp">${first ? letter : ''}<table class="mt">${cols}<thead>${thead}</thead><tbody>${lines.slice(i, i + take).join('')}</tbody></table>${i + take >= lines.length ? foot : ''}</div>`);
+    i += take; first = false;
+  }
+  const css = `.dp{background:#fff;color:#1b2b25;font-family:Arial,Helvetica,sans-serif;padding:12mm 12mm 0;box-sizing:border-box;font-size:11px}
+.dp table{border-collapse:collapse;table-layout:fixed;width:100%}.dp .lh td{vertical-align:middle;padding:0}.dp .lh .c{text-align:center}
+.dp .sn{font-size:22px;font-weight:800;color:#0f4c3a;letter-spacing:.5px}.dp .mo{font-style:italic;color:#67796f;margin-top:2px}.dp .ad{color:#67796f;font-size:10px}
+.dp .rule{display:flex;height:5px;margin:8px 0 10px}.dp .rule i{flex:1}.dp h1{font-size:18px;margin:0;color:#0f4c3a}.dp .sub{color:#67796f;margin:2px 0 8px}
+.dp .sum td{border:1px solid #d5dfda;background:#e6efe9;text-align:center;padding:6px;font-size:10px;color:#67796f}.dp .sum b{display:block;font-size:17px;color:#0f4c3a}
+.dp .fl{margin:7px 0;color:#67796f;font-size:10px}.dp .mt th{background:#0f4c3a;color:#fff;text-align:left;padding:5px;font-size:10px}
+.dp .mt td{border-bottom:1px solid #d5dfda;padding:4px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dp .mt tr.g td{background:#e6efe9;color:#0f4c3a;font-weight:700}
+.dp .ft{margin-top:10px;padding-top:6px;border-top:1px solid #d5dfda;color:#67796f;font-size:9px;text-align:center}`;
+  await cardSheet(pages, css, rows.length, { file: 'students-by-class', what: 'pupils', ready: n => 'PDF ready: ' + rows.length + ' pupils on ' + n + ' A4 ' + (n === 1 ? 'page' : 'pages') + '. It has parents\' phone numbers, so keep it within the school. ' });
+}
 // ---------- Students register (26 Dec 2026, Imam): like his AppSheet Students view, on the Minhaj sheet's own tables ----------
 let STU = { cls: '', q: '' };
 async function tabStudents() {
@@ -2316,9 +2432,9 @@ async function printCards(list, asked = false) {
 }
 // 22 Dec 2026 (Imam): in the installed app the pop-up print page showed and then vanished. Now the cards open inside
 // One House and stay on screen, with Save PDF (to Downloads), Share PDF (WhatsApp, Drive, printer apps) and Print.
-async function cardSheet(pages, css, count) {
+async function cardSheet(pages, css, count, opts = {}) {
   document.getElementById('cardsheet')?.remove();
-  const name = S.house.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-join-cards-' + new Date().toISOString().slice(0, 10) + '.pdf';
+  const name = S.house.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + (opts.file || 'join-cards') + '-' + new Date().toISOString().slice(0, 10) + '.pdf';
   const style = h('style', {}, css + `
 #cardsheet{position:fixed;inset:0;z-index:9000;background:#6b6480;overflow:auto;-webkit-overflow-scrolling:touch}
 #cardsheet .jc-bar{position:sticky;top:0;z-index:2;background:#fff;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 2px 8px #0003}
@@ -2329,7 +2445,7 @@ async function cardSheet(pages, css, count) {
 @media print{body.cardprint>*:not(#cardsheet){display:none!important}body.cardprint #cardsheet{position:static;overflow:visible;background:#fff}
 body.cardprint #cardsheet .jc-bar{display:none}body.cardprint #cardsheet .jc-wrap{padding:0;zoom:1!important}body.cardprint #cardsheet .jc-page{margin:0;box-shadow:none;page-break-after:always}}`);
   const wrap = h('div', { class: 'jc-wrap' }); wrap.innerHTML = pages.join('');
-  const msg = h('div', { class: 'jc-msg' }, 'Making the PDF of ' + count + ' cards…');
+  const msg = h('div', { class: 'jc-msg' }, 'Making the PDF of ' + count + (opts.what ? ' ' + opts.what : ' cards') + '…');
   const save = h('button', { class: 'btn', disabled: true }, '⬇️ Download A4 PDF');
   const share = h('button', { class: 'btn ghost', disabled: true }, '📤 Share PDF');
   const print = h('button', { class: 'btn ghost', onclick: () => { document.body.classList.add('cardprint'); try { window.print(); } finally { setTimeout(() => document.body.classList.remove('cardprint'), 1500); } } }, '🖨 Print');
@@ -2362,7 +2478,7 @@ body.cardprint #cardsheet .jc-bar{display:none}body.cardprint #cardsheet .jc-wra
   const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   share.disabled = !canShare; if (!canShare) share.title = 'This phone cannot share files from One House';
   share.onclick = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work. Use Download A4 PDF.', true); } };
-  msg.replaceChildren('PDF ready: ' + count + ' cards on ' + Math.ceil(count / 6) + ' A4 pages. It holds the PINs, so keep it private. ', h('a', { href: url, download: name }, 'Download it again'));
+  msg.replaceChildren(opts.ready ? opts.ready(pages.length) : 'PDF ready: ' + count + ' cards on ' + Math.ceil(count / 6) + ' A4 pages. It holds the PINs, so keep it private. ', h('a', { href: url, download: name }, 'Download it again'));
 }
 async function tabJoinCards() {
   if (!S.cardMaster) throw new Error('Join cards are kept by AHLIY IMAM Software Solutions.');
