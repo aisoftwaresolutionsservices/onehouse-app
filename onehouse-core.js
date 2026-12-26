@@ -855,6 +855,7 @@ export const rootsNextTerm = h => rpcData('roots_next_term', { h });
 export const rootsParents = h => rpcData('roots_parent_list', { h }).then(d => d || []);
 export const rootsAddParent = (h, p) => rpcData('roots_add_parent', { h, p });
 export const rootsUpdateParent = (h, pgid, p) => rpcData('roots_update_parent', { h, p_pgid: pgid, p });
+export const rootsParentFind = (h, phone) => rpcData('roots_parent_find', { h, p_phone: phone });
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
 export const setPeoplePerCard = (h, n) => rpcOrFail('set_people_per_card', { h, n });
 export async function rootsClasses(h) { const { data, error } = await sb.from('Create Classroom').select('*').eq('oh_house_id', h); fail(error); return data || []; }

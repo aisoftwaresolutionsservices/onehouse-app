@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=82';
+import * as OH from './onehouse-core.js?v=83';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -108,6 +108,9 @@ const S = { houses: [], house: null, me: null, members: new Map(), chats: [], un
             online: new Set(), here: new Set(), typers: new Map(), staffLive: null, live: null, chatPeople: [], subBase: '',
             ringLive: null, call: null, incoming: null };
 const isAdmin = () => OH.isAdminRole(S.me?.role);
+// 26 Dec 2026 (Imam): class teachers (class masters) register the pupils of their own class
+const myClassNames = () => (S.chats || []).filter(c => c.class_name && c.class_master && c.class_master === S.me?.user_id).map(c => c.class_name);
+const isClassTeacher = () => !isParent() && myClassNames().length > 0;
 const isParent = () => S.me?.role === 'parent';
 // Class groups (18 Dec 2026, Imam): the class master runs the class group; school admins run every group.
 const isGroupAdmin = c => !!c && c.kind === 'group' && (isAdmin() || (!!c.class_name && c.class_master === S.me?.user_id && !isParent())
@@ -1275,6 +1278,7 @@ function openMenu() {
   const open = document.querySelector('.menu-cover');
   if (open) { open.remove(); return; }                            // a second tap on the three dots closes it
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
+    ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
     ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['Students register', () => go('students')], ['Classes and class masters', () => go('classes')], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
@@ -1296,8 +1300,9 @@ async function go(tab) {
 // ---------- Students register (26 Dec 2026, Imam): like his AppSheet Students view, on the Minhaj sheet's own tables ----------
 let STU = { cls: '', q: '' };
 async function tabStudents() {
-  if (!isAdmin()) throw new Error('Only the school admins see the student register.');
-  const [list, classes, term] = await Promise.all([OH.rootsStudents(S.house.id), OH.rootsClasses(S.house.id), OH.rootsTerm(S.house.id)]);
+  if (!isAdmin() && !isClassTeacher()) throw new Error('Only the school admins and class teachers see the student register.');
+  const [list, allClasses, term] = await Promise.all([OH.rootsStudents(S.house.id), OH.rootsClasses(S.house.id), OH.rootsTerm(S.house.id)]);
+  const classes = isAdmin() ? allClasses : allClasses.filter(c => myClassNames().includes(c['Class Title']));
   S.stu = list;
   const byClass = new Map();
   for (const r of list) { const k = r.class_name || 'No class this term'; if (!byClass.has(k)) byClass.set(k, []); byClass.get(k).push(r); }
@@ -1332,8 +1337,9 @@ async function tabStudents() {
   return frame('Students', list.length + ' pupils · ' + termLine, [
     h('div', { class: 'acts', style: 'justify-content:flex-start' }, h('button', { class: 'btn', onclick: () => addStudentForm(classes) }, '+ Add student'),
       h('button', { class: 'btn ghost', onclick: () => go('parents') }, '👪 Parents'),
-      h('button', { class: 'btn ghost', onclick: () => importForm() }, '⬆ Import list')),
-    find, chips, box, h('div', { class: 'card' }, h('h3', {}, 'End of term'), h('p', { class: 'note' }, third
+      isAdmin() ? h('button', { class: 'btn ghost', onclick: () => importForm() }, '⬆ Import list') : null),
+    isAdmin() ? null : h('p', { class: 'banner b-info' }, 'You see the pupils of your class: ' + myClassNames().join(', ') + '. Search the parent first, so a family is never entered twice.'),
+    find, chips, box, !isAdmin() ? null : h('div', { class: 'card' }, h('h3', {}, 'End of term'), h('p', { class: 'note' }, third
       ? 'After 3rd term, promote: every class moves up one, and the last class graduates. To keep a pupil back, open them and tap "Repeat this class".'
       : 'At the end of this term, move everyone to the next term. After 3rd term this button becomes Promote.'), next)]);
 }
@@ -1368,16 +1374,18 @@ async function studentDetail(r) {
     }) }, '🎧 Free call in One House'));
   }
   if (s['Home Address']) acts.append(h('a', { class: 'btn ghost', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(s['Home Address']), target: '_blank', rel: 'noopener' }, '📍 Map'));
-  const hold = r.reg_id ? h('button', { class: 'btn ghost wide', onclick: () => busy(hold, async () => {
+  const hold = r.reg_id && isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => busy(hold, async () => {
     await OH.rootsHoldBack(S.house.id, r.reg_id, !r.hold_back); r.hold_back = !r.hold_back; toast(r.hold_back ? 'Will repeat this class at the next promotion' : 'Will move up with the class'); studentDetail(r);
   }) }, r.hold_back ? '↩ Move up with the class' : '⏸ Repeat this class next session') : null;
   show(...frame('Student details', r.class_name || '', [h('div', { class: 'stu-detail' }, stuPhoto(r, true),
     line('FullName', r.full_name, 'stu-name'), line('Identification Number', r.idn, 'stu-idn'), line('Current Class', r.class_name, 'stu-cls big'),
     line('Gender', s.Gender), line('Parent/Guardian', r.parent_name), line("Father's phone", r.parent_gsm), line("Mother's phone", r.other_gsm),
-    line('Home Address', s['Home Address']), line('Date of birth', s.DateOfBirth), line('Student Status', s['Student Status'])),
+    line('Home Address', s['Home Address']), line('Date of birth', s.DateOfBirth), line('Student Status', s['Student Status']),
+    isAdmin() ? line('Added by', [whoName(s.oh_added_by), s.oh_updated_by ? 'changed by ' + whoName(s.oh_updated_by) : ''].filter(Boolean).join(' · ')) : null),
     acts, hold, r.pgid ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => parentDetail(r.pgid, () => studentDetail(r))) }, '👪 Family of ' + (r.parent_name || 'this pupil')) : null,
     h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
 }
+const whoName = id => !id ? '' : id === S.me?.user_id ? 'you' : (S.members?.get?.(id)?.display_name || 'a school admin');
 function stuFields(s = {}) {
   const f = {
     FullName: h('input', { maxlength: '80', value: s.FullName || '', placeholder: 'e.g. Aisha Musa Bello' }),
@@ -1416,6 +1424,10 @@ function parentPicker(parents, current, onPick) {
     }
     const t = q.value.trim().toLowerCase(), d = t.replace(/\D/g, '');
     const list = t ? parents.filter(p => (p.full_name || '').toLowerCase().includes(t) || (d.length > 3 && (p.gsm || '').replace(/\D/g, '').includes(d))).slice(0, 8) : [];
+    if (!list.length && d.length >= 10) {           // a teacher does not see other classes' phones: ask the server for an exact match
+      const ask1 = d;
+      OH.rootsParentFind(S.house.id, d).then(g => { const p = g && parents.find(x => x.pgid === g); if (p && q.value.replace(/\D/g, '') === ask1) { chosen = p; onPick(p); draw(); } }).catch(() => {});
+    }
     hits.replaceChildren(...list.map(p => h('button', { class: 'row pp-hit', onclick: () => { chosen = p; onPick(p); draw(); } },
       h('span', { class: 'av', style: 'background:var(--p)' }, initials(p.full_name)),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, p.full_name), h('span', { class: 'l' }, [p.gsm, (p.children || []).map(c => c.name).join(', ')].filter(Boolean).join(' · '))))),
@@ -1490,12 +1502,12 @@ async function editStudentForm(r, s) {
     if (!await ask(r.full_name + ' has left the school? They leave the register list; nothing is deleted.', 'Mark as left', true)) return;
     await OH.rootsUpdateStudent(S.house.id, r.student_id, { 'Quitted?': 'YES' }); toast('Marked as left'); go('students');
   }) }, 'Mark as left the school');
-  show(...frame('Edit student', r.full_name, [photo, picker, ...rows, save, quit], () => studentDetail(r)));
+  show(...frame('Edit student', r.full_name, [photo, picker, ...rows, save, isAdmin() ? quit : null], () => studentDetail(r)));
 }
 // ---------- Parents (ParenGuadian): one line per family, with all its children ----------
 let PAR = { q: '' };
 async function tabParents() {
-  if (!isAdmin()) throw new Error('Only the school admins see the parents list.');
+  if (!isAdmin() && !isClassTeacher()) throw new Error('Only the school admins and class teachers see the parents list.');
   const list = await OH.rootsParents(S.house.id);
   const find = h('input', { class: 'find inline', placeholder: 'Search parent, child or phone', 'aria-label': 'Search parents', value: PAR.q });
   const box = h('div', {});
