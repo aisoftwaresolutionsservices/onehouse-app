@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=119';
+import * as OH from './onehouse-core.js?v=120';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1642,28 +1642,36 @@ async function tabAttScan() {
   const video = h('video', { class: 'scan-v', playsinline: '', muted: '', autoplay: '' });
   // 27 Dec 2026 (Imam): the camera shows it is scanning (frame, moving line, label), flashes green with a beep when it reads a card,
   // pauses so the same card is not read again and again, and shows one big result. One in and one out a day (the server refuses more).
-  const label = h('div', { class: 'scan-lab' }, 'Scanning… hold the card inside the box');
+  // 27 Dec 2026 (Imam): in a house set to Buttons, staff pick Clock in or Clock out before scanning (super admin chooses the mode)
+  const mode = staff ? await OH.attScanMode(S.house.id).catch(() => 'auto') : 'auto';
+  me.side = mode === 'buttons' ? (S.scanSide || 'in') : null;
+  const sideBtns = mode === 'buttons' ? h('div', { class: 'acts seg' }) : null;
+  const drawSide = () => sideBtns?.replaceChildren(...[['in', '🟢 Clock in'], ['out', '🔵 Clock out']].map(([k, t]) => h('button', { class: 'btn' + (me.side === k ? '' : ' ghost'), 'aria-pressed': String(me.side === k),
+    onclick: () => { me.side = S.scanSide = k; me.last = ''; drawSide(); label.textContent = (k === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box'; } }, t)));
+  const label = h('div', { class: 'scan-lab' }, me.side ? (me.side === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box' : 'Scanning… hold the card inside the box');
+  drawSide();
   const wrapV = h('div', { class: 'scan-wrap' }, video, h('div', { class: 'scan-box' }, h('i'), h('i'), h('i'), h('i'), h('div', { class: 'scan-line' })), label);
   const res = h('div', { class: 'scan-res' }, staff ? 'Hold your staff ID card in front of the camera.' : 'Hold a pupil\'s ID card in front of the camera.');
   const log = h('div', { class: 'scan-log' });
   const typed = h('input', { class: 'find inline', placeholder: staff ? 'Or type your Staff ID and press Enter' : 'Or type a Student ID and press Enter', 'aria-label': 'Type an ID' });
   const beep = ok => { try { const A = me.ac ||= new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain();
     o.frequency.value = ok ? 1250 : 380; g.gain.value = 0.18; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + (ok ? 0.15 : 0.35)); } catch { /* no sound */ } };
-  const show2 = (cls, big, small) => { res.className = 'scan-res big ' + cls; res.replaceChildren(h('b', {}, big), small ? h('small', {}, small) : ''); };
+  const pic = b64 => b64 ? h('img', { src: 'data:' + (b64.startsWith('/9j/') ? 'image/jpeg' : 'image/webp') + ';base64,' + b64, alt: '', style: 'width:72px;height:72px;border-radius:50%;object-fit:cover;float:left;margin:0 12px 4px 0;border:3px solid #fff' }) : '';
+  const show2 = (cls, big, small, photo) => { res.className = 'scan-res big ' + cls; res.replaceChildren(pic(photo), h('b', {}, big), small ? h('small', {}, small) : '', h('div', { style: 'clear:both' })); };
   const handle = async code => {
     if (me.busy || (code === me.last && Date.now() - me.lastAt < 30000)) return;        // the same card is ignored for 30 seconds
     me.busy = true; me.last = code; me.lastAt = Date.now();
     wrapV.classList.add('hit'); label.textContent = 'Card read ✓'; navigator.vibrate?.(120); beep(true);
     try {
-      const r = await OH.attScan(S.house.id, code);
+      const r = await OH.attScan(S.house.id, code, me.side);
       const who = r.name + (r.class ? ' · ' + r.class : ''), tin = r.time_in ? tmOf(r.time_in) : '', tout = r.time_out ? tmOf(r.time_out) : '';
       if (r.action === 'again') { show2('again', '🟡 ' + who, r.time_out ? 'Already done today: in at ' + tin + ', out at ' + tout + '. Nothing saved.'
-          : 'Already ' + (r.kind === 'pupil' ? 'arrived' : 'clocked in') + ' at ' + tin + '. Scan again after 10 minutes to ' + (r.kind === 'pupil' ? 'mark leaving' : 'clock out') + '. Nothing saved.'); beep(false); }
-      else if (r.action === 'in') show2(r.late ? 'late' : 'ok', (r.late ? '🟠 ' : '🟢 ') + who, (r.kind === 'pupil' ? 'Arrived at ' : 'Clocked in at ') + tmOf(r.at) + (r.late ? ' (late, after ' + r.late_time + ')' : r.kind === 'staff' ? ' (on time)' : '') + (r.told ? ' · parent told' : ''));
-      else show2('out', '🔵 ' + who, (r.kind === 'pupil' ? 'Left at ' : 'Clocked out at ') + tmOf(r.at) + (tin ? ' · in at ' + tin : '') + (r.told ? ' · parent told' : ''));
+          : 'Already ' + (r.kind === 'pupil' ? 'arrived' : 'clocked in') + ' at ' + tin + '. ' + (me.side ? 'Tap Clock out to clock out.' : 'Scan again after 10 minutes to ' + (r.kind === 'pupil' ? 'mark leaving' : 'clock out') + '.') + ' Nothing saved.', r.photo); beep(false); }
+      else if (r.action === 'in') show2(r.late ? 'late' : 'ok', (r.late ? '🟠 ' : '🟢 ') + who, (r.kind === 'pupil' ? 'Arrived at ' : 'Clocked in at ') + tmOf(r.at) + (r.late ? ' (late, after ' + r.late_time + ')' : r.kind === 'staff' ? ' (on time)' : '') + (r.told ? ' · parent told' : ''), r.photo);
+      else show2('out', '🔵 ' + who, (r.kind === 'pupil' ? 'Left at ' : 'Clocked out at ') + tmOf(r.at) + (tin ? ' · in at ' + tin : '') + (r.told ? ' · parent told' : ''), r.photo);
       if (r.action !== 'again') log.prepend(h('div', { class: 'l' }, res.textContent));
     } catch (e) { show2('bad', '⛔ ' + e.message, ''); navigator.vibrate?.([60, 60, 60]); beep(false); }
-    finally { setTimeout(() => { me.busy = false; wrapV.classList.remove('hit'); label.textContent = 'Scanning… hold the card inside the box'; }, 2500); }   // pause after each read
+    finally { setTimeout(() => { me.busy = false; wrapV.classList.remove('hit'); label.textContent = me.side ? (me.side === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box' : 'Scanning… hold the card inside the box'; }, 2500); }   // pause after each read
   };
   typed.addEventListener('keydown', e => { if (e.key === 'Enter' && typed.value.trim()) { me.last = ''; handle(typed.value.trim()); typed.value = ''; } });
   const start = async () => {
@@ -1689,7 +1697,7 @@ async function tabAttScan() {
     }
     while (me.live) { try { const v = await detect(); if (v) handle(v); } catch { /* next frame */ } await new Promise(r => setTimeout(r, 250)); }
   })();
-  return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [wrapV, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
+  return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [sideBtns, wrapV, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
 }
 
 const COMPANY_SITE = 'https://ais-company-website.aisoftwaressolutions.workers.dev/';
@@ -2182,6 +2190,11 @@ async function tabSuperAdmin() {
   const payCard = await companyPayCard();
   const web = h('input', { type: 'url', inputmode: 'url', placeholder: 'https://… (empty = AHLIY IMAM website)', value: await OH.houseWebsite(S.house.id).catch(() => '') || '' });
   const webBtn = h('button', { class: 'btn', onclick: () => busy(webBtn, async () => { await OH.saSetWebsite(S.house.id, web.value.trim()); toast('School website saved'); }) }, 'Save');
+  const curMode = await OH.attScanMode(S.house.id).catch(() => 'auto');
+  const modeSel = h('select', {}, h('option', { value: 'auto', selected: curMode === 'auto' }, 'Automatic: first scan in, next scan out'), h('option', { value: 'buttons', selected: curMode === 'buttons' }, 'Buttons: staff tap Clock in or Clock out, then scan'));
+  modeSel.addEventListener('change', () => busy(null, async () => { await OH.saSetScanMode(S.house.id, modeSel.value); toast('Staff card scanner: ' + (modeSel.value === 'auto' ? 'Automatic' : 'Buttons')); }));
+  const scanCard = h('div', { class: 'card' }, h('h3', {}, '🕘 Staff card scanner'), h('label', { class: 'fl' }, 'How staff clock in and out', modeSel),
+    h('p', { class: 'note' }, 'Either way, each staff member gets one clock-in and one clock-out a day. Pupils\' cards stay automatic.'));
   const webCard = h('div', { class: 'card' }, h('h3', {}, '🌐 School website (QR on the back of ID cards)'), h('label', { class: 'fl' }, 'Website', web),
     h('p', { class: 'note' }, 'Left empty, the QR opens the AHLIY IMAM Software Solutions website.'), webBtn);
   const others = (S.houses || []).filter(x => x.id !== S.house.id);
@@ -2192,7 +2205,7 @@ async function tabSuperAdmin() {
     h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, schoolAdminsScreen) }, '👔 School admins: give or remove access'),
     h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: pupils 10 per A4 page (lying down), staff 9 per page (standing up), each with its back page. The school admins can scan and take registers but can\'t print ID cards.'),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
-    webCard,
+    webCard, scanCard,
     reqCard, subscriptionCard(), payCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),

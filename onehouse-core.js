@@ -877,7 +877,9 @@ export const rootsAddClass = (h, p, master) => rpcData('roots_add_class', { h, p
 export const setAddon = (h, k, on) => rpcOrFail('set_addon', { h, p_key: k, on_off: on });
 export const attClassList = (h, c, day) => rpcData('att_class_list', { h, p_class: c, p_day: day || null }).then(d => d || []);
 export const attMark = (h, c, items, how, day, time) => rpcData('att_mark', { h, p_class: c, p_items: items, p_how: how, p_day: day || null, p_time: time || null });
-export const attScan = (h, code) => rpcData('att_scan', { h, p_code: code });
+export const attScan = (h, code, side) => rpcData('att_scan', { h, p_code: code, p_side: side || null });
+export const attScanMode = h => rpcData('att_scan_mode', { h });
+export const saSetScanMode = (h, mode) => rpcData('sa_set_scan_mode', { h, p_mode: mode });
 export const attMyStaff = h => rpcData('att_my_staff', { h });
 export const attReport = (h, f, t) => rpcData('att_report', { h, p_from: f, p_to: t });
 export const attStaffMark = (h, u, d, st, note, reason) => rpcOrFail('att_staff_mark', { h, p_user: u, p_day: d, p_status: st, p_note: note || null, p_reason: reason || null });
