@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=95';
+import * as OH from './onehouse-core.js?v=96';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1397,6 +1397,42 @@ async function addonRequestsCard() {
       h('span', { class: 'l' }, 'Asked by ' + (r.by || 'an admin') + ' on ' + dayOf(r.at) + '. Switching it on closes the request.')),
       h('button', { class: 'link', onclick: e => busy(e.currentTarget, async () => { await OH.addonRequestClose(r.id); toast('Request closed'); go('superadmin'); }) }, 'Close'))) : [h('p', { class: 'note' }, 'No school is waiting for an add-on.')]));
 }
+
+// Pinned attendance card for parents (27 Dec 2026, Imam): one ring per child at the top of the chat with the school,
+// this term's attendance %, updated from the register. Tap for the breakdown. The server gives each parent only their own children.
+let ATTKIDS = { at: 0, list: [] };
+async function attKids() {
+  if (Date.now() - ATTKIDS.at > 60000) ATTKIDS = { at: Date.now(), list: await OH.attMyChildren(S.house.id).catch(() => []) };
+  return ATTKIDS.list;
+}
+const attPct = k => { const n = k.present + k.absent + k.sick + k.permission; return n ? Math.round(100 * k.present / n) : null; };
+function attRing(pct, size = 40) {
+  const r = 15, L = 2 * Math.PI * r, v = pct ?? 0, col = pct === null ? '#9aa3b2' : pct >= 90 ? '#1fa855' : pct >= 75 ? '#e08a00' : '#d0202a';
+  const el = h('span', { class: 'att-ring', style: 'width:' + size + 'px;height:' + size + 'px' });
+  el.innerHTML = `<svg viewBox="0 0 40 40" width="${size}" height="${size}"><circle cx="20" cy="20" r="${r}" fill="none" stroke="#e4def5" stroke-width="5"/><circle cx="20" cy="20" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(L * v / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 20 20)"/><text x="20" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="${col}">${pct === null ? '–' : pct + '%'}</text></svg>`;
+  return el;
+}
+async function attPin(c) {
+  const kids = await attKids();
+  if (!kids.length) return null;
+  return h('div', { class: 'att-pin', role: 'region', 'aria-label': 'Attendance this term' }, h('span', { class: 'att-pin-t' }, '📌 Attendance'),
+    ...kids.map(k => h('button', { class: 'att-kid', onclick: () => attBreakdown(k, c) }, attRing(attPct(k)),
+      h('span', { class: 'att-kid-n' }, h('b', {}, k.name.split(' ')[0]), h('small', {}, (k.class || '') + ' · ' + k.present + ' of ' + (k.present + k.absent + k.sick + k.permission) + ' days')))));
+}
+function attBreakdown(k, c) {
+  const L = { present: ['Present', '#1fa855'], absent: ['Absent', '#d0202a'], sick: ['Sick', '#e08a00'], permission: ['Permission', '#5b34d6'] };
+  const fromTxt = new Date(k.from + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const tile = (n, t, col) => h('div', { class: 'dash-card', style: col ? 'border-top:3px solid ' + col : '' }, h('b', {}, String(n)), h('span', {}, t));
+  show(...frame(k.name, (k.class || '') + ' · attendance since ' + fromTxt, [
+    h('div', { style: 'display:flex;justify-content:center;margin:8px 0' }, attRing(attPct(k), 120)),
+    h('div', { class: 'dash-cards' }, tile(k.present, 'Present', '#1fa855'), tile(k.absent, 'Absent', '#d0202a'), tile(k.sick, 'Sick', '#e08a00'), tile(k.permission, 'Permission', '#5b34d6'), tile(k.late, 'Late arrivals', '#f5b301')),
+    h('p', { class: 'note' }, 'The percentage is the days present out of the days the register was taken. It updates by itself from the school register.'),
+    ...(k.days || []).map(d => { const [t, col] = L[d.status] || [d.status, '#9aa3b2'];
+      return h('div', { class: 'row' }, h('span', { class: 'av', style: 'color:#fff;background:' + col }, t[0]),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + t + (d.late ? ' (late)' : '')),
+          h('span', { class: 'l' }, [d.in ? 'in ' + tmOf(d.in) : '', d.out ? 'out ' + tmOf(d.out) : ''].filter(Boolean).join(' · ') || ' '))); })],
+    () => openChat(c)));
+}
 // ---------- Attendance and payroll add-ons (27 Dec 2026, Imam) ----------
 // Three paid extras, each switched on by AHLIY IMAM Software Solutions only: student attendance, staff attendance, staff payroll.
 // The server checks every rule (who may mark, who may see salaries); these screens only show what the server allows.
@@ -2555,6 +2591,7 @@ async function openChat(c) {
   } else if (c.everyone) {                                        // the PTA forum's picture beside its name
     const pic = ptaPic('av head'); bar.querySelector('.back')?.after(pic);
   }
+  if (c.kind === 'direct' && S.house?.addon_student_att && headWho && headWho.role !== 'parent') attPin(c).then(el => { if (el && S.chat?.id === c.id) main.prepend(el); }).catch(() => {});
   show(bar, main, canPost ? composer(c, list, draw) : h('footer', { class: 'ro' }, why || 'You can read this chat.'));
   if (canPost) draw();                                            // first drawing came before the reply box: draw again so swipe-to-reply and Reply work (22 Dec 2026)
   S.subBase = sub; S.here = new Set(); S.typers = new Map();
