@@ -893,6 +893,9 @@ export const payMarkSent = (h, m, u) => rpcOrFail('pay_mark_sent', { h, p_month:
 export const staffFamily = (h, u, pgid, on) => rpcData('roots_staff_family', { h, p_user: u, p_pgid: pgid, p_on: on });
 export const staffFamilyList = h => rpcData('roots_staff_family_list', { h }).then(d => d || []);
 export const studentFeeFlags = (h, sid, p) => rpcOrFail('roots_student_fee_flags', { h, p_sid: sid, p });
+export const addonRequest = (h, k) => rpcData('addon_request', { h, p_key: k });
+export const addonRequestsOpen = () => rpcData('addon_requests_open', {}).then(d => d || []);
+export const addonRequestClose = id => rpcOrFail('addon_request_close', { p_id: id });
 export const rootsRecent = h => rpcData('roots_recent', { h }).then(d => d || []);
 export const cardsHouseView = h => rpcData('jcard_house_view', { h }).then(d => d || []);
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
