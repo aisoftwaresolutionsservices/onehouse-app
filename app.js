@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=129';
+import * as OH from './onehouse-core.js?v=130';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1792,7 +1792,7 @@ async function idCardsPrint(staff, cls) {
   if (!all.length) throw new Error('Nobody to print here.');
   const boxes = all.map(() => h('input', { type: 'checkbox', checked: true }));
   const count = h('b', {}, ''), go2 = h('button', { class: 'btn wide' }, '');
-  const upd = () => { const n = boxes.filter(b => b.checked).length; count.textContent = n + ' of ' + all.length + ' ticked'; go2.textContent = '🪪 Make ' + n + ' card' + (n === 1 ? '' : 's'); go2.disabled = !n; };
+  const upd = () => { const n = boxes.filter(b => b.checked).length; count.textContent = n + ' of ' + all.length + ' ticked'; go2.textContent = '🪪 Make ' + n + ' card' + (n === 1 ? '' : 's') + ': both-sides printing'; go2.disabled = !n; go3.textContent = '🪪 Make ' + n + ': front and back side by side'; go3.disabled = !n; };
   boxes.forEach(b => b.addEventListener('change', upd));
   const from = h('input', { type: 'number', min: '1', max: String(all.length), value: '1', inputmode: 'numeric', style: 'width:5.5em' });
   const to = h('input', { type: 'number', min: '1', max: String(all.length), value: String(all.length), inputmode: 'numeric', style: 'width:5.5em' });
@@ -1800,17 +1800,20 @@ async function idCardsPrint(staff, cls) {
     boxes.forEach((b, i) => { b.checked = i + 1 >= a && i + 1 <= z; }); upd(); } }, 'Tick only these');
   const allBtn = h('button', { class: 'link', onclick: () => { boxes.forEach(b => { b.checked = true; }); upd(); } }, 'Select all');
   const none = h('button', { class: 'link', onclick: () => { boxes.forEach(b => { b.checked = false; }); upd(); } }, 'Clear');
-  go2.onclick = e => busy(e.currentTarget, () => idCardsMake(staff, cls, all.filter((_, i) => boxes[i].checked), tot));
+  const go3 = h('button', { class: 'btn ghost wide' }, '');
+  go2.onclick = e => busy(e.currentTarget, () => idCardsMake(staff, cls, all.filter((_, i) => boxes[i].checked), tot, 'duplex'));
+  go3.onclick = e => busy(e.currentTarget, () => idCardsMake(staff, cls, all.filter((_, i) => boxes[i].checked), tot, 'pairs'));
   upd();
   show(...frame(staff ? 'Staff ID cards' : 'Pupils\' ID cards' + (cls ? ': ' + cls : ''), S.house.name, [
     h('p', { class: 'note' }, 'Tick who should get a card, or give a number range from the list. Then make them: you get an A4 PDF (front and back pages) and, for plastic card printers, a picture of each side.'),
     h('div', { class: 'acts', style: 'justify-content:flex-start;align-items:center;gap:8px' }, 'From number', from, 'to', to, range),
-    h('div', { class: 'acts', style: 'justify-content:space-between' }, count, h('span', {}, allBtn, ' · ', none)), go2,
+    h('div', { class: 'acts', style: 'justify-content:space-between' }, count, h('span', {}, allBtn, ' · ', none)), go2, go3,
+    h('p', { class: 'note' }, 'Both-sides printing: fronts on one page, backs on the next. Side by side: each card\'s front and back next to each other on one page, for print shops.'),
     ...all.map((r, i) => h('label', { class: 'row', style: 'cursor:pointer' }, boxes[i], h('span', { class: 'av', style: 'background:var(--p);color:#fff' }, String(i + 1)),
       h('span', { class: 'grow' }, h('span', { class: 'n' }, r.name), h('span', { class: 'l' }, [r.idn, r.line1].filter(Boolean).join(' · ') + (r.photo ? '' : ' · no photo')))))],
     () => staff ? idCardsMenu() : busy(null, idCardsChoose)));
 }
-async function idCardsMake(staff, cls, list, tot) {
+async function idCardsMake(staff, cls, list, tot, layout = 'duplex') {
   if (!list.length) throw new Error('Tick at least one person.');
   const sc = tot.school || {}, logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '', base = new URL('./', location.href).href;
   const site = safeHttps(await OH.houseWebsite(S.house.id).catch(() => null)) || COMPANY_SITE;
@@ -1844,10 +1847,18 @@ async function idCardsMake(staff, cls, list, tot) {
 <div class="ab-q">${siteQr}<small>Scan for our website</small><b>${escH(String(r.idn || ''))}</b></div></div>
 <div class="ab-ft"><span>${SN} · NOT TRANSFERABLE</span><span>POWERED BY AHLIY IMAM SOFTWARE SOLUTIONS</span></div></div>`;
   // Front page, then its back page mirrored so each back lands behind its front when printed on both sides (flip on the long edge)
-  const per = staff ? 9 : 10, pages = [];
-  for (let i = 0; i < list.length; i += per) {
-    const part = list.slice(i, i + per), cls2 = 'jc-page icp' + (staff ? ' icpv' : '');
-    pages.push('<div class="' + cls2 + '">' + part.map(staff ? cardV : card).join('') + '</div>', '<div class="' + cls2 + ' icpb">' + part.map(back).join('') + '</div>');
+  const pages = [];
+  if (layout === 'pairs') {
+    // 27 Dec 2026 (Imam): for print shops, each card's front and back side by side on one sheet (one-sided printing)
+    const per = staff ? 3 : 5;
+    for (let i = 0; i < list.length; i += per)
+      pages.push('<div class="jc-page icp icp2' + (staff ? ' icpv' : '') + '">' + list.slice(i, i + per).map(r => '<div class="icpair">' + (staff ? cardV : card)(r) + back(r) + '</div>').join('') + '</div>');
+  } else {
+    const per = staff ? 9 : 10;
+    for (let i = 0; i < list.length; i += per) {
+      const part = list.slice(i, i + per), cls2 = 'jc-page icp' + (staff ? ' icpv' : '');
+      pages.push('<div class="' + cls2 + '">' + part.map(staff ? cardV : card).join('') + '</div>', '<div class="' + cls2 + ' icpb">' + part.map(back).join('') + '</div>');
+    }
   }
   const css = `#cardsheet .icp,#cardsheet .icp *{box-sizing:border-box;margin:0;padding:0}#cardsheet .icp{background:#fff;padding:7mm 15mm;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3mm 8mm;font-family:Arial,Helvetica,sans-serif;color:#1f1640}
 #cardsheet .ic{width:85.6mm;height:54mm;border:.3mm solid #c9c0e8;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;background:#fff}
@@ -1903,8 +1914,9 @@ async function idCardsMake(staff, cls, list, tot) {
 #cardsheet .ab-q small{display:block;font-size:1.3mm;color:#5b6588;margin-top:.4mm}#cardsheet .ab-q b{display:block;font-family:'Courier New',monospace;font-size:1.5mm;color:#0b1a5e;margin-top:.2mm;word-break:break-all}
 #cardsheet .ab-ft{display:flex;justify-content:space-between;gap:2mm;background:#1a2f9a;color:#fff;font-size:1.3mm;letter-spacing:.2mm;padding:1.1mm 3mm;border-top:.4mm solid #d6b25e}
 #cardsheet .abv .ab-mag{margin-top:6mm}#cardsheet .abv .ab-body{flex-direction:column;padding:3mm}#cardsheet .abv .ab-l{font-size:1.95mm}#cardsheet .abv .ab-q{width:auto;margin-top:1mm}#cardsheet .abv .ab-q svg{width:19mm;height:19mm}
-#cardsheet .abv .ab-ft{flex-direction:column;align-items:center;text-align:center;gap:.4mm;font-size:1.25mm}`;
-  await cardSheet(pages, css + '#cardsheet .ic.flat{border-radius:0!important}', list.length, { images: true, ready: n => 'PDF ready: ' + list.length + (staff ? ' staff' : ' pupil') + ' ID cards on ' + n + ' A4 pages. Each front page is followed by its back: print on both sides, flip on the long edge. ', file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
+#cardsheet .abv .ab-ft{flex-direction:column;align-items:center;text-align:center;gap:.4mm;font-size:1.25mm}
+#cardsheet .icp2{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:1.5mm;padding:5mm 10mm}#cardsheet .icp2.icpv{gap:6mm;padding:8mm 10mm}#cardsheet .icpair{display:flex;gap:2mm;padding:.8mm;border:.2mm dashed #b8b0d6;border-radius:1mm}`;
+  await cardSheet(pages, css + '#cardsheet .ic.flat{border-radius:0!important}', list.length, { images: true, ready: n => 'PDF ready: ' + list.length + (staff ? ' staff' : ' pupil') + ' ID cards on ' + n + ' A4 pages. ' + (layout === 'pairs' ? 'Each card\'s front and back are side by side: print on one side, cut each card out and put the two halves together back to back. ' : 'Each front page is followed by its back: print on both sides, flip on the long edge. '), file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
 }
 
 // Attendance report (admins): pupils and staff over a date range, with a letterhead PDF
