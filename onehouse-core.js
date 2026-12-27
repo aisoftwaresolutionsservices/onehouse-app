@@ -231,7 +231,7 @@ export async function childLinkList(houseId) { const { data, error } = await sb.
 export async function childLinkDecide(id, approve) { const { data, error } = await sb.rpc('child_link_decide', { i: id, approve }); fail(error); return data; }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')
-    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum, people_per_card, addon_student_att, addon_staff_att, addon_payroll, att_late_time').eq('id', houseId).single();
+    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum, people_per_card, addon_student_att, addon_staff_att, addon_payroll, addon_assignments, att_late_time').eq('id', houseId).single();
   fail(error); return data;
 }
 // My own membership in a house: role, title, status, photo.
@@ -911,6 +911,12 @@ export const attPeriodSet = (h, open, close) => rpcData('att_period_set', { h, p
 export const attSelfies = (h, day) => rpcData('att_selfies', { h, p_day: day || null }).then(d => d || []);
 export const houseWebsite = h => rpcData('house_website', { h });
 export const saSetWebsite = (h, url) => rpcData('sa_set_website', { h, p_url: url });
+// Assignments (27 Dec 2026, Imam): staff post homework for a class with a due date; parents tick it done per child
+export const asgList = h => rpcData('asg_list', { h }).then(d => d || []);
+export const asgAdd = (h, cls, subject, title, details, due) => rpcData('asg_add', { h, p_class: cls, p_subject: subject, p_title: title, p_details: details, p_due: due });
+export const asgDelete = (h, id) => rpcOrFail('asg_delete', { h, p_id: id });
+export const asgMark = (h, id, child, done) => rpcOrFail('asg_mark', { h, p_id: id, p_child: child, p_done: done });
+export const asgPupils = (h, id) => rpcData('asg_pupils', { h, p_id: id }).then(d => d || []);
 export const saSetCardPrice = (h, p) => rpcData('sa_set_card_price', { h, p });   // join card e-Learning PIN price, per school
 export const companyPayInfo = () => rpcData('company_pay_info', {});
 export const saSetCompanyPay = p => rpcData('sa_set_company_pay', { p });

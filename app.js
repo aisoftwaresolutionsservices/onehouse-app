@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=128';
+import * as OH from './onehouse-core.js?v=129';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1355,8 +1355,9 @@ function openMenu() {
     ...(isStaff() && H.addon_student_att ? [['📋', 'Student attendance', () => { S.attPart = 'pupils'; go('attendance'); }, 'pro']] : []),
     ...(isStaff() && H.addon_staff_att ? [['🕘', 'Staff attendance', () => { S.attPart = 'staff'; go('attendance'); }, 'pro']] : []),
     ...(isAdmin() && H.addon_payroll ? [['💰', 'Staff payroll', () => go('payroll'), 'pro']] : []),
-    ...(isAdmin() ? [['student_att', 'Student attendance'], ['staff_att', 'Staff attendance'], ['payroll', 'Staff payroll'], ['pta', 'PTA forum']]
-      .filter(([k]) => !({ student_att: H.addon_student_att, staff_att: H.addon_staff_att, payroll: H.addon_payroll, pta: H.pta_forum })[k])
+    ...(H.addon_assignments ? [['📝', 'Assignments', () => go('assignments')]] : []),
+    ...(isAdmin() ? [['student_att', 'Student attendance'], ['staff_att', 'Staff attendance'], ['payroll', 'Staff payroll'], ['pta', 'PTA forum'], ['assignments', 'Assignments']]
+      .filter(([k]) => !({ student_att: H.addon_student_att, staff_att: H.addon_staff_att, payroll: H.addon_payroll, pta: H.pta_forum, assignments: H.addon_assignments })[k])
       .map(([k, t]) => ['🔒', t, () => lockedAddon(k), 'pro']) : []),
     ...(isAdmin() && (attOn() || H.addon_payroll) ? [['⚙️', 'School settings (attendance, payroll)', () => go('schoolsettings')]] : []),
     ...(isAdmin() ? [['🎬', 'Video channels', () => go('videochannels')], ['🔐', 'Security', () => go('security')], ['📅', 'Plan', () => go('plan')]] : []),
@@ -1378,7 +1379,7 @@ function openMenu() {
 }
 async function go(tab) {
   stopChat(); stopVideos(); stopScan(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { attendance: tabAttendance, attscan: tabAttScan, attreport: tabAttReport, schoolsettings: tabSchoolSettings, staffpay: tabStaffPay, payroll: tabPayroll, cardsview: tabCardsView, superadmin: tabSuperAdmin, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  const screens = { attendance: tabAttendance, attscan: tabAttScan, attreport: tabAttReport, schoolsettings: tabSchoolSettings, staffpay: tabStaffPay, payroll: tabPayroll, cardsview: tabCardsView, superadmin: tabSuperAdmin, assignments: tabAssignments, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
@@ -1388,6 +1389,7 @@ const ADDON_INFO = {
   student_att: ['Student attendance', 'Take the register by scanning pupils\' ID cards, by ticking names, or "mark all present". Parents get a One House message when their child arrives, leaves or is absent. Includes printable pupil ID cards and a report with PDF.'],
   staff_att: ['Staff attendance', 'Staff scan their own ID card in and out. Late arrivals and absences are counted for each month, and admins can excuse a day (sick or permission). Includes staff ID cards.'],
   payroll: ['Staff payroll', 'Monthly payroll: earnings, deductions (lateness, absence, advance, tax, pension, cooperative) and net pay. Approve, print payslips and one bank transfer list, and send each staff member their own payslip in One House.'],
+  assignments: ['Assignments', 'Teachers post homework for a class with a due date. Parents see it for each of their children and tick it when it is done, and the teacher sees who has finished.'],
   pta: ['PTA forum', 'One forum for every parent and staff member, run by the PTA chairman, the secretary and the school admins. They open it when a matter comes up and close it as a notice board.'] };
 const proBadge = () => h('span', { class: 'pro-b', title: 'One House Pro' }, 'PRO');
 function lockedAddon(k) {
@@ -1488,9 +1490,78 @@ function addonsCard() {
     h('p', { class: 'note' }, 'Paid extras. Only AHLIY IMAM Software Solutions sees these switches; the server refuses everyone else.'),
     row('student_att', 'addon_student_att', 'Student attendance', 'ID card scan or tick list; parents get a message'),
     row('staff_att', 'addon_staff_att', 'Staff attendance', 'Staff scan in and out; late and absent days counted'),
-    row('payroll', 'addon_payroll', 'Staff payroll', 'Payslips, bank list, payslips sent to each staff'));
+    row('payroll', 'addon_payroll', 'Staff payroll', 'Payslips, bank list, payslips sent to each staff'),
+    row('assignments', 'addon_assignments', 'Assignments', 'Homework with a due date; parents tick it done'));
 }
 
+// ---------- Assignments (27 Dec 2026, Imam) ----------
+// Staff post homework for a class with a due date. Parents see it for each of their own children and tick it done.
+// Nothing is sent out: the list is only in One House.
+const lagosToday = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10);   // Africa/Lagos is UTC+1
+const dueText = d => { const t = lagosToday(); const day = new Date(d + 'T12:00:00Z').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  return d < t ? 'Was due ' + day : d === t ? 'Due today' : 'Due ' + day; };
+async function tabAssignments() {
+  if (!S.house?.addon_assignments) throw new Error('Assignments are not switched on for this school.');
+  const list = await OH.asgList(S.house.id);
+  const t = lagosToday();
+  const head = a => h('span', { class: 'grow' }, h('span', { class: 'n' }, a.title),
+    h('span', { class: 'l' }, [a.subject, a.class_name, dueText(a.due_on)].filter(Boolean).join(' · ')),
+    a.details ? h('span', { class: 'l', style: 'white-space:pre-wrap' }, a.details) : null,
+    h('span', { class: 'l' }, 'Set by ' + (a.by || 'a teacher')));
+  const body = [];
+  if (isStaff()) {
+    body.push(h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, assignmentForm) }, '➕ New assignment'));
+    if (!list.length) body.push(h('p', { class: 'note' }, 'No assignments yet. Post one, and parents of that class see it with its due date.'));
+    for (const a of list) {
+      const del = (a.mine || isAdmin()) ? h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, async () => {
+        if (!await ask('Remove "' + a.title + '" for ' + a.class_name + '? Parents stop seeing it.', 'Remove')) return;
+        await OH.asgDelete(S.house.id, a.id); toast('Assignment removed'); go('assignments'); }) }, 'Remove') : null;
+      const who = h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => assignmentPupils(a)) }, a.done + ' of ' + a.pupils + ' done');
+      body.push(h('div', { class: 'card' }, h('div', { class: 'row' }, head(a)), h('div', { class: 'acts' }, who, del)));
+    }
+  } else {
+    if (!list.length) body.push(h('p', { class: 'note' }, 'No assignments for your children yet. When a teacher posts one, it shows here with its due date.'));
+    for (const a of list) {
+      const kids = (a.kids || []).map(k => {
+        const b = h('button', { class: 'btn' + (k.done ? ' ghost' : ''), onclick: () => busy(b, async () => {
+          await OH.asgMark(S.house.id, a.id, k.child_id, !k.done); toast(k.done ? 'Marked not done' : k.name.split(' ')[0] + ': done'); go('assignments'); }) },
+          k.done ? '✓ Done' : 'Mark done');
+        return h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, k.name)), b);
+      });
+      const late = a.due_on < t && (a.kids || []).some(k => !k.done);
+      body.push(h('div', { class: 'card' + (late ? ' b-warn' : '') }, h('div', { class: 'row' }, head(a)), ...kids));
+    }
+  }
+  return frame('Assignments', S.house.name, body);
+}
+async function assignmentForm() {
+  if (!isStaff()) throw new Error('Only teachers and school admins can post assignments.');
+  const classes = await OH.classList(S.house.id);
+  const mine = myClassNames();
+  const cls = h('select', {}, h('option', { value: '' }, '— Choose the class —'), ...classes.map(r => h('option', { value: r.class_name }, r.class_name)));
+  if (mine.length === 1) cls.value = mine[0];
+  const subject = h('input', { maxlength: '60', placeholder: 'e.g. Mathematics' });
+  const title = h('input', { maxlength: '120', placeholder: 'e.g. Exercise 4, page 23' });
+  const details = h('textarea', { maxlength: '2000', rows: '4', placeholder: 'What to do (optional)' });
+  const tomorrow = new Date(Date.now() + 3600e3 + 86400e3).toISOString().slice(0, 10);
+  const due = h('input', { type: 'date', min: lagosToday(), value: tomorrow });
+  const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
+    if (!cls.value) throw new Error('Choose the class.');
+    await OH.asgAdd(S.house.id, cls.value, subject.value.trim(), title.value.trim(), details.value.trim(), due.value);
+    toast('Assignment posted for ' + cls.value); go('assignments');
+  }) }, 'Post assignment');
+  show(...frame('New assignment', S.house.name, [h('label', { class: 'fl' }, 'Class', cls), h('label', { class: 'fl' }, 'Subject', subject),
+    h('label', { class: 'fl' }, 'Title', title), h('label', { class: 'fl' }, 'Details', details), h('label', { class: 'fl' }, 'Due date', due),
+    h('p', { class: 'note' }, 'Parents of this class see it in Assignments and tick it when their child has done it.'), save], () => go('assignments')));
+}
+async function assignmentPupils(a) {
+  const rows = await OH.asgPupils(S.house.id, a.id);
+  const done = rows.filter(r => r.done_at), notyet = rows.filter(r => !r.done_at);
+  show(...frame(a.title, a.class_name + ' · ' + dueText(a.due_on), [
+    h('div', { class: 'card' }, h('h3', {}, '✓ Done (' + done.length + ')'), ...(done.length ? done.map(r => h('div', { class: 'row' }, h('span', { class: 'grow n' }, r.name), h('span', { class: 'l' }, dayOf(r.done_at)))) : [h('p', { class: 'note' }, 'Nobody yet.')])),
+    h('div', { class: 'card' }, h('h3', {}, 'Not yet (' + notyet.length + ')'), ...(notyet.length ? notyet.map(r => h('div', { class: 'row' }, h('span', { class: 'grow n' }, r.name))) : [h('p', { class: 'note' }, 'Everyone is done.')]))],
+    () => go('assignments')));
+}
 async function tabAttendance() {
   if (!isStaff() || !attOn()) throw new Error('Attendance is not switched on for this school.');
   // 27 Dec 2026 (Imam): two menu items, each with its own add-on and padlock. Each opens only its own part.
