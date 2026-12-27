@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=132';
+import * as OH from './onehouse-core.js?v=133';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -4076,7 +4076,7 @@ async function tabPlan() {
   const cp = await OH.companyPayInfo().catch(() => ({})) || {};
   const endTxt = end ? end.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const line = (k, v, cls) => v ? h('div', { class: 'rn-l' }, h('small', {}, k), h('b', { class: cls || '' }, v)) : null;
-  const notice = h('div', { class: 'card rn' }, h('h3', {}, '📢 Renewal notice'),
+  const notice = h('div', { class: 'card rn' }, h('div', { class: 'rn-hd' }, h('img', { src: 'img/ais-logo-264.webp', alt: 'AHLIY IMAM Software Solutions logo', width: '44', height: '45' }), h('h3', {}, '📢 Renewal notice')),
     h('p', {}, (endTxt ? 'Your One House subscription ends on ' + endTxt + '. ' : '') + 'To renew, pay AHLIY IMAM Software Solutions and send us a message.'),
     cp.account_no ? h('div', { class: 'rn-bank' }, h('span', { class: 'rn-bn' }, cp.bank_name || 'Bank'), line('Account name', cp.account_name), line('Account number', cp.account_no, 'mono')) : null,
     line('Call or WhatsApp', cp.phone),
