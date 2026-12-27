@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=112';
+import * as OH from './onehouse-core.js?v=113';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1645,32 +1645,35 @@ async function idCardsPrint(staff, cls) {
   if (!list.length) throw new Error('Nobody to print here.');
   const sc = tot.school || {}, logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '', base = new URL('./', location.href).href;
   const site = safeHttps(await OH.houseWebsite(S.house.id).catch(() => null)) || COMPANY_SITE;
-  const issued = new Date().toLocaleDateString([], { month: 'long', year: 'numeric' });
+  const issuedShort = new Date().toISOString().slice(5, 7) + '/' + new Date().toISOString().slice(2, 4);
   let qrSvg = () => '';
   try { const { default: qrcode } = await import('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm');
     qrSvg = t => { const q = qrcode(0, 'M'); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); }; } catch { /* no QR offline */ }
-  const card = r => `<div class="ic"><div class="ic-top">${logo ? `<img class="ic-lg" src="${escH(logo)}" crossorigin="anonymous">` : ''}<div class="ic-sn"><b>${escH((sc.name || S.house.name).toUpperCase())}</b><small>${escH(sc.motto || '')}</small></div></div>
-<div class="ic-band">${staff ? 'STAFF ID CARD' : 'STUDENT ID CARD'}</div>
-<div class="ic-body"><div class="ic-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>
-<div class="ic-tx"><div class="ic-nm">${escH(r.name)}</div><div><i>ID</i>${escH(r.idn || '')}</div><div><i>${staff ? 'Role' : 'Class'}</i>${escH(r.line1 || '')}</div><div>${escH(r.line2 || '')}</div></div>
-<div class="ic-qr">${qrSvg(r.code)}</div></div>
-<div class="ic-ft"><img src="${escH(base)}icons/icon-192.png">One House · Powered by AHLIY IMAM Software Solutions</div></div>`;
-  // 27 Dec 2026 (Imam): staff cards stand up (portrait, 9 on a page); pupils' cards lie down (landscape, 10 on a page)
-  const cardV = r => `<div class="ic icv"><div class="ic-top">${logo ? `<img class="ic-lg" src="${escH(logo)}" crossorigin="anonymous">` : ''}<div class="ic-sn"><b>${escH((sc.name || S.house.name).toUpperCase())}</b><small>${escH(sc.motto || '')}</small></div></div>
-<div class="ic-band">STAFF ID CARD</div>
-<div class="icv-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>
-<div class="icv-nm">${escH(r.name)}</div><div class="icv-rl">${escH(r.line1 || '')}</div><div class="icv-id">ID: <b>${escH(r.idn || '')}</b></div>${r.line2 ? `<div class="icv-l2">${escH(r.line2)}</div>` : ''}
-<div class="icv-qr">${qrSvg(r.code)}</div>
-<div class="ic-ft"><img src="${escH(base)}icons/icon-192.png">Powered by AHLIY IMAM Software Solutions</div></div>`;
-  // The back (27 Dec 2026, Imam left the design to us): owner line, return address, holder, signature, and a QR to the school's website
+  // 27 Dec 2026 (Imam): bank-card style like the hospital patient card. Pupils lie down (landscape), staff stand up (portrait).
+  // Gold chip, raised-look ID number, school crest, ais mark; the small QR on the front is the attendance scan code.
+  const SN = escH((sc.name || S.house.name).toUpperCase()), MO = escH(sc.motto || ''), AIS = escH(base) + 'img/ais-logo-264.webp';
+  const crest = logo ? `<img class="ac-lg" src="${escH(logo)}" crossorigin="anonymous">` : '';
+  const wm = logo ? `<img class="ac-wm" src="${escH(logo)}" crossorigin="anonymous">` : '';
+  const chip = '<span class="ac-chip"><i></i><i></i><i></i></span><span class="ac-nfc">)))</span>';
+  const photo = r => `<div class="ac-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>`;
+  const num = r => escH(String(r.idn || '').toUpperCase().replace(/[\/_-]+/g, ' '));
+  const card = r => `<div class="ic ac">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
+<div class="ac-mid"><div class="ac-l"><div class="ac-kind">STUDENT ID CARD<small>${escH(r.line1 || '')}</small></div><div class="ac-cr">${chip}</div>
+<div class="ac-no">${num(r)}</div><div class="ac-meta"><div><small>CLASS</small>${escH(r.line1 || '')}</div><div><small>ISSUED</small>${escH(issuedShort)}</div></div><div class="ac-nm">${escH(r.name)}</div></div>
+<div class="ac-r">${photo(r)}<div class="ac-qa"><div class="ac-qr">${qrSvg(r.code)}</div><img class="ac-ais" src="${AIS}"></div></div></div></div>`;
+  const cardV = r => `<div class="ic ac icv acv">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
+<div class="ac-kind">STAFF ID CARD</div><div class="acv-row"><div class="ac-cr">${chip}</div>${photo(r)}<img class="ac-ais" src="${AIS}"></div>
+<div class="ac-nm">${escH(r.name)}</div><div class="acv-rl">${escH(r.line1 || '')}</div><div class="ac-no">${num(r)}</div>
+<div class="acv-bt"><div class="ac-meta"><div><small>ISSUED</small>${escH(issuedShort)}</div>${r.line2 ? `<div><small>DEPT</small>${escH(r.line2)}</div>` : ''}</div><div class="ac-qr">${qrSvg(r.code)}</div></div></div>`;
+  // The back: magnetic-stripe look, signature box, owner and return lines, QR to the school's website
   const siteQr = qrSvg(site), siteTxt = site.replace(/^https:\/\//, '').replace(/\/$/, '');
-  const back = r => `<div class="ic ib${staff ? ' icv' : ''}"><div class="ib-top">${escH((sc.name || S.house.name).toUpperCase())}</div>
-<div class="ib-body"><p class="ib-own">This card is the property of <b>${escH(sc.name || S.house.name)}</b>. It is for ${staff ? 'staff' : 'pupil'} identification and attendance only and is not transferable.</p>
-<p class="ib-ret"><b>If found, please return to:</b><br>${escH(sc.address || S.house.name)}</p>
-<div class="ib-row"><div class="ib-who"><div><i>Holder</i>${escH(r.name)}</div><div><i>ID</i>${escH(r.idn || '')}</div><div><i>Issued</i>${escH(issued)}</div>
-<div class="ib-sig"><span></span>${staff ? 'Principal' : 'Principal / Head teacher'}</div></div>
-<div class="ib-qr">${siteQr}<small>Scan for our website</small></div></div></div>
-<div class="ib-ft">${escH(siteTxt)} · Powered by AHLIY IMAM Software Solutions</div></div>`;
+  const back = r => `<div class="ic ab${staff ? ' icv abv' : ''}"><div class="ab-mag"></div><div class="ab-body"><div class="ab-l">
+<div class="ab-cap">AUTHORISED SIGNATURE</div><div class="ab-sig"></div>
+<div class="ab-t">${staff ? 'STAFF' : 'STUDENT'} IDENTITY CARD</div>
+<p>This card belongs to <b>${escH(sc.name || S.house.name)}</b>. It is for identification and attendance only, and is not transferable.</p>
+<p class="ab-ret">If found, please return to ${escH(sc.address || S.house.name)}.</p></div>
+<div class="ab-q">${siteQr}<small>Scan for our website</small><b>${escH(String(r.idn || ''))}</b></div></div>
+<div class="ab-ft"><span>${SN} · NOT TRANSFERABLE</span><span>POWERED BY AHLIY IMAM SOFTWARE SOLUTIONS</span></div></div>`;
   // Front page, then its back page mirrored so each back lands behind its front when printed on both sides (flip on the long edge)
   const per = staff ? 9 : 10, pages = [];
   for (let i = 0; i < list.length; i += per) {
@@ -1700,7 +1703,38 @@ async function idCardsPrint(staff, cls) {
 #cardsheet .ib-qr{width:15mm;text-align:center}#cardsheet .ib-qr svg{width:15mm;height:15mm}#cardsheet .ib-qr small{display:block;font-size:1.4mm;color:#6b6480;margin-top:.3mm}
 #cardsheet .ib-ft{font-size:1.6mm;color:#fff;background:#2b1673;text-align:center;padding:.8mm 1mm}
 #cardsheet .ib.icv .ib-body{font-size:2.05mm;gap:1.6mm;padding:2.4mm}#cardsheet .ib.icv .ib-row{flex-direction:column;align-items:center}#cardsheet .ib.icv .ib-who{width:100%}
-#cardsheet .ib.icv .ib-qr{width:18mm}#cardsheet .ib.icv .ib-qr svg{width:18mm;height:18mm}#cardsheet .ib.icv .ib-top{padding:2.4mm 2mm}`;
+#cardsheet .ib.icv .ib-qr{width:18mm}#cardsheet .ib.icv .ib-qr svg{width:18mm;height:18mm}#cardsheet .ib.icv .ib-top{padding:2.4mm 2mm}
+#cardsheet .ac{position:relative;background:radial-gradient(120% 90% at 85% 10%,#3a5ce0 0,#1a2f9a 45%,#0b1a5e 100%);color:#fff;border:0;border-radius:3.2mm;box-shadow:inset 0 0 0 .5mm #0b1a5e,inset 0 0 0 .8mm #d6b25e88}
+#cardsheet .ac-wm{position:absolute;right:-8mm;bottom:-8mm;width:42mm;height:42mm;object-fit:cover;border-radius:50%;opacity:.07}
+#cardsheet .ac-hd{display:flex;align-items:center;gap:2mm;padding:2.4mm 3mm 0;position:relative}#cardsheet .ac-lg{width:8.5mm;height:8.5mm;border-radius:50%;background:#fff;object-fit:contain;padding:.3mm;box-shadow:0 0 0 .4mm #d6b25e}
+#cardsheet .ac-sn b{display:block;font-size:2.9mm;letter-spacing:.25mm;line-height:1.1}#cardsheet .ac-sn small{display:block;font-size:1.8mm;color:#f2c65a;letter-spacing:.3mm;margin-top:.3mm}
+#cardsheet .ac-mid{display:flex;flex:1;padding:1mm 3mm 2.4mm;gap:2mm;position:relative}#cardsheet .ac-l{flex:1;min-width:0;display:flex;flex-direction:column}
+#cardsheet .ac-kind{font-size:2mm;font-weight:800;color:#f2c65a;letter-spacing:.45mm}#cardsheet .ac-kind small{display:block;font-size:1.6mm;color:#dfe4ff;font-weight:600;letter-spacing:.3mm}
+#cardsheet .ac-cr{display:flex;align-items:center;gap:1mm;margin:1.4mm 0 .8mm}#cardsheet .ac-chip{position:relative;width:10mm;height:7.6mm;border-radius:1.4mm;background:linear-gradient(135deg,#f7dc8a,#c9993b 55%,#f1d27a);box-shadow:inset 0 0 0 .25mm #9c7426;display:block}
+#cardsheet .ac-chip i{position:absolute;background:#9c742699}#cardsheet .ac-chip i:nth-child(1){left:3.3mm;right:3.3mm;top:0;bottom:0;border-left:.2mm solid #8a651f;border-right:.2mm solid #8a651f;background:none}
+#cardsheet .ac-chip i:nth-child(2){left:0;right:0;top:2.5mm;height:.2mm}#cardsheet .ac-chip i:nth-child(3){left:0;right:0;bottom:2.5mm;height:.2mm}
+#cardsheet .ac-nfc{font-size:2.6mm;color:#dfe4ff;letter-spacing:-.3mm;transform:scaleY(1.3)}
+#cardsheet .ac-no{font-family:'Courier New',Courier,monospace;font-weight:700;font-size:3.6mm;letter-spacing:.55mm;color:#f4f6ff;text-shadow:0 .25mm 0 #0007,0 -.15mm 0 #fff6;white-space:nowrap;overflow:hidden}
+#cardsheet .ac-meta{display:flex;gap:4mm;font-size:1.9mm;font-weight:700;letter-spacing:.2mm;margin-top:.8mm}#cardsheet .ac-meta small{display:block;font-size:1.35mm;color:#c7cff7;font-weight:600;letter-spacing:.3mm}
+#cardsheet .ac-nm{font-size:2.7mm;font-weight:800;letter-spacing:.4mm;text-transform:uppercase;margin-top:auto;line-height:1.15;text-shadow:0 .2mm 0 #0006}
+#cardsheet .ac-r{width:22mm;display:flex;flex-direction:column;align-items:flex-end;gap:1.4mm}#cardsheet .ac-ph{width:19mm;height:22mm;border-radius:1.6mm;overflow:hidden;background:#ffffff1a;box-shadow:0 0 0 .45mm #d6b25e;display:flex;align-items:center;justify-content:center;color:#c7cff7;font-size:1.8mm}
+#cardsheet .ac-ph img{width:100%;height:100%;object-fit:cover}#cardsheet .ac-qa{display:flex;align-items:flex-end;gap:1mm}
+#cardsheet .ac-qr{width:12mm;height:12mm;background:#fff;border-radius:1mm;padding:.8mm}#cardsheet .ac-qr svg{width:100%;height:100%;display:block}#cardsheet .ac-ais{width:9mm;height:9mm;object-fit:contain;border-radius:1.6mm}
+#cardsheet .acv{align-items:stretch}#cardsheet .acv .ac-hd{flex-direction:column;text-align:center;padding:3mm 2mm 0;gap:1mm}#cardsheet .acv .ac-lg{width:9mm;height:9mm}#cardsheet .acv .ac-sn b{font-size:2.5mm}
+#cardsheet .acv .ac-kind{text-align:center;margin-top:1.4mm;font-size:2.1mm}#cardsheet .acv-row{display:flex;align-items:center;justify-content:space-between;padding:1.6mm 3mm 0;position:relative}
+#cardsheet .acv-row .ac-cr{flex-direction:column;gap:.6mm;margin:0;width:10mm}#cardsheet .acv-row .ac-ph{width:21mm;height:25mm}#cardsheet .acv-row .ac-ais{width:9mm;height:9mm}
+#cardsheet .acv .ac-nm{margin-top:2mm;text-align:center;font-size:2.7mm;padding:0 2mm;position:relative}#cardsheet .acv-rl{text-align:center;font-size:2mm;color:#f2c65a;font-weight:700;letter-spacing:.25mm;margin-top:.4mm;position:relative}
+#cardsheet .acv .ac-no{text-align:center;font-size:3.2mm;margin-top:1.4mm;position:relative}#cardsheet .acv-bt{display:flex;justify-content:space-between;align-items:flex-end;padding:0 3mm 3mm;margin-top:auto;position:relative}
+#cardsheet .acv-bt .ac-meta{flex-direction:column;gap:.8mm}#cardsheet .acv-bt .ac-qr{width:14mm;height:14mm}
+#cardsheet .ab{background:#f6f7fd;color:#1f2a55;border:.3mm solid #d9def0}#cardsheet .ab-mag{height:8mm;margin-top:3.5mm;background:linear-gradient(180deg,#111,#2a2a2a 60%,#111)}
+#cardsheet .ab-body{flex:1;display:flex;gap:2.4mm;padding:2mm 3mm 1.4mm}#cardsheet .ab-l{flex:1;min-width:0;font-size:1.75mm;line-height:1.35}
+#cardsheet .ab-cap{font-size:1.3mm;letter-spacing:.3mm;color:#5b6588;font-weight:700}#cardsheet .ab-sig{height:4.6mm;margin:.5mm 0 1.4mm;border:.25mm solid #c9d0ea;background:repeating-linear-gradient(135deg,#fff 0 .9mm,#e3e8f7 .9mm 1.6mm)}
+#cardsheet .ab-t{font-size:2.3mm;font-weight:800;letter-spacing:.35mm;color:#0b1a5e;margin-bottom:.6mm}#cardsheet .ab-l p{margin-bottom:.5mm}#cardsheet .ab-ret{font-weight:700;color:#0b1a5e}
+#cardsheet .ab-q{width:17mm;text-align:center;align-self:center}#cardsheet .ab-q svg{width:15mm;height:15mm;background:#fff;padding:.6mm;border:.25mm solid #d9def0;border-radius:.8mm;display:block;margin:0 auto}
+#cardsheet .ab-q small{display:block;font-size:1.3mm;color:#5b6588;margin-top:.4mm}#cardsheet .ab-q b{display:block;font-family:'Courier New',monospace;font-size:1.5mm;color:#0b1a5e;margin-top:.2mm;word-break:break-all}
+#cardsheet .ab-ft{display:flex;justify-content:space-between;gap:2mm;background:#1a2f9a;color:#fff;font-size:1.3mm;letter-spacing:.2mm;padding:1.1mm 3mm;border-top:.4mm solid #d6b25e}
+#cardsheet .abv .ab-mag{margin-top:6mm}#cardsheet .abv .ab-body{flex-direction:column;padding:3mm}#cardsheet .abv .ab-l{font-size:1.95mm}#cardsheet .abv .ab-q{width:auto;margin-top:1mm}#cardsheet .abv .ab-q svg{width:19mm;height:19mm}
+#cardsheet .abv .ab-ft{flex-direction:column;align-items:center;text-align:center;gap:.4mm;font-size:1.25mm}`;
   await cardSheet(pages, css, list.length, { ready: n => 'PDF ready: ' + list.length + (staff ? ' staff' : ' pupil') + ' ID cards on ' + n + ' A4 pages. Each front page is followed by its back: print on both sides, flip on the long edge. ', file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
 }
 
