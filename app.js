@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=113';
+import * as OH from './onehouse-core.js?v=114';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1657,17 +1657,17 @@ async function idCardsPrint(staff, cls) {
   const chip = '<span class="ac-chip"><i></i><i></i><i></i></span><span class="ac-nfc">)))</span>';
   const photo = r => `<div class="ac-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>`;
   const num = r => escH(String(r.idn || '').toUpperCase().replace(/[\/_-]+/g, ' '));
-  const card = r => `<div class="ic ac">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
+  const card = r => `<div class="ic ac" data-idn="${escH(r.idn || r.name)}">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
 <div class="ac-mid"><div class="ac-l"><div class="ac-kind">STUDENT ID CARD<small>${escH(r.line1 || '')}</small></div><div class="ac-cr">${chip}</div>
 <div class="ac-no">${num(r)}</div><div class="ac-meta"><div><small>CLASS</small>${escH(r.line1 || '')}</div><div><small>ISSUED</small>${escH(issuedShort)}</div></div><div class="ac-nm">${escH(r.name)}</div></div>
 <div class="ac-r">${photo(r)}<div class="ac-qa"><div class="ac-qr">${qrSvg(r.code)}</div><img class="ac-ais" src="${AIS}"></div></div></div></div>`;
-  const cardV = r => `<div class="ic ac icv acv">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
+  const cardV = r => `<div class="ic ac icv acv" data-idn="${escH(r.idn || r.name)}">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
 <div class="ac-kind">STAFF ID CARD</div><div class="acv-row"><div class="ac-cr">${chip}</div>${photo(r)}<img class="ac-ais" src="${AIS}"></div>
 <div class="ac-nm">${escH(r.name)}</div><div class="acv-rl">${escH(r.line1 || '')}</div><div class="ac-no">${num(r)}</div>
 <div class="acv-bt"><div class="ac-meta"><div><small>ISSUED</small>${escH(issuedShort)}</div>${r.line2 ? `<div><small>DEPT</small>${escH(r.line2)}</div>` : ''}</div><div class="ac-qr">${qrSvg(r.code)}</div></div></div>`;
   // The back: magnetic-stripe look, signature box, owner and return lines, QR to the school's website
   const siteQr = qrSvg(site), siteTxt = site.replace(/^https:\/\//, '').replace(/\/$/, '');
-  const back = r => `<div class="ic ab${staff ? ' icv abv' : ''}"><div class="ab-mag"></div><div class="ab-body"><div class="ab-l">
+  const back = r => `<div class="ic ab${staff ? ' icv abv' : ''}" data-idn="${escH(r.idn || r.name)}"><div class="ab-mag"></div><div class="ab-body"><div class="ab-l">
 <div class="ab-cap">AUTHORISED SIGNATURE</div><div class="ab-sig"></div>
 <div class="ab-t">${staff ? 'STAFF' : 'STUDENT'} IDENTITY CARD</div>
 <p>This card belongs to <b>${escH(sc.name || S.house.name)}</b>. It is for identification and attendance only, and is not transferable.</p>
@@ -1735,7 +1735,7 @@ async function idCardsPrint(staff, cls) {
 #cardsheet .ab-ft{display:flex;justify-content:space-between;gap:2mm;background:#1a2f9a;color:#fff;font-size:1.3mm;letter-spacing:.2mm;padding:1.1mm 3mm;border-top:.4mm solid #d6b25e}
 #cardsheet .abv .ab-mag{margin-top:6mm}#cardsheet .abv .ab-body{flex-direction:column;padding:3mm}#cardsheet .abv .ab-l{font-size:1.95mm}#cardsheet .abv .ab-q{width:auto;margin-top:1mm}#cardsheet .abv .ab-q svg{width:19mm;height:19mm}
 #cardsheet .abv .ab-ft{flex-direction:column;align-items:center;text-align:center;gap:.4mm;font-size:1.25mm}`;
-  await cardSheet(pages, css, list.length, { ready: n => 'PDF ready: ' + list.length + (staff ? ' staff' : ' pupil') + ' ID cards on ' + n + ' A4 pages. Each front page is followed by its back: print on both sides, flip on the long edge. ', file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
+  await cardSheet(pages, css + '#cardsheet .ic.flat{border-radius:0!important}', list.length, { images: true, ready: n => 'PDF ready: ' + list.length + (staff ? ' staff' : ' pupil') + ' ID cards on ' + n + ' A4 pages. Each front page is followed by its back: print on both sides, flip on the long edge. ', file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
 }
 
 // Attendance report (admins): pupils and staff over a date range, with a letterhead PDF
@@ -3305,6 +3305,27 @@ async function printCards(list, asked = false) {
 }
 // 22 Dec 2026 (Imam): in the installed app the pop-up print page showed and then vanished. Now the cards open inside
 // One House and stay on screen, with Save PDF (to Downloads), Share PDF (WhatsApp, Drive, printer apps) and Print.
+async function cardImages(wrap, zipName, msg) {
+  const [{ default: html2canvas }, { default: JSZip }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/+esm'), import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm')]);
+  const pages = [...wrap.querySelectorAll('.jc-page')], zip = new JSZip(), used = {};
+  const z = wrap.style.zoom; wrap.style.zoom = 1;
+  try {
+    const all = pages.flatMap(pg => [...pg.querySelectorAll('.ic')].map(el => [el, pg.classList.contains('icpb') ? 'back' : 'front']));
+    for (let i = 0; i < all.length; i++) {
+      const [el, side] = all[i];
+      msg.textContent = 'Making card printer files: ' + (i + 1) + ' of ' + all.length + '…';
+      el.classList.add('flat');
+      const cv = await html2canvas(el, { scale: 300 / 96, useCORS: true, backgroundColor: '#ffffff', logging: false });   // 300 dpi at the card's real size
+      el.classList.remove('flat');
+      const base = (el.dataset.idn || 'card').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'card';
+      const key = base + '-' + side; used[key] = (used[key] || 0) + 1;
+      zip.file(key + (used[key] > 1 ? '-' + used[key] : '') + '.png', await new Promise(r => cv.toBlob(r, 'image/png')));
+    }
+    const blob = await zip.generateAsync({ type: 'blob' }), url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: zipName }); document.body.append(a); a.click(); a.remove();
+    msg.replaceChildren('Saved ' + all.length / 2 + ' cards as ' + all.length + ' pictures (front and back of each, about 300 dpi) in ' + zipName + '. ', h('a', { href: url, download: zipName }, 'Download it again'));
+  } finally { wrap.style.zoom = z; }
+}
 async function cardSheet(pages, css, count, opts = {}) {
   document.getElementById('cardsheet')?.remove();
   const name = S.house.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + (opts.file || 'join-cards') + '-' + new Date().toISOString().slice(0, 10) + '.pdf';
@@ -3323,7 +3344,9 @@ body.cardprint #cardsheet .jc-bar{display:none}body.cardprint #cardsheet .jc-wra
   const share = h('button', { class: 'btn ghost', disabled: true }, '📤 Share PDF');
   const print = h('button', { class: 'btn ghost', onclick: () => { document.body.classList.add('cardprint'); try { window.print(); } finally { setTimeout(() => document.body.classList.remove('cardprint'), 1500); } } }, '🖨 Print');
   const close = h('button', { class: 'link', onclick: () => { sheet.remove(); setTimeout(syncBack, 0); } }, '✕ Close');
-  const sheet = h('div', { id: 'cardsheet' }, style, h('div', { class: 'jc-bar' }, save, share, print, msg, close), wrap);
+  // 27 Dec 2026 (Imam): presses print plastic ID cards from pictures, so ID cards also come as one PNG per side (about 300 dpi), zipped
+  const imgs = opts.images ? h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => cardImages(wrap, name.replace(/\.pdf$/, '-card-printer.zip'), msg)) }, '🪪 Card printer files (PNG)') : null;
+  const sheet = h('div', { id: 'cardsheet' }, style, h('div', { class: 'jc-bar' }, save, share, print, imgs, msg, close), wrap);
   document.body.append(sheet);
   const fit = () => { wrap.style.zoom = Math.min(1, (innerWidth - 12) / (210 * 96 / 25.4)); };
   fit(); addEventListener('resize', fit);
