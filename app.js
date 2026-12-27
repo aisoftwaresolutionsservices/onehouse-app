@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=116';
+import * as OH from './onehouse-core.js?v=117';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -2729,7 +2729,7 @@ async function tabChats() {
   const ann = S.chats.filter(c => c.kind === 'announcement');
   const rest = S.chats.filter(c => c.kind !== 'announcement').sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
   S.videoNew = await OH.videoNewCount(S.house.id, localStorage.getItem('oh-videos-seen-' + S.house.id)).catch(() => S.videoNew || 0);   // videos allowed since you last opened Videos
-  const body = [houseBanner(), await joinWaitBanner(), await alertsOffBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
+  const body = [houseBanner(), await staffClockBar(), await joinWaitBanner(), await alertsOffBanner(), noPhotoBanner(), await addChildBanner(), installLine(), await noMasterBanner(), await profileBanner(), await childLinkBanner(), ...ann.map(chatRow), ...rest.map(chatRow)];
   if (!S.chats.length) body.push(h('p', { class: 'note', style: 'padding:16px' }, 'No chats yet. Your school admin adds you to your class chats.'));
   body.push(h('button', { class: 'fab ext', 'aria-label': 'Members: start a chat', title: 'Members', onclick: newChatForm }, h('span', { 'aria-hidden': 'true' }, '👥'), 'Members'));
   return frame(S.house.name, null, body);
@@ -2766,6 +2766,24 @@ async function tabCalls() {
   const body = rows.length ? h('div', { role: 'list' }, rows)
     : h('p', { class: 'note', style: 'padding:16px' }, 'No calls yet. To call someone, open your private chat with them and tap 📞 for voice or 🎥 for video.');
   return frame(S.house.name, null, body);
+}
+// 27 Dec 2026 (Imam): staff see their clock-in on the chats screen, once the admin has saved the school's location.
+// The distance is read only when they tap Check, never in the background.
+async function staffClockBar() {
+  if (!isStaff() || !S.house.addon_staff_att) return null;
+  const geo = await OH.attGeoGet(S.house.id).catch(() => null);
+  if (!geo?.on) return null;
+  const me = await OH.attMyStaff(S.house.id).catch(() => null);
+  const done = me?.time_in && me?.time_out, side = me?.time_in ? 'out' : 'in';
+  const line = h('span', { class: 'l' }, done ? 'In ' + tmOf(me.time_in) + ' · out ' + tmOf(me.time_out) + ' · ' + hrs((new Date(me.time_out) - new Date(me.time_in)) / 3600000)
+    : me?.time_in ? 'In at ' + tmOf(me.time_in) + (me.late ? ' (late)' : '') + '. Clock out when you leave.' : 'Not clocked in yet today.');
+  const act = h('button', { class: 'btn', disabled: !!done, onclick: e => { e.stopPropagation(); selfieClock(side); } }, side === 'in' ? 'Clock in' : 'Clock out');
+  const chk = h('button', { class: 'link', onclick: e => busy(e.currentTarget, async () => {
+    const c = await hereNow(), d = await OH.attGeoDistance(S.house.id, c.latitude, c.longitude);
+    line.textContent = (d.inside ? '✅ You are about ' + d.dist_m + ' m from school, inside the ' + d.radius_m + ' m circle.' : '⛔ You are about ' + d.dist_m + ' m from school. Clock-in works within ' + d.radius_m + ' m.');
+  }) }, '📍 Check distance');
+  return h('div', { class: 'card', style: 'margin:8px;display:flex;align-items:center;gap:10px' }, h('span', { style: 'font-size:26px' }, done ? '✅' : '🤳'),
+    h('span', { class: 'grow', style: 'display:flex;flex-direction:column;min-width:0' }, h('span', { class: 'n', style: 'font-weight:700' }, 'My clock-in today'), line, done ? null : chk), done ? null : act);
 }
 function houseBanner() {
   if (S.house.locked) return h('p', { class: 'banner b-lock' }, isAdmin() ? 'The house is locked: only admins can post.' : 'The school has locked the house for now. You can read, not post.');
