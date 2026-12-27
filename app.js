@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=111';
+import * as OH from './onehouse-core.js?v=112';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1625,6 +1625,7 @@ async function tabAttScan() {
   return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [video, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
 }
 
+const COMPANY_SITE = 'https://ais-company-website.aisoftwaressolutions.workers.dev/';
 async function idCardsMenu() {
   if (!S.cardMaster) throw new Error('ID cards are issued by AHLIY IMAM Software Solutions only.');
   show(...frame('ID cards', S.house.name, [h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, the size of a bank card, with photo and QR for attendance scanning.'),
@@ -1643,6 +1644,8 @@ async function idCardsPrint(staff, cls) {
   const [list, tot] = await Promise.all([OH.attIdCards(S.house.id, cls, staff), OH.dashTotals(S.house.id).catch(() => ({}))]);
   if (!list.length) throw new Error('Nobody to print here.');
   const sc = tot.school || {}, logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '', base = new URL('./', location.href).href;
+  const site = safeHttps(await OH.houseWebsite(S.house.id).catch(() => null)) || COMPANY_SITE;
+  const issued = new Date().toLocaleDateString([], { month: 'long', year: 'numeric' });
   let qrSvg = () => '';
   try { const { default: qrcode } = await import('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm');
     qrSvg = t => { const q = qrcode(0, 'M'); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); }; } catch { /* no QR offline */ }
@@ -1659,8 +1662,21 @@ async function idCardsPrint(staff, cls) {
 <div class="icv-nm">${escH(r.name)}</div><div class="icv-rl">${escH(r.line1 || '')}</div><div class="icv-id">ID: <b>${escH(r.idn || '')}</b></div>${r.line2 ? `<div class="icv-l2">${escH(r.line2)}</div>` : ''}
 <div class="icv-qr">${qrSvg(r.code)}</div>
 <div class="ic-ft"><img src="${escH(base)}icons/icon-192.png">Powered by AHLIY IMAM Software Solutions</div></div>`;
+  // The back (27 Dec 2026, Imam left the design to us): owner line, return address, holder, signature, and a QR to the school's website
+  const siteQr = qrSvg(site), siteTxt = site.replace(/^https:\/\//, '').replace(/\/$/, '');
+  const back = r => `<div class="ic ib${staff ? ' icv' : ''}"><div class="ib-top">${escH((sc.name || S.house.name).toUpperCase())}</div>
+<div class="ib-body"><p class="ib-own">This card is the property of <b>${escH(sc.name || S.house.name)}</b>. It is for ${staff ? 'staff' : 'pupil'} identification and attendance only and is not transferable.</p>
+<p class="ib-ret"><b>If found, please return to:</b><br>${escH(sc.address || S.house.name)}</p>
+<div class="ib-row"><div class="ib-who"><div><i>Holder</i>${escH(r.name)}</div><div><i>ID</i>${escH(r.idn || '')}</div><div><i>Issued</i>${escH(issued)}</div>
+<div class="ib-sig"><span></span>${staff ? 'Principal' : 'Principal / Head teacher'}</div></div>
+<div class="ib-qr">${siteQr}<small>Scan for our website</small></div></div></div>
+<div class="ib-ft">${escH(siteTxt)} · Powered by AHLIY IMAM Software Solutions</div></div>`;
+  // Front page, then its back page mirrored so each back lands behind its front when printed on both sides (flip on the long edge)
   const per = staff ? 9 : 10, pages = [];
-  for (let i = 0; i < list.length; i += per) pages.push('<div class="jc-page icp' + (staff ? ' icpv' : '') + '">' + list.slice(i, i + per).map(staff ? cardV : card).join('') + '</div>');
+  for (let i = 0; i < list.length; i += per) {
+    const part = list.slice(i, i + per), cls2 = 'jc-page icp' + (staff ? ' icpv' : '');
+    pages.push('<div class="' + cls2 + '">' + part.map(staff ? cardV : card).join('') + '</div>', '<div class="' + cls2 + ' icpb">' + part.map(back).join('') + '</div>');
+  }
   const css = `#cardsheet .icp,#cardsheet .icp *{box-sizing:border-box;margin:0;padding:0}#cardsheet .icp{background:#fff;padding:7mm 15mm;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3mm 8mm;font-family:Arial,Helvetica,sans-serif;color:#1f1640}
 #cardsheet .ic{width:85.6mm;height:54mm;border:.3mm solid #c9c0e8;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;background:#fff}
 #cardsheet .ic-top{display:flex;align-items:center;gap:2mm;padding:1.6mm 2.5mm;background:#2b1673;color:#fff;height:11mm}#cardsheet .ic-lg{width:8mm;height:8mm;object-fit:contain;background:#fff;border-radius:1.2mm}
@@ -1675,8 +1691,17 @@ async function idCardsPrint(staff, cls) {
 #cardsheet .icv-ph{width:22mm;height:26mm;margin:2mm auto 1.2mm;border:.4mm solid #2b1673;border-radius:1.8mm;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#b0a8cc;font-size:2mm}#cardsheet .icv-ph img{width:100%;height:100%;object-fit:cover}
 #cardsheet .icv-nm{font-weight:800;font-size:2.8mm;color:#2b1673;text-align:center;line-height:1.15;padding:0 2mm}#cardsheet .icv-rl{font-size:2.3mm;text-align:center;color:#4a4360;margin-top:.4mm}
 #cardsheet .icv-id{font-size:2.2mm;text-align:center;color:#6b6480;margin-top:.3mm}#cardsheet .icv-id b{color:#1f1640;letter-spacing:.2mm}#cardsheet .icv-l2{font-size:1.9mm;text-align:center;color:#6b6480}
-#cardsheet .icv-qr{width:16mm;height:16mm;margin:auto auto 1mm}#cardsheet .icv-qr svg{width:16mm;height:16mm}#cardsheet .icv .ic-ft{font-size:1.5mm}`;
-  await cardSheet(pages, css, list.length, { file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
+#cardsheet .icv-qr{width:16mm;height:16mm;margin:auto auto 1mm}#cardsheet .icv-qr svg{width:16mm;height:16mm}#cardsheet .icv .ic-ft{font-size:1.5mm}
+#cardsheet .icpb{flex-direction:row-reverse}#cardsheet .ib{background:linear-gradient(180deg,#fff,#f5f2ff)}
+#cardsheet .ib-top{background:#2b1673;color:#fff;font-weight:800;font-size:2.4mm;text-align:center;padding:1.4mm 2mm;letter-spacing:.2mm;border-bottom:.8mm solid #f5b301}
+#cardsheet .ib-body{flex:1;padding:1.6mm 2.6mm;font-size:2mm;line-height:1.35;display:flex;flex-direction:column;gap:1mm}#cardsheet .ib-own{color:#4a4360}#cardsheet .ib-ret{color:#1f1640}
+#cardsheet .ib-row{display:flex;gap:2mm;align-items:flex-end;margin-top:auto}#cardsheet .ib-who{flex:1;font-size:1.95mm;min-width:0}#cardsheet .ib-who i{font-style:normal;color:#6b6480;display:inline-block;width:8.5mm}
+#cardsheet .ib-sig{margin-top:1.4mm;font-size:1.7mm;color:#6b6480}#cardsheet .ib-sig span{display:block;border-bottom:.25mm solid #1f1640;width:24mm;height:3.5mm;margin-bottom:.4mm}
+#cardsheet .ib-qr{width:15mm;text-align:center}#cardsheet .ib-qr svg{width:15mm;height:15mm}#cardsheet .ib-qr small{display:block;font-size:1.4mm;color:#6b6480;margin-top:.3mm}
+#cardsheet .ib-ft{font-size:1.6mm;color:#fff;background:#2b1673;text-align:center;padding:.8mm 1mm}
+#cardsheet .ib.icv .ib-body{font-size:2.05mm;gap:1.6mm;padding:2.4mm}#cardsheet .ib.icv .ib-row{flex-direction:column;align-items:center}#cardsheet .ib.icv .ib-who{width:100%}
+#cardsheet .ib.icv .ib-qr{width:18mm}#cardsheet .ib.icv .ib-qr svg{width:18mm;height:18mm}#cardsheet .ib.icv .ib-top{padding:2.4mm 2mm}`;
+  await cardSheet(pages, css, list.length, { ready: n => 'PDF ready: ' + list.length + (staff ? ' staff' : ' pupil') + ' ID cards on ' + n + ' A4 pages. Each front page is followed by its back: print on both sides, flip on the long edge. ', file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
 }
 
 // Attendance report (admins): pupils and staff over a date range, with a letterhead PDF
@@ -2015,14 +2040,19 @@ async function tabSuperAdmin() {
   S.house.sub_ends_at = (await OH.subscription(S.house.id).catch(() => ({}))).sub_ends_at || S.house.sub_ends_at;
   const reqCard = await addonRequestsCard();
   const payCard = await companyPayCard();
+  const web = h('input', { type: 'url', inputmode: 'url', placeholder: 'https://… (empty = AHLIY IMAM website)', value: await OH.houseWebsite(S.house.id).catch(() => '') || '' });
+  const webBtn = h('button', { class: 'btn', onclick: () => busy(webBtn, async () => { await OH.saSetWebsite(S.house.id, web.value.trim()); toast('School website saved'); }) }, 'Save');
+  const webCard = h('div', { class: 'card' }, h('h3', {}, '🌐 School website (QR on the back of ID cards)'), h('label', { class: 'fl' }, 'Website', web),
+    h('p', { class: 'note' }, 'Left empty, the QR opens the AHLIY IMAM Software Solutions website.'), webBtn);
   const others = (S.houses || []).filter(x => x.id !== S.house.id);
   return frame('Super-admin', 'AHLIY IMAM Software Solutions', [
     h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
       others.length ? h('div', { class: 'acts', style: 'justify-content:flex-start' }, ...others.map(x => h('button', { class: 'btn ghost', onclick: () => { sessionStorage.setItem('oh-go', 'superadmin'); opening(); openHouse(x.id); } }, 'Switch to ' + x.name))) : null),
     h('button', { class: 'btn wide', onclick: () => go('joincards') }, '🎫 Join cards: make, print, reprint'),
     h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, schoolAdminsScreen) }, '👔 School admins: give or remove access'),
-    h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, with photo and QR for attendance scanning. The school admins can scan and take registers but can\'t print ID cards.'),
+    h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: pupils 10 per A4 page (lying down), staff 9 per page (standing up), each with its back page. The school admins can scan and take registers but can\'t print ID cards.'),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
+    webCard,
     reqCard, subscriptionCard(), payCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
