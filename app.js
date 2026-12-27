@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=130';
+import * as OH from './onehouse-core.js?v=131';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1355,7 +1355,7 @@ function openMenu() {
     ...(isStaff() && H.addon_student_att ? [['📋', 'Student attendance', () => { S.attPart = 'pupils'; go('attendance'); }, 'pro']] : []),
     ...(isStaff() && H.addon_staff_att ? [['🕘', 'Staff attendance', () => { S.attPart = 'staff'; go('attendance'); }, 'pro']] : []),
     ...(isAdmin() && H.addon_payroll ? [['💰', 'Staff payroll', () => go('payroll'), 'pro']] : []),
-    ...(H.addon_assignments ? [['📝', 'Assignments', () => go('assignments')]] : []),
+    ...(H.addon_assignments ? [['📝', 'Assignments', () => go('assignments'), 'pro']] : []),
     ...(isAdmin() ? [['student_att', 'Student attendance'], ['staff_att', 'Staff attendance'], ['payroll', 'Staff payroll'], ['pta', 'PTA forum'], ['assignments', 'Assignments']]
       .filter(([k]) => !({ student_att: H.addon_student_att, staff_att: H.addon_staff_att, payroll: H.addon_payroll, pta: H.pta_forum, assignments: H.addon_assignments })[k])
       .map(([k, t]) => ['🔒', t, () => lockedAddon(k), 'pro']) : []),
