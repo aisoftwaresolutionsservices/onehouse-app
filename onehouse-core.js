@@ -876,11 +876,11 @@ export const rootsAddClass = (h, p, master) => rpcData('roots_add_class', { h, p
 // Attendance and payroll add-ons (27 Dec 2026, Imam)
 export const setAddon = (h, k, on) => rpcOrFail('set_addon', { h, p_key: k, on_off: on });
 export const attClassList = (h, c, day) => rpcData('att_class_list', { h, p_class: c, p_day: day || null }).then(d => d || []);
-export const attMark = (h, c, items, how, day) => rpcData('att_mark', { h, p_class: c, p_items: items, p_how: how, p_day: day || null });
+export const attMark = (h, c, items, how, day, time) => rpcData('att_mark', { h, p_class: c, p_items: items, p_how: how, p_day: day || null, p_time: time || null });
 export const attScan = (h, code) => rpcData('att_scan', { h, p_code: code });
 export const attMyStaff = h => rpcData('att_my_staff', { h });
 export const attReport = (h, f, t) => rpcData('att_report', { h, p_from: f, p_to: t });
-export const attStaffMark = (h, u, d, st, note) => rpcOrFail('att_staff_mark', { h, p_user: u, p_day: d, p_status: st, p_note: note || null });
+export const attStaffMark = (h, u, d, st, note, reason) => rpcOrFail('att_staff_mark', { h, p_user: u, p_day: d, p_status: st, p_note: note || null, p_reason: reason || null });
 export const attIdCards = (h, c, staff) => rpcData('att_id_cards', { h, p_class: c || null, p_staff: !!staff }).then(d => d || []);
 export const paySettings = h => rpcData('pay_settings', { h });
 export const paySettingsSet = (h, p) => rpcData('pay_settings_set', { h, p });

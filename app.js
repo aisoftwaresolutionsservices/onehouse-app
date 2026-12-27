@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=93';
+import * as OH from './onehouse-core.js?v=94';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1419,40 +1419,48 @@ async function registerScreen(cls, day) {
   await busy(null, async () => {
     const today = lagosDay(); day = day && day <= today ? day : today;
     const list = await OH.attClassList(S.house.id, cls, day);
-    // Date (27 Dec 2026, Imam): opens on today; an admin can pick an earlier day to mark or correct. Parents hear only about today.
+    // 27 Dec 2026 (Imam): date (today by default; admins pick an earlier day), time (now by default), and four marks.
+    // Sick and Permission mean the parent already told the school, so no alarm goes to the parent.
+    const ST = { present: ['✓', '#1fa855', 'Present'], absent: ['✕', '#d0202a', 'Absent'], sick: ['S', '#e08a00', 'Sick'], permission: ['P', '#5b34d6', 'Permission'] };
+    const NEXT = { undefined: 'present', present: 'absent', absent: 'sick', sick: 'permission', permission: 'present' };
+    const mark = new Map(list.filter(r => r.status).map(r => [r.sid, r.status]));
     const dateIn = h('input', { type: 'date', value: day, max: today, 'aria-label': 'Register date' });
     if (!isAdmin()) dateIn.disabled = true;
     dateIn.addEventListener('change', () => { if (dateIn.value && dateIn.value !== day) registerScreen(cls, dateIn.value); });
+    const nowT = new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' });
+    const timeIn = h('input', { type: 'time', value: nowT, 'aria-label': 'Register time' });
     const dayText = new Date(day + 'T12:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const mark = new Map(list.filter(r => r.status).map(r => [r.sid, r.status === 'present']));
     const box = h('div', {}), count = h('p', { class: 'note' });
     const typed = h('input', { class: 'find inline', placeholder: 'Type a Student ID and press Enter to mark present', 'aria-label': 'Student ID' });
+    const tally = () => { const t = { present: 0, absent: 0, sick: 0, permission: 0 }; for (const v of mark.values()) t[v]++; t.none = list.length - mark.size; return t; };
     const draw = () => {
-      const v = [...mark.values()], p = v.filter(Boolean).length, a = v.length - p;
-      count.textContent = list.length + ' pupils · ' + p + ' present · ' + a + ' absent · ' + (list.length - p - a) + ' not marked. Tap a name to switch it.';
-      box.replaceChildren(...(list.length ? list.map(r => { const m = mark.get(r.sid);
-        return h('button', { class: 'row pp-hit', onclick: () => { mark.set(r.sid, m !== true); draw(); } },
-          h('span', { class: 'av', style: 'color:#fff;background:' + (m === true ? '#1fa855' : m === false ? '#d0202a' : '#9aa3b2') }, m === true ? '✓' : m === false ? '✕' : '?'),
-          h('span', { class: 'grow' }, h('span', { class: 'n' }, r.name), h('span', { class: 'l' }, r.sid + ' · ' + (m === true ? 'Present' : m === false ? 'Absent' : 'Not marked')
+      const t = tally();
+      count.textContent = list.length + ' pupils · ' + t.present + ' present · ' + t.absent + ' absent · ' + t.sick + ' sick · ' + t.permission + ' permission · ' + t.none + ' not marked. Tap a name to change it: Present, Absent, Sick, Permission.';
+      box.replaceChildren(...(list.length ? list.map(r => { const m = mark.get(r.sid), st = ST[m] || ['?', '#9aa3b2', 'Not marked'];
+        return h('button', { class: 'row pp-hit', onclick: () => { mark.set(r.sid, NEXT[m]); draw(); } },
+          h('span', { class: 'av', style: 'color:#fff;background:' + st[1] }, st[0]),
+          h('span', { class: 'grow' }, h('span', { class: 'n' }, r.name), h('span', { class: 'l' }, r.sid + ' · ' + st[2]
             + (r.time_in ? ' · in ' + tmOf(r.time_in) : '') + (r.time_out ? ' · out ' + tmOf(r.time_out) : '')))); }) : [h('p', { class: 'note' }, 'No pupil is registered in ' + cls + ' this term.')]));
     };
     typed.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const r = list.find(x => x.sid === typed.value.trim());
-      if (!r) return toast('No pupil in ' + cls + ' has that ID', true); mark.set(r.sid, true); typed.value = ''; toast(r.name + ': present'); draw(); });
-    const all = h('button', { class: 'btn ghost', onclick: () => { list.forEach(r => mark.set(r.sid, true)); draw(); toast('All marked present. Now tap the ones who are absent.'); } }, '✓ Mark all present');
-    const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
-      const items = [...mark].map(([sid, present]) => ({ sid, present }));
+      if (!r) return toast('No pupil in ' + cls + ' has that ID', true); mark.set(r.sid, 'present'); typed.value = ''; toast(r.name + ': present'); draw(); });
+    const saveIt = async btn => busy(btn, async () => {
+      const items = [...mark].map(([sid, status]) => ({ sid, status }));
       if (!items.length) throw new Error('Mark at least one pupil first.');
-      const left = list.length - items.length;
-      if (left && !await ask(left + (left === 1 ? ' pupil is' : ' pupils are') + ' not marked yet. Save the others now?', 'Save', false)) return;
+      const t = tally();
+      if (t.none && !await ask(t.none + (t.none === 1 ? ' pupil is' : ' pupils are') + ' not marked yet, so they are not counted at all, not even as absent. Save the others anyway?', 'Save anyway', false)) return;
       if (day !== today && !await ask('Save the register for ' + dayText + '? Parents are not sent messages for an earlier day.', 'Save', false)) return;
-      const r = await OH.attMark(S.house.id, cls, items, 'tick', day);
-      toast('Saved: ' + r.present + ' present, ' + r.absent + ' absent.' + (r.messages ? ' ' + r.messages + (r.messages === 1 ? ' parent' : ' parents') + ' told.' : ''));
+      const r = await OH.attMark(S.house.id, cls, items, 'tick', day, timeIn.value || null);
+      toast('Saved: ' + r.present + ' present, ' + r.absent + ' absent, ' + r.sick + ' sick, ' + r.permission + ' permission.' + (r.messages ? ' ' + r.messages + (r.messages === 1 ? ' parent' : ' parents') + ' told.' : ''));
       go('attendance');
-    }) }, 'Save register');
+    });
+    const save1 = h('button', { class: 'btn', onclick: () => saveIt(save1) }, 'Save register');
+    const save2 = h('button', { class: 'btn wide', onclick: () => saveIt(save2) }, 'Save register');
+    const all = h('button', { class: 'btn ghost', onclick: () => { list.forEach(r => mark.set(r.sid, 'present')); draw(); toast('All marked present. Now tap the ones who are absent, sick or on permission.'); } }, '✓ Mark all present');
     draw();
-    show(...frame('Register: ' + cls, dayText, [h('label', { class: 'fl' }, 'Date', dateIn),
-      h('p', { class: 'note' }, day === today ? 'Today\'s register. Parents get a message when you save.' + (isAdmin() ? ' To mark or correct an earlier day, change the date.' : ' Only the school admins can change an earlier day.') : 'Earlier day: ' + dayText + '. Saving corrects that day; parents are not sent messages.'),
-      count, h('div', { class: 'acts' }, all, save), typed, box], () => go('attendance')));
+    show(...frame('Register: ' + cls, dayText, [h('div', { class: 'acts' }, h('label', { class: 'fl' }, 'Date', dateIn), h('label', { class: 'fl' }, 'Time', timeIn)),
+      h('p', { class: 'note' }, day === today ? 'Parents get a message for Present and Absent when you save. Sick and Permission send no alarm.' + (isAdmin() ? ' To mark or correct an earlier day, change the date.' : ' Only the school admins can change an earlier day.') : 'Earlier day: saving corrects that day; parents are not sent messages.'),
+      count, h('div', { class: 'acts' }, all, save1), typed, box, save2], () => go('attendance')));
   });
 }
 
@@ -1560,7 +1568,7 @@ async function tabAttReport() {
   const sIn = rep.staff.filter(s => s.today?.in).length, sLate = rep.staff.filter(s => s.today?.late).length;
   const card = (n, t, sub, view) => h('button', { class: 'dash-card', type: 'button', onclick: () => { ATT.view = view; go('attreport'); } }, h('b', {}, String(n)), h('span', {}, t), sub ? h('small', {}, sub) : null);
   const cards = h('div', { class: 'dash-cards' }, card(rep.school_days, 'School days', 'with any attendance taken', ATT.view),
-    S.house.addon_student_att ? card(pIn, 'Pupils present today', pOut + ' absent · ' + (rep.pupils.length - pIn - pOut) + ' not marked', 'pupils') : null,
+    S.house.addon_student_att ? card(pIn, 'Pupils present today', pOut + ' absent · ' + rep.pupils.filter(p => p.today === 'sick').length + ' sick · ' + rep.pupils.filter(p => p.today === 'permission').length + ' permission · ' + rep.pupils.filter(p => !p.today).length + ' not marked', 'pupils') : null,
     S.house.addon_staff_att ? card(sIn, 'Staff in today', sLate + ' late', 'staff') : null);
   const chips = h('div', { class: 'stu-chips' }, ...[S.house.addon_student_att && ['pupils', 'Pupils'], S.house.addon_staff_att && ['staff', 'Staff']].filter(Boolean)
     .map(([k, t]) => h('button', { class: 'stu-chip' + (ATT.view === k ? ' on' : ''), onclick: () => { ATT.view = k; go('attreport'); } }, t)));
@@ -1572,8 +1580,8 @@ async function tabAttReport() {
       ...classes.map(c => h('button', { class: 'stu-chip' + (ATT.cls === c ? ' on' : ''), onclick: () => { ATT.cls = c; go('attreport'); } }, c))),
       h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, () => attPdf(rep, 'pupils', list)) }, '📄 PDF of this list'),
       ...list.map(p => { const done = p.present + p.absent, pc = done ? Math.round(100 * p.present / done) : null;
-        return h('div', { class: 'row' }, h('span', { class: 'av', style: 'color:#fff;background:' + (p.today === 'present' ? '#1fa855' : p.today === 'absent' ? '#d0202a' : '#9aa3b2') }, p.today === 'present' ? '✓' : p.today === 'absent' ? '✕' : '·'),
-          h('span', { class: 'grow' }, h('span', { class: 'n' }, p.name), h('span', { class: 'l' }, (p.class || '') + ' · present ' + p.present + ', absent ' + p.absent + (pc !== null ? ' · ' + pc + '%' : '') + (p.in_at ? ' · in today ' + tmOf(p.in_at) : '')))); }));
+        return h('div', { class: 'row' }, h('span', { class: 'av', style: 'color:#fff;background:' + ({ present: '#1fa855', absent: '#d0202a', sick: '#e08a00', permission: '#5b34d6' }[p.today] || '#9aa3b2') }, { present: '✓', absent: '✕', sick: 'S', permission: 'P' }[p.today] || '·'),
+          h('span', { class: 'grow' }, h('span', { class: 'n' }, p.name), h('span', { class: 'l' }, (p.class || '') + ' · present ' + p.present + ', absent ' + p.absent + (p.sick ? ', sick ' + p.sick : '') + (p.permission ? ', permission ' + p.permission : '') + (pc !== null ? ' · ' + pc + '%' : '') + (p.in_at ? ' · in today ' + tmOf(p.in_at) : '')))); }));
   } else {
     body.push(h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, () => attPdf(rep, 'staff', rep.staff)) }, '📄 PDF of staff attendance'),
       h('p', { class: 'note' }, 'Absent = a school day with no scan and no excuse. Tap a name to excuse an absence or change a day.'),
@@ -1585,15 +1593,14 @@ async function tabAttReport() {
 }
 function staffDaySheet(s) {
   const day = h('input', { type: 'date', value: lagosDay(), max: lagosDay() });
-  const note = h('input', { maxlength: '120', placeholder: 'Reason, e.g. sick, official duty' });
-  const set = (st, label) => h('button', { class: 'btn' + (st === 'excused' ? '' : ' ghost'), onclick: e => busy(e.currentTarget, async () => {
-    if (st === 'excused' && !note.value.trim()) throw new Error('Type the reason for the excuse.');
-    await OH.attStaffMark(S.house.id, s.user, day.value, st, note.value.trim()); toast(s.name + ': ' + label + ' on ' + day.value); go('attreport');
+  const note = h('input', { maxlength: '120', placeholder: 'e.g. hospital, official duty' });
+  const set = (st, label, reason) => h('button', { class: 'btn' + (st === 'excused' ? '' : ' ghost'), onclick: e => busy(e.currentTarget, async () => {
+    await OH.attStaffMark(S.house.id, s.user, day.value, st, note.value.trim(), reason); toast(s.name + ': ' + label + ' on ' + day.value); go('attreport');
   }) }, label);
   show(...frame(s.name, 'Staff attendance', [h('p', { class: 'note' }, 'This period: in ' + s.present + ' days, late ' + s.late + ', absent without notice ' + s.absent + ', excused ' + s.excused + '.'),
-    h('label', { class: 'fl' }, 'Day', day), h('label', { class: 'fl' }, 'Reason (needed to excuse)', note),
-    h('div', { class: 'acts' }, set('excused', 'Excused'), set('absent', 'Absent'), set('present', 'Present')),
-    h('p', { class: 'note' }, 'An excused day is not taken off the salary. An absent day is counted as absence without notice.')], () => go('attreport')));
+    h('label', { class: 'fl' }, 'Day', day), h('label', { class: 'fl' }, 'Note (optional)', note),
+    h('div', { class: 'acts' }, set('excused', 'Excused: sick', 'sick'), set('excused', 'Excused: permission', 'permission')), h('div', { class: 'acts' }, set('absent', 'Absent'), set('present', 'Present')),
+    h('p', { class: 'note' }, 'Excused days (sick or permission) are not taken off the salary, up to the number a month set in School settings. An absent day is counted as absence without notice.')], () => go('attreport')));
 }
 const LH_CSS = `.dp{background:#fff;color:#1f1640;font-family:Arial,Helvetica,sans-serif;padding:12mm 12mm 0;box-sizing:border-box;font-size:11px}
 .dp table{border-collapse:collapse;table-layout:fixed;width:100%}.dp .lh td{vertical-align:middle;padding:0}.dp .lh .c{text-align:center}
@@ -1626,12 +1633,12 @@ async function attPdf(rep, view, list) {
   let pages;
   if (view === 'pupils') {
     const lines = []; let sn = 0, cur = null;
-    for (const p of list) { if (p.class !== cur) { cur = p.class; lines.push(`<tr class="g"><td colspan="7">${escH(cur || 'No class')}</td></tr>`); }
-      const done = p.present + p.absent; lines.push(`<tr><td>${++sn}</td><td>${escH(p.sid)}</td><td>${escH(p.name)}</td><td>${p.gender === 'Male' ? 'M' : p.gender === 'Female' ? 'F' : ''}</td><td class="r">${p.present}</td><td class="r">${p.absent}</td><td class="r">${done ? Math.round(100 * p.present / done) + '%' : ''}</td></tr>`); }
+    for (const p of list) { if (p.class !== cur) { cur = p.class; lines.push(`<tr class="g"><td colspan="9">${escH(cur || 'No class')}</td></tr>`); }
+      const done = p.present + p.absent; lines.push(`<tr><td>${++sn}</td><td>${escH(p.sid)}</td><td>${escH(p.name)}</td><td>${p.gender === 'Male' ? 'M' : p.gender === 'Female' ? 'F' : ''}</td><td class="r">${p.present}</td><td class="r">${p.absent}</td><td class="r">${p.sick || 0}</td><td class="r">${p.permission || 0}</td><td class="r">${done ? Math.round(100 * p.present / done) + '%' : ''}</td></tr>`); }
     const pr = list.reduce((a, p) => a + p.present, 0), ab = list.reduce((a, p) => a + p.absent, 0);
     pages = tablePages(letterOf(sc, 'Pupils\' Attendance', period + (ATT.cls ? ' · ' + ATT.cls : ' · Whole school'), [[list.length, 'Pupils'], [pr, 'Present marks'], [ab, 'Absent marks'], [pr + ab ? Math.round(100 * pr / (pr + ab)) + '%' : '-', 'Attendance']]),
-      '<colgroup><col style="width:7%"><col style="width:14%"><col style="width:39%"><col style="width:7%"><col style="width:11%"><col style="width:11%"><col style="width:11%"></colgroup>',
-      '<tr><th>S/N</th><th>Student ID</th><th>Full name</th><th>Sex</th><th class="r">Present</th><th class="r">Absent</th><th class="r">%</th></tr>', lines, foot);
+      '<colgroup><col style="width:6%"><col style="width:12%"><col style="width:34%"><col style="width:6%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:8%"></colgroup>',
+      '<tr><th>S/N</th><th>Student ID</th><th>Full name</th><th>Sex</th><th class="r">Present</th><th class="r">Absent</th><th class="r">Sick</th><th class="r">Perm.</th><th class="r">%</th></tr>', lines, foot);
   } else {
     const lines = list.map((s, i) => `<tr><td>${i + 1}</td><td>${escH(s.idn || '')}</td><td>${escH(s.name)}</td><td>${escH(TAG[s.role] || s.role)}</td><td class="r">${s.present}</td><td class="r">${s.late}</td><td class="r">${s.absent}</td><td class="r">${s.excused}</td></tr>`);
     pages = tablePages(letterOf(sc, 'Staff Attendance', period, [[list.length, 'Staff'], [list.reduce((a, s) => a + s.late, 0), 'Late days'], [list.reduce((a, s) => a + s.absent, 0), 'Absent without notice'], [list.reduce((a, s) => a + s.excused, 0), 'Excused']]),
@@ -1650,10 +1657,10 @@ async function tabSchoolSettings() {
   const chk = v => h('input', { type: 'checkbox', checked: !!v });
   const late = h('input', { type: 'time', value: s.late_time || '08:00' });
   const lm = mode(s.late_mode), la = num(s.late_amount), am = mode(s.absent_mode), aa = num(s.absent_amount);
-  const tOn = chk(s.tax_on), tP = num(s.tax_pct, 50), pOn = chk(s.pension_on), pP = num(s.pension_pct, 50), cOn = chk(s.coop_on);
+  const cap = num(s.excused_cap ?? 3, 31), tOn = chk(s.tax_on), tP = num(s.tax_pct, 50), pOn = chk(s.pension_on), pP = num(s.pension_pct, 50), cOn = chk(s.coop_on);
   const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
     const r = await OH.paySettingsSet(S.house.id, { late_time: late.value || '08:00', late_mode: lm.value, late_amount: la.value || 0, absent_mode: am.value, absent_amount: aa.value || 0,
-      tax_on: tOn.checked, tax_pct: tP.value || 0, pension_on: pOn.checked, pension_pct: pP.value || 0, coop_on: cOn.checked });
+      excused_cap: cap.value || 0, tax_on: tOn.checked, tax_pct: tP.value || 0, pension_on: pOn.checked, pension_pct: pP.value || 0, coop_on: cOn.checked });
     S.house.att_late_time = r.late_time; toast('School settings saved'); go(S.house.addon_payroll ? 'payroll' : 'attendance');
   }) }, 'Save settings');
   const body = [h('div', { class: 'card' }, h('h3', {}, '⏰ Staff attendance'), h('label', { class: 'fl' }, 'Late after', late),
@@ -1661,7 +1668,8 @@ async function tabSchoolSettings() {
   if (s.payroll) body.push(h('div', { class: 'card' }, h('h3', {}, '💰 Payroll deductions'),
     h('label', { class: 'fl' }, 'For each late day, take off', lm), h('label', { class: 'fl' }, 'Fixed amount for a late day (₦)', la),
     h('label', { class: 'fl' }, 'For each absence without notice, take off', am), h('label', { class: 'fl' }, 'Fixed amount for an absent day (₦)', aa),
-    h('p', { class: 'note' }, 'One day of basic salary = the basic salary ÷ the weekdays in that month. Excused days are never taken off.'),
+    h('label', { class: 'fl' }, 'Excused days a month that are not taken off (sick or permission)', cap),
+    h('p', { class: 'note' }, 'One day of basic salary = the basic salary ÷ the weekdays in that month. Excused days beyond this number are taken off like an absence without notice.'),
     h('label', { class: 'chk' }, tOn, ' PAYE tax'), h('label', { class: 'fl' }, 'PAYE tax, % of gross pay', tP),
     h('label', { class: 'chk' }, pOn, ' Pension'), h('label', { class: 'fl' }, 'Pension, % of basic, housing and transport', pP),
     h('label', { class: 'chk' }, cOn, ' Cooperative (the amount is set on each staff member\'s pay details)'),
@@ -1738,7 +1746,7 @@ async function tabPayroll() {
     .map(([n, t]) => h('div', { class: 'dash-card' }, h('b', {}, String(n)), h('span', {}, t)))) : null;
   return frame('Staff payroll', label, [h('label', { class: 'fl' }, 'Month', monthIn), h('div', { class: 'card' }, h('p', {}, st), h('p', { class: 'note' }, 'Nothing is paid from One House. Pay the staff from your bank, using the bank transfer list.')),
     ...acts, cards, ...lines.map(l => h('button', { class: 'row pp-hit', onclick: () => payslipView(run, l, label) }, h('span', { class: 'av', style: 'background:var(--p);color:#fff' }, l.sent_at ? '✓' : '₦'),
-      h('span', { class: 'grow' }, h('span', { class: 'n' }, l.name + ' · ' + naira(l.net)), h('span', { class: 'l' }, 'Gross ' + naira(l.gross) + ' − ' + naira(l.total_ded) + (l.late_days ? ' · late ' + l.late_days : '') + (l.absent_days ? ' · absent ' + l.absent_days : '') + (l.sent_at ? ' · sent ' + dayOf(l.sent_at) : '')))))]);
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, l.name + ' · ' + naira(l.net)), h('span', { class: 'l' }, 'Gross ' + naira(l.gross) + ' − ' + naira(l.total_ded) + (l.late_days ? ' · late ' + l.late_days : '') + (l.absent_days ? ' · absent ' + l.absent_days : '') + (l.excused_days ? ' · excused ' + l.excused_days : '') + (l.sent_at ? ' · sent ' + dayOf(l.sent_at) : '')))))]);
 }
 const SLIP_CSS = `.ps,.ps *{box-sizing:border-box;margin:0;padding:0}.ps{width:210mm;height:148mm;background:#fff;color:#1f1640;font-family:Arial,Helvetica,sans-serif;padding:8mm 10mm;font-size:10.5px;overflow:hidden;position:relative}
 .ps .hd{display:flex;align-items:center;gap:4mm}.ps .hd img{width:16mm;height:16mm;object-fit:contain}.ps .hd .sn{font-size:17px;font-weight:800;color:#2b1673}.ps .hd .ad{color:#6b6480;font-size:9px}
@@ -1754,7 +1762,7 @@ function payslipHtml(run, l, label, sc) {
   return `<div class="ps"><div class="hd">${logo ? `<img src="${escH(logo)}" crossorigin="anonymous">` : ''}<div><div class="sn">${escH(sc.name || S.house.name)}</div><div class="ad">${escH(sc.address || '')}</div></div></div>
 <div class="rule"><i style="background:#2b1673"></i><i style="background:#5b34d6"></i><i style="background:#f5b301"></i></div>
 <div class="tl"><b>PAYSLIP · ${escH(label.toUpperCase())}</b><span>${run.status === 'approved' ? 'Approved ' + escH(dayOf(run.approved_at)) : 'DRAFT, not approved'}</span></div>
-<div class="who"><span>Name: <b>${escH(l.name)}</b></span><span>Staff ID: <b>${escH(l.idn || '-')}</b></span><span>Role: <b>${escH(TAG[l.role] || l.role || '')}</b></span><span>Late: <b>${l.late_days}</b> · Absent: <b>${l.absent_days}</b></span></div>
+<div class="who"><span>Name: <b>${escH(l.name)}</b></span><span>Staff ID: <b>${escH(l.idn || '-')}</b></span><span>Role: <b>${escH(TAG[l.role] || l.role || '')}</b></span><span>Late: <b>${l.late_days}</b> · Absent: <b>${l.absent_days}</b> · Excused: <b>${l.excused_days || 0}</b></span></div>
 <div class="cols"><div><table><tr><th>Earnings</th><th class="r">Amount</th></tr>${rows(l.earnings)}<tr class="t"><td>Gross pay</td><td class="r">${escH(naira(l.gross))}</td></tr></table></div>
 <div><table><tr><th>Deductions</th><th class="r">Amount</th></tr>${l.deductions.length ? rows(l.deductions) : '<tr><td>None</td><td class="r">₦0</td></tr>'}<tr class="t"><td>Total deductions</td><td class="r">${escH(naira(l.total_ded))}</td></tr></table></div></div>
 <div class="net"><span>NET PAY</span><b>${escH(naira(l.net))}</b></div>
