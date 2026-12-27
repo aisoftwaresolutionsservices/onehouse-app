@@ -899,6 +899,7 @@ export const addonRequestClose = id => rpcOrFail('addon_request_close', { p_id: 
 export const attMyChildren = h => rpcData('att_my_children', { h }).then(d => d || []);
 export const saAdminList = h => rpcData('sa_admin_list', { h });
 export const saSetAdmin = (h, u, on) => rpcOrFail('sa_set_admin', { h, p_user: u, p_on: on });
+export const saSetSubscription = (h, end) => rpcData('sa_set_subscription', { h, p_end: end });
 export const rootsRecent = h => rpcData('roots_recent', { h }).then(d => d || []);
 export const cardsHouseView = h => rpcData('jcard_house_view', { h }).then(d => d || []);
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
@@ -964,7 +965,7 @@ export async function securityLog(houseId, limit = 60) {
 // Renewal is NOT here on purpose: only A.I. Software Solutions renews, with renew_house in the SQL Editor.
 export async function subscription(houseId) {
   const [{ data: h, error: e1 }, { data: state, error: e2 }, { data: free }] = await Promise.all([
-    sb.from('houses').select('plan, seats, paid_until, grace_days').eq('id', houseId).single(),
+    sb.from('houses').select('plan, seats, paid_until, grace_days, sub_ends_at').eq('id', houseId).single(),
     sb.rpc('house_state', { h: houseId }),
     sb.rpc('seats_left', { h: houseId })               // null for non-admins
   ]);

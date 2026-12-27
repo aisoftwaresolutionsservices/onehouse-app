@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=104';
+import * as OH from './onehouse-core.js?v=105';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1986,6 +1986,7 @@ async function tabCardsView() {
 // ---------- Super-admin page (26 Dec 2026, Imam): the company Gmail's tools in one place, opened by /onehouse-app/#superadmin ----------
 async function tabSuperAdmin() {
   if (!S.cardMaster) throw new Error('The super-admin page is only for the AHLIY IMAM Software Solutions company Gmail.');
+  S.house.sub_ends_at = (await OH.subscription(S.house.id).catch(() => ({}))).sub_ends_at || S.house.sub_ends_at;
   const reqCard = await addonRequestsCard();
   const others = (S.houses || []).filter(x => x.id !== S.house.id);
   return frame('Super-admin', 'AHLIY IMAM Software Solutions', [
@@ -1995,7 +1996,7 @@ async function tabSuperAdmin() {
     h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, schoolAdminsScreen) }, '👔 School admins: give or remove access'),
     h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, with photo and QR for attendance scanning. The school admins can scan and take registers but can\'t print ID cards.'),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
-    reqCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),
+    reqCard, subscriptionCard(), peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
     h('button', { class: 'btn ghost wide', onclick: () => go('members') }, '👥 Manage members and approvals'),
@@ -3705,12 +3706,40 @@ async function tabSecurity() {
 // ---------- Admin: plan ----------
 async function tabPlan() {
   const s = await OH.subscription(S.house.id);
-  const word = { active: 'Active', grace: 'Payment late (grace days)', expired: 'Ended: read-only' }[s.state] || s.state;
-  return frame('Plan', S.house.name, [h('div', { class: 'card' },
+  const word = { active: 'Active', grace: 'Payment late (grace days)', expired: 'Ended: read-only' }[s.state] || s.state || 'Active';
+  // 27 Dec 2026 (Imam): a live countdown to the end of the subscription, like the election countdown on his campaign sites
+  const end = s.sub_ends_at ? new Date(s.sub_ends_at) : s.paid_until ? new Date(s.paid_until + 'T23:59:59+01:00') : null;
+  const tile = t => { const b = h('b', {}, '0'); return [b, h('div', { class: 'cd-t' }, b, h('span', {}, t))]; };
+  const [dB, dT] = tile('Days'), [hB, hT] = tile('Hours'), [mB, mT] = tile('Minutes'), [sB, sT] = tile('Seconds');
+  const msg = h('p', { class: 'cd-msg' });
+  const box = h('div', { class: 'cd' }, h('div', { class: 'cd-h' }, 'Subscription ends in'), h('div', { class: 'cd-row' }, dT, hT, mT, sT), msg);
+  const tick = () => {
+    if (!box.isConnected && tick.started) return clearInterval(tick.id);
+    tick.started = true;
+    if (!end) { msg.textContent = 'No end date set yet.'; return; }
+    let left = Math.max(0, end - Date.now()); const z = n => String(n).padStart(2, '0');
+    dB.textContent = Math.floor(left / 864e5); hB.textContent = z(Math.floor(left / 36e5) % 24); mB.textContent = z(Math.floor(left / 6e4) % 60); sB.textContent = z(Math.floor(left / 1e3) % 60);
+    msg.textContent = left ? 'Ends ' + end.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'The subscription period has ended. Please contact AHLIY IMAM Software Solutions.';
+    box.classList.toggle('low', left < 7 * 864e5);
+  };
+  tick(); tick.id = setInterval(tick, 1000);
+  return frame('Plan', S.house.name, [box, h('div', { class: 'card' },
     h('div', { class: 'big' }, s.plan), h('p', {}, 'State: ' + word),
-    h('p', {}, 'Paid until ' + new Date(s.paid_until).toLocaleDateString() + ' (then ' + s.grace_days + ' grace days)'),
     h('p', {}, 'Seats: ' + s.seats + (s.seats_left != null ? ' · free now: ' + s.seats_left : ''))),
-    h('p', { class: 'note' }, 'To renew or add seats, contact A.I. Software Solutions. Renewal is done by them only.')]);
+    h('p', { class: 'note' }, 'To renew or add seats, contact AHLIY IMAM Software Solutions. Renewal is done by them only.')]);
+}
+// Super admin sets the subscription end (date and time, Nigeria time)
+function subscriptionCard() {
+  const cur = S.house.sub_ends_at ? new Date(S.house.sub_ends_at) : null;
+  const val = cur ? new Date(cur.getTime() + 3600e3).toISOString().slice(0, 16) : '';
+  const inp = h('input', { type: 'datetime-local', value: val, 'aria-label': 'Subscription ends' });
+  const b = h('button', { class: 'btn', onclick: () => busy(b, async () => {
+    if (!inp.value) throw new Error('Choose the date and time the subscription ends.');
+    const r = await OH.saSetSubscription(S.house.id, inp.value + ':00+01:00');
+    S.house.sub_ends_at = r.sub_ends_at; toast('Subscription for ' + S.house.name + ' ends ' + new Date(r.sub_ends_at).toLocaleString());
+  }) }, 'Save');
+  return h('div', { class: 'card' }, h('h3', {}, '📅 Subscription end for this house'), h('label', { class: 'fl' }, 'Ends on (Nigeria time)', inp),
+    h('p', { class: 'note' }, 'The school admins see a live countdown under ⋮ > Plan. Only you can change it.'), b);
 }
 
 // ---------- Me ----------
