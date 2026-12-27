@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=97';
+import * as OH from './onehouse-core.js?v=98';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1348,12 +1348,12 @@ function openMenu() {
     ...(isAdmin() ? [['🧑‍💼', 'Manage members', () => go('members')], ['📊', 'School dashboard', () => go('dashboard')], ['🎒', 'Students register', () => go('students')],
       ['🏫', 'Classes and class teachers', () => go('classes')], ['➕', 'Add a class', addClassForm], ['🧒', 'Pupils\' profiles', () => go('children')], ['🎫', 'Join cards (used and unused)', () => go('cardsview')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['🎒', 'Students register (my class)', () => go('students')]] : []),
-    ...(isStaff() && H.addon_student_att ? [['📋', 'Student attendance', () => { S.attPart = 'pupils'; go('attendance'); }]] : []),
-    ...(isStaff() && H.addon_staff_att ? [['🕘', 'Staff attendance', () => { S.attPart = 'staff'; go('attendance'); }]] : []),
-    ...(isAdmin() && H.addon_payroll ? [['💰', 'Staff payroll', () => go('payroll')]] : []),
+    ...(isStaff() && H.addon_student_att ? [['📋', 'Student attendance', () => { S.attPart = 'pupils'; go('attendance'); }, 'pro']] : []),
+    ...(isStaff() && H.addon_staff_att ? [['🕘', 'Staff attendance', () => { S.attPart = 'staff'; go('attendance'); }, 'pro']] : []),
+    ...(isAdmin() && H.addon_payroll ? [['💰', 'Staff payroll', () => go('payroll'), 'pro']] : []),
     ...(isAdmin() ? [['student_att', 'Student attendance'], ['staff_att', 'Staff attendance'], ['payroll', 'Staff payroll'], ['pta', 'PTA forum']]
       .filter(([k]) => !({ student_att: H.addon_student_att, staff_att: H.addon_staff_att, payroll: H.addon_payroll, pta: H.pta_forum })[k])
-      .map(([k, t]) => ['🔒', t, () => lockedAddon(k)]) : []),
+      .map(([k, t]) => ['🔒', t, () => lockedAddon(k), 'pro']) : []),
     ...(isAdmin() && (attOn() || H.addon_payroll) ? [['⚙️', 'School settings (attendance, payroll)', () => go('schoolsettings')]] : []),
     ...(isAdmin() ? [['🎬', 'Video channels', () => go('videochannels')], ['🔐', 'Security', () => go('security')], ['📅', 'Plan', () => go('plan')]] : []),
     ...(S.cardMaster ? [['🛡', 'Super-admin', () => go('superadmin')]] : []),
@@ -1363,7 +1363,7 @@ function openMenu() {
     ['🚪', 'Sign out', async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); }]];
   const key = e => { if (e.key === 'Escape') close(); };
   const menu = h('div', { class: 'menu', role: 'menu' },
-    items.map(([ic, label, act]) => h('button', { role: 'menuitem', class: ic === '🔒' ? 'locked' : null, onclick: e => { e.stopPropagation(); close(); act(); } }, h('span', { class: 'mi', 'aria-hidden': 'true' }, ic), label)));
+    items.map(([ic, label, act, pro]) => h('button', { role: 'menuitem', class: ic === '🔒' ? 'locked' : null, onclick: e => { e.stopPropagation(); close(); act(); } }, h('span', { class: 'mi', 'aria-hidden': 'true' }, ic), label, pro ? proBadge() : null)));
   const cover = h('div', { class: 'menu-cover', onclick: () => close() }, menu);
   const close = () => { cover.remove(); document.removeEventListener('keydown', key); };
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
@@ -1381,6 +1381,7 @@ const ADDON_INFO = {
   staff_att: ['Staff attendance', 'Staff scan their own ID card in and out. Late arrivals and absences are counted for each month, and admins can excuse a day (sick or permission). Includes staff ID cards.'],
   payroll: ['Staff payroll', 'Monthly payroll: earnings, deductions (lateness, absence, advance, tax, pension, cooperative) and net pay. Approve, print payslips and one bank transfer list, and send each staff member their own payslip in One House.'],
   pta: ['PTA forum', 'One forum for every parent and staff member, run by the PTA chairman, the secretary and the school admins. They open it when a matter comes up and close it as a notice board.'] };
+const proBadge = () => h('span', { class: 'pro-b', title: 'One House Pro' }, 'PRO');
 function lockedAddon(k) {
   const [t, what] = ADDON_INFO[k];
   const b = h('button', { class: 'btn wide', onclick: () => busy(b, async () => {
@@ -1388,8 +1389,8 @@ function lockedAddon(k) {
     toast(r === 'already' ? 'You already asked. AHLIY IMAM Software Solutions will switch it on for you.' : 'Request sent to AHLIY IMAM Software Solutions.');
     b.disabled = true; b.textContent = 'Asked';
   }) }, 'Ask to switch on');
-  show(...frame('🔒 ' + t, 'Add-on, not switched on', [h('div', { class: 'card' }, h('p', {}, what),
-    h('p', { class: 'note' }, 'This is a paid add-on for the school. Only AHLIY IMAM Software Solutions switches it on. Your request goes to them inside One House.')), b], () => go('chats')));
+  show(...frame('🔒 ' + t, 'One House Pro add-on, not switched on', [h('div', { class: 'card' }, h('p', {}, what),
+    h('p', { class: 'note' }, 'This add-on is part of One House Pro. Only AHLIY IMAM Software Solutions switches it on. Your request goes to them inside One House.')), b], () => go('chats')));
 }
 async function addonRequestsCard() {
   const list = await OH.addonRequestsOpen().catch(() => []);
@@ -1450,9 +1451,9 @@ function addonsCard() {
       if (!await ask((on ? 'Switch off ' : 'Switch on ') + title + ' for ' + S.house.name + '?' + (on ? ' It disappears from the app; what was saved is kept.' : ' It is a paid extra for the school.'), on ? 'Switch off' : 'Switch on', false)) return;
       await OH.setAddon(S.house.id, key, !on); S.house[field] = !on; toast(title + (on ? ' switched off' : ' switched on')); go('superadmin');
     }) }, on ? 'Switch off' : 'Switch on');
-    return h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, title + ': ' + (on ? 'ON' : 'OFF')), h('span', { class: 'l' }, note)), b);
+    return h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, title + ': ' + (on ? 'ON' : 'OFF'), proBadge()), h('span', { class: 'l' }, note)), b);
   };
-  return h('div', { class: 'card' }, h('h3', {}, '🧩 Add-ons for this school'),
+  return h('div', { class: 'card' }, h('h3', {}, '🧩 One House Pro add-ons for this school'),
     h('p', { class: 'note' }, 'Paid extras. Only AHLIY IMAM Software Solutions sees these switches; the server refuses everyone else.'),
     row('student_att', 'addon_student_att', 'Student attendance', 'ID card scan or tick list; parents get a message'),
     row('staff_att', 'addon_staff_att', 'Staff attendance', 'Staff scan in and out; late and absent days counted'),
@@ -3512,7 +3513,7 @@ function ptaAddonCard() {
     await OH.setPtaFeature(S.house.id, !on);
     S.house.pta_forum = !on; toast(on ? 'PTA forum switched off' : 'PTA forum switched on'); setTimeout(() => location.reload(), 800);
   }) }, on ? 'Switch off the PTA forum' : 'Switch on the PTA forum');
-  return h('div', { class: 'card' }, h('h3', {}, '🏛 PTA forum add-on: ' + (on ? 'ON' : 'OFF')),
+  return h('div', { class: 'card' }, h('h3', {}, '🏛 PTA forum add-on: ' + (on ? 'ON' : 'OFF'), proBadge()),
     h('p', { class: 'note' }, 'Paid extra: the school pays for 4 admins (the PTA chairman and secretary join its 2 admins). Only AHLIY IMAM Software Solutions sees this switch.'), b);
 }
 // People per card (26 Dec 2026, Imam): each school picks 1 or 2 people per join card. Only the company Gmail sees this.
