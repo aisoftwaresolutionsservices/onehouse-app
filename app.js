@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=107';
+import * as OH from './onehouse-core.js?v=108';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1807,7 +1807,13 @@ function staffPayForm(p) {
     const v = k => Number(f[k].value || 0);
     await OH.payStaffSet(S.house.id, p.user, { basic: v('basic'), transport: v('transport'), housing: v('housing'), extra_lessons: v('extra_lessons'), advance: v('advance'), coop: v('coop'),
       others: [...others.children].map(r => r._v()).filter(o => o.name || o.amount), bank_name: f.bank_name.value.trim(), account_no: f.account_no.value.trim(), account_name: f.account_name.value.trim() });
-    toast('Saved ' + p.name + '\'s pay details'); go('staffpay');
+    toast('Saved ' + p.name + '\'s pay details');
+    // a draft month already prepared does not change by itself: offer to prepare it again now
+    const mo = lagosDay().slice(0, 7), run = await OH.payRunGet(S.house.id, mo + '-01').catch(() => null);
+    if (run && run.status === 'draft' && await ask(monthName(mo) + ' payroll was prepared before this change. Prepare it again now so ' + p.name + '\'s payslip uses the new figures?', 'Prepare again', false)) {
+      await OH.payGenerate(S.house.id, mo + '-01'); toast(monthName(mo) + ' payroll prepared again'); PAY.month = mo; go('payroll'); return; }
+    if (run && run.status === 'approved') toast(monthName(mo) + ' is already approved. Use Reopen to change on Staff payroll, then Prepare again.');
+    go('staffpay');
   }) }, 'Save');
   const L = (t, el) => h('label', { class: 'fl' }, t, el);
   show(...frame(p.name, 'Pay details', [h('h3', {}, 'Earnings each month (₦)'), L('Basic salary', f.basic), L('Transport allowance', f.transport), L('Housing allowance', f.housing), L('Extra lessons', f.extra_lessons),
