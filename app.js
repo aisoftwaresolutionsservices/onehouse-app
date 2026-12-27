@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=96';
+import * as OH from './onehouse-core.js?v=97';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1348,7 +1348,8 @@ function openMenu() {
     ...(isAdmin() ? [['🧑‍💼', 'Manage members', () => go('members')], ['📊', 'School dashboard', () => go('dashboard')], ['🎒', 'Students register', () => go('students')],
       ['🏫', 'Classes and class teachers', () => go('classes')], ['➕', 'Add a class', addClassForm], ['🧒', 'Pupils\' profiles', () => go('children')], ['🎫', 'Join cards (used and unused)', () => go('cardsview')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['🎒', 'Students register (my class)', () => go('students')]] : []),
-    ...(isStaff() && attOn() ? [['🗓', 'Attendance', () => go('attendance')]] : []),
+    ...(isStaff() && H.addon_student_att ? [['📋', 'Student attendance', () => { S.attPart = 'pupils'; go('attendance'); }]] : []),
+    ...(isStaff() && H.addon_staff_att ? [['🕘', 'Staff attendance', () => { S.attPart = 'staff'; go('attendance'); }]] : []),
     ...(isAdmin() && H.addon_payroll ? [['💰', 'Staff payroll', () => go('payroll')]] : []),
     ...(isAdmin() ? [['student_att', 'Student attendance'], ['staff_att', 'Staff attendance'], ['payroll', 'Staff payroll'], ['pta', 'PTA forum']]
       .filter(([k]) => !({ student_att: H.addon_student_att, staff_att: H.addon_staff_att, payroll: H.addon_payroll, pta: H.pta_forum })[k])
@@ -1460,8 +1461,12 @@ function addonsCard() {
 
 async function tabAttendance() {
   if (!isStaff() || !attOn()) throw new Error('Attendance is not switched on for this school.');
+  // 27 Dec 2026 (Imam): two menu items, each with its own add-on and padlock. Each opens only its own part.
+  if (S.attPart === 'staff' && !S.house.addon_staff_att) S.attPart = 'pupils';
+  if (S.attPart !== 'staff' && !S.house.addon_student_att) S.attPart = 'staff';
+  const part = S.attPart === 'staff' ? 'staff' : 'pupils';
   const body = [];
-  if (S.house.addon_staff_att) {
+  if (part === 'staff') {
     const me = await OH.attMyStaff(S.house.id).catch(() => null);
     const st = !me || !me.time_in ? (me?.status === 'excused' ? 'Excused today.' : me?.status === 'absent' ? 'Marked absent today.' : 'Not signed in yet today.')
       : 'In at ' + tmOf(me.time_in) + (me.late ? ' (late)' : ' (on time)') + (me.time_out ? ' · out at ' + tmOf(me.time_out) : '');
@@ -1469,7 +1474,7 @@ async function tabAttendance() {
       h('p', { class: 'note' }, 'Late after ' + (me?.late_time || '08:00') + '. This month: ' + (me?.month_present || 0) + ' days in, ' + (me?.month_late || 0) + ' late. Scan in when you arrive and again when you leave.'),
       h('button', { class: 'btn wide', onclick: () => { S.scanMode = 'staff'; go('attscan'); } }, '📷 Scan my staff ID card')));
   }
-  if (S.house.addon_student_att) {
+  if (part === 'pupils') {
     const classes = isAdmin() ? (await OH.rootsClasses(S.house.id)).map(c => c['Class Title']) : myClassNames();
     body.push(h('div', { class: 'card' }, h('h3', {}, '🎒 Pupils\' register'),
       classes.length ? h('div', { class: 'acts', style: 'justify-content:flex-start;flex-wrap:wrap' }, ...classes.map(c => h('button', { class: 'btn ghost', onclick: () => registerScreen(c) }, c)))
@@ -1478,11 +1483,11 @@ async function tabAttendance() {
       h('p', { class: 'note' }, 'First scan of the day = arrived, the next scan = left. Parents get a One House message each time, and when a child is marked absent.')));
   }
   if (isAdmin()) body.push(h('div', { class: 'card' }, h('h3', {}, 'For the school admins'),
-    h('button', { class: 'btn ghost wide', onclick: () => go('attreport') }, '📊 Attendance report and PDF'),
-    S.house.addon_student_att ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, idCardsChoose) }, '🪪 Print pupils\' ID cards') : null,
-    S.house.addon_staff_att ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(true, null)) }, '🪪 Print staff ID cards') : null,
-    h('button', { class: 'btn ghost wide', onclick: () => go('schoolsettings') }, '⚙️ Late time and deductions')));
-  return frame('Attendance', new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), body);
+    h('button', { class: 'btn ghost wide', onclick: () => { ATT.view = part; go('attreport'); } }, part === 'staff' ? '📊 Staff attendance report and PDF' : '📊 Pupils\' attendance report and PDF'),
+    part === 'pupils' ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, idCardsChoose) }, '🪪 Print pupils\' ID cards') : null,
+    part === 'staff' ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(true, null)) }, '🪪 Print staff ID cards') : null,
+    part === 'staff' ? h('button', { class: 'btn ghost wide', onclick: () => go('schoolsettings') }, '⚙️ Late time and excused days') : null));
+  return frame(part === 'staff' ? 'Staff attendance' : 'Student attendance', new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), body);
 }
 
 async function registerScreen(cls, day) {
