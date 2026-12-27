@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=122';
+import * as OH from './onehouse-core.js?v=123';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -3378,7 +3378,7 @@ function staffIdForm(p) {
 function joinCardsCard(jc) {
   const open = jc.filter(c => c.status === 'open').length, used = jc.filter(c => c.status === 'used').length;
   return h('div', { class: 'card' }, h('h3', {}, 'Join cards (DSN and PIN)'),
-    h('p', { class: 'note' }, 'One card for each person: each parent (not each child) or each staff member. When joining they tap Parent or Staff. Parents add each child by the last 4 digits of the admission number; staff type their Staff ID. The school approves everyone.'),
+    h('p', { class: 'note' }, 'One card for each person: each parent (not each child) or each staff member. When joining they tap Parent or Staff. Parents' children are added for them from the school records; staff type their Staff ID. The school approves everyone.'),
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     jc.length ? h('button', { class: 'btn ghost wide', onclick: () => go('joincards') }, `See the cards (${open} unused, ${used} used)`) : null);
 }
@@ -3414,7 +3414,7 @@ async function printCards(list, asked = false) {
   const steps = [['1. Scan the QR or open the One House link', 'Duba QR ko buɗe link ɗin One House'],
     ['2. Continue with Google (any Gmail of yours)', 'Shiga da Gmail ɗinka'],
     ['3. DSN, PIN, then Parent or Staff and your full name', 'DSN, PIN, sai Iyaye ko Ma\'aikaci da cikakken suna'],
-    ['4. Parent: add each child (last 4 digits of admission no.) · Staff: type your Staff ID', 'Iyaye: saka kowane yaro · Ma\'aikaci: rubuta Staff ID']];
+    ['4. Parent: your children are added for you · Staff: type your Staff ID', 'Iyaye: za a haɗa yaranku kai tsaye · Ma\'aikaci: rubuta Staff ID']];
   // 22 Dec 2026 (Imam): staff cards (1S) say STAFF and ask for the Staff ID instead of the children
   const staffSteps = [steps[0], steps[1], ['3. Type the DSN, PIN, your full name and Staff ID', 'Rubuta DSN, PIN, cikakken sunanka da Staff ID'],
     ['4. Wait for the school to approve you', 'Jira makaranta ta amince da kai']];
@@ -3426,7 +3426,7 @@ async function printCards(list, asked = false) {
   const parentCard = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">PARENT/STAFF JOIN CARD</b><small>Parents and staff · Iyaye da ma'aikata</small></div></div>
 <div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
 <div class="jc-m"><div class="jc-h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
-<div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>${(S.house.people_per_card || 2) === 2 ? 'One card = one family: father and mother can both use it.' : 'One card = one person. Works once.'}</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
+<div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>${(S.house.people_per_card || 2) === 2 ? 'One card = one family: father and mother can both use it.' : 'One card = one person. Works once.'}</b><div>The school approves you, then you are in.</div><i>Makaranta za ta amince da kai, sai ka shiga.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
 <div class="jc-r"><div class="jc-lab">DSN</div><div class="jc-val">${esc(c.dsn)}</div><div class="jc-lab">PIN</div><div class="jc-val">${esc(c.pin)}</div></div></div>`;
   const pages = [];
   for (let i = 0; i < list.length; i += 6) pages.push('<div class="jc-page">' + list.slice(i, i + 6).map(card).join('') + '</div>');
