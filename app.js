@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=103';
+import * as OH from './onehouse-core.js?v=104';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -950,7 +950,9 @@ function schoolAppButton(big = false) {
 .ab .kebab{flex:none;background:none;border:0;color:#fff;width:40px;height:44px;padding:0;border-radius:50%;font-size:26px;line-height:44px;text-align:center;margin-right:-6px;-webkit-appearance:none;appearance:none}
 .ab .kebab:active{background:rgba(255,255,255,.18)}
 .menu-cover{position:fixed;inset:0;z-index:9;background:transparent}
-.menu{position:absolute;top:calc(10px + env(safe-area-inset-top));right:max(8px,calc(50vw - 312px));min-width:210px;background:var(--bg,#fff);color:var(--ink,#1b1430);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px 0;display:flex;flex-direction:column}
+.menu{position:absolute;top:calc(10px + env(safe-area-inset-top));right:max(8px,calc(50vw - 312px));min-width:210px;background:var(--bg,#fff);color:var(--ink,#1b1430);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px 0;display:flex;flex-direction:column;max-height:calc(100dvh - 24px - env(safe-area-inset-top));max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@supports (height:100dvh){.menu{max-height:calc(100dvh - 24px - env(safe-area-inset-top))}}
+.menu>*{flex-shrink:0}
 .menu button{display:block;width:100%;background:none;border:0;border-radius:0;color:inherit;text-align:left;font:16px/1.3 Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;padding:13px 20px;min-height:48px;-webkit-appearance:none;appearance:none}
 .menu button:active,.menu button:focus-visible{background:rgba(127,127,127,.14);outline:none}
 .fab{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));right:max(18px,calc(50vw - 302px));width:58px;height:58px;border-radius:50%;border:0;padding:0;background:var(--p,#5b2fd4);color:#fff;font-size:26px;line-height:58px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:3;-webkit-appearance:none;appearance:none}
