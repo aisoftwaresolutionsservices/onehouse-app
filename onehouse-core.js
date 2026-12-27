@@ -231,7 +231,7 @@ export async function childLinkList(houseId) { const { data, error } = await sb.
 export async function childLinkDecide(id, approve) { const { data, error } = await sb.rpc('child_link_decide', { i: id, approve }); fail(error); return data; }
 export async function house(houseId) {                        // fresh copy (lock may have changed)
   const { data, error } = await sb.from('houses')
-    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum, people_per_card').eq('id', houseId).single();
+    .select('id, name, logo_url, portal_url, official_bank, official_account_no, locked, pta_forum, people_per_card, addon_student_att, addon_staff_att, addon_payroll, att_late_time').eq('id', houseId).single();
   fail(error); return data;
 }
 // My own membership in a house: role, title, status, photo.
@@ -873,6 +873,26 @@ export const rootsClaimPupils = (h, sids, to) => rpcData('roots_claim_pupils', {
 export const rootsMoveRequests = h => rpcData('roots_move_requests', { h }).then(d => d || []);
 export const rootsDecideMove = (id, approve) => rpcData('roots_decide_move', { p_id: id, approve });
 export const rootsAddClass = (h, p, master) => rpcData('roots_add_class', { h, p, p_master: master || null });
+// Attendance and payroll add-ons (27 Dec 2026, Imam)
+export const setAddon = (h, k, on) => rpcOrFail('set_addon', { h, p_key: k, on_off: on });
+export const attClassList = (h, c) => rpcData('att_class_list', { h, p_class: c, p_day: null }).then(d => d || []);
+export const attMark = (h, c, items, how) => rpcData('att_mark', { h, p_class: c, p_items: items, p_how: how, p_day: null });
+export const attScan = (h, code) => rpcData('att_scan', { h, p_code: code });
+export const attMyStaff = h => rpcData('att_my_staff', { h });
+export const attReport = (h, f, t) => rpcData('att_report', { h, p_from: f, p_to: t });
+export const attStaffMark = (h, u, d, st, note) => rpcOrFail('att_staff_mark', { h, p_user: u, p_day: d, p_status: st, p_note: note || null });
+export const attIdCards = (h, c, staff) => rpcData('att_id_cards', { h, p_class: c || null, p_staff: !!staff }).then(d => d || []);
+export const paySettings = h => rpcData('pay_settings', { h });
+export const paySettingsSet = (h, p) => rpcData('pay_settings_set', { h, p });
+export const payStaffList = h => rpcData('pay_staff_list', { h }).then(d => d || []);
+export const payStaffSet = (h, u, p) => rpcOrFail('pay_staff_set', { h, p_user: u, p });
+export const payRunGet = (h, m) => rpcData('pay_run_get', { h, p_month: m });
+export const payGenerate = (h, m) => rpcData('pay_generate', { h, p_month: m });
+export const paySetStatus = (h, m, st) => rpcData('pay_set_status', { h, p_month: m, p_status: st });
+export const payMarkSent = (h, m, u) => rpcOrFail('pay_mark_sent', { h, p_month: m, p_user: u });
+export const staffFamily = (h, u, pgid, on) => rpcData('roots_staff_family', { h, p_user: u, p_pgid: pgid, p_on: on });
+export const staffFamilyList = h => rpcData('roots_staff_family_list', { h }).then(d => d || []);
+export const studentFeeFlags = (h, sid, p) => rpcOrFail('roots_student_fee_flags', { h, p_sid: sid, p });
 export const rootsRecent = h => rpcData('roots_recent', { h }).then(d => d || []);
 export const cardsHouseView = h => rpcData('jcard_house_view', { h }).then(d => d || []);
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);

@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=91';
+import * as OH from './onehouse-core.js?v=92';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -918,7 +918,7 @@ async function openHouse(id) {
   if (was?.house === S.house.id) {
     if (was.chat && S.chats.some(c => c.id === was.chat)) return openChat(S.chats.find(c => c.id === was.chat));
     if (was.tab === 'child' && was.child) { S.childId = was.child; return go('child'); }
-    if (['cardsview', 'superadmin', 'dashboard', 'students', 'parents', 'children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
+    if (['attendance', 'attreport', 'schoolsettings', 'staffpay', 'payroll', 'cardsview', 'superadmin', 'dashboard', 'students', 'parents', 'children', 'videos', 'calls', 'members', 'classes', 'joining', 'joincards', 'invitecards', 'videoqueue', 'videochannels', 'security', 'plan', 'me'].includes(was.tab)) return go(was.tab);
   }
   go('chats');
 }
@@ -1342,6 +1342,9 @@ function openMenu() {
   const items = [['Members (start a chat)', newChatForm], ...(isParent() ? [['My children', () => go('children')]] : []),
     ...(S.cardMaster ? [['🛡 Super-admin', () => go('superadmin')]] : []),
     ...(!isAdmin() && isClassTeacher() ? [['Students register (my class)', () => go('students')]] : []),
+    ...(isStaff() && attOn() ? [['🗓 Attendance', () => go('attendance')]] : []),
+    ...(isAdmin() && S.house?.addon_payroll ? [['💰 Staff payroll', () => go('payroll')]] : []),
+    ...(isAdmin() && (attOn() || S.house?.addon_payroll) ? [['⚙️ School settings (attendance, payroll)', () => go('schoolsettings')]] : []),
     ...(isAdmin() ? [['New group', newGroupForm], ['Manage members', () => go('members')], ['📊 School dashboard', () => go('dashboard')], ['🎫 Join cards (used and unused)', () => go('cardsview')], ['Students register', () => go('students')], ['Classes and class teachers', () => go('classes')], ['➕ Add a class', addClassForm], ['Pupils\' profiles', () => go('children')], ['Video channels', () => go('videochannels')], ['Security', () => go('security')], ['Plan', () => go('plan')]] : []),
     ...(safeHttps(S.house?.portal_url) ? [['School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(S.house.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
@@ -1355,11 +1358,486 @@ function openMenu() {
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
 }
 async function go(tab) {
-  stopChat(); stopVideos(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
-  const screens = { cardsview: tabCardsView, superadmin: tabSuperAdmin, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
+  stopChat(); stopVideos(); stopScan(); S.tab = tab; navTo(tab); remember({ tab, child: tab === 'child' ? S.childId : null }); document.querySelector('.menu-cover')?.remove();
+  const screens = { attendance: tabAttendance, attscan: tabAttScan, attreport: tabAttReport, schoolsettings: tabSchoolSettings, staffpay: tabStaffPay, payroll: tabPayroll, cardsview: tabCardsView, superadmin: tabSuperAdmin, dashboard: tabDashboard, students: tabStudents, parents: tabParents, children: tabChildren, child: tabChild, chats: tabChats, joining: tabJoining, videos: tabVideos, videoqueue: tabVideoQueue, videochannels: tabVideoChannels, calls: tabCalls, members: tabMembers, invitecards: tabInviteCards, joincards: tabJoinCards, classes: tabClasses, security: tabSecurity, plan: tabPlan, me: tabMe };
   try { const view = await screens[tab](); inGo = true; SUB = 0; show(...view); } catch (e) { toast(e.message, true); } finally { inGo = false; }
 }
 
+// ---------- Attendance and payroll add-ons (27 Dec 2026, Imam) ----------
+// Three paid extras, each switched on by AHLIY IMAM Software Solutions only: student attendance, staff attendance, staff payroll.
+// The server checks every rule (who may mark, who may see salaries); these screens only show what the server allows.
+const naira = n => '₦' + Number(n || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 });
+const tmOf = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+const lagosDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+const attOn = () => !!(S.house?.addon_student_att || S.house?.addon_staff_att);
+const monthName = ym => new Date(ym + '-01T12:00').toLocaleDateString([], { month: 'long', year: 'numeric' });
+
+function addonsCard() {
+  const row = (key, field, title, note) => {
+    const on = !!S.house[field];
+    const b = h('button', { class: 'btn' + (on ? ' ghost' : ''), onclick: () => busy(b, async () => {
+      if (!await ask((on ? 'Switch off ' : 'Switch on ') + title + ' for ' + S.house.name + '?' + (on ? ' It disappears from the app; what was saved is kept.' : ' It is a paid extra for the school.'), on ? 'Switch off' : 'Switch on', false)) return;
+      await OH.setAddon(S.house.id, key, !on); S.house[field] = !on; toast(title + (on ? ' switched off' : ' switched on')); go('superadmin');
+    }) }, on ? 'Switch off' : 'Switch on');
+    return h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, title + ': ' + (on ? 'ON' : 'OFF')), h('span', { class: 'l' }, note)), b);
+  };
+  return h('div', { class: 'card' }, h('h3', {}, '🧩 Add-ons for this school'),
+    h('p', { class: 'note' }, 'Paid extras. Only AHLIY IMAM Software Solutions sees these switches; the server refuses everyone else.'),
+    row('student_att', 'addon_student_att', 'Student attendance', 'ID card scan or tick list; parents get a message'),
+    row('staff_att', 'addon_staff_att', 'Staff attendance', 'Staff scan in and out; late and absent days counted'),
+    row('payroll', 'addon_payroll', 'Staff payroll', 'Payslips, bank list, payslips sent to each staff'));
+}
+
+async function tabAttendance() {
+  if (!isStaff() || !attOn()) throw new Error('Attendance is not switched on for this school.');
+  const body = [];
+  if (S.house.addon_staff_att) {
+    const me = await OH.attMyStaff(S.house.id).catch(() => null);
+    const st = !me || !me.time_in ? (me?.status === 'excused' ? 'Excused today.' : me?.status === 'absent' ? 'Marked absent today.' : 'Not signed in yet today.')
+      : 'In at ' + tmOf(me.time_in) + (me.late ? ' (late)' : ' (on time)') + (me.time_out ? ' · out at ' + tmOf(me.time_out) : '');
+    body.push(h('div', { class: 'card' }, h('h3', {}, '🧑‍🏫 My attendance'), h('p', {}, st),
+      h('p', { class: 'note' }, 'Late after ' + (me?.late_time || '08:00') + '. This month: ' + (me?.month_present || 0) + ' days in, ' + (me?.month_late || 0) + ' late. Scan in when you arrive and again when you leave.'),
+      h('button', { class: 'btn wide', onclick: () => { S.scanMode = 'staff'; go('attscan'); } }, '📷 Scan my staff ID card')));
+  }
+  if (S.house.addon_student_att) {
+    const classes = isAdmin() ? (await OH.rootsClasses(S.house.id)).map(c => c['Class Title']) : myClassNames();
+    body.push(h('div', { class: 'card' }, h('h3', {}, '🎒 Pupils\' register'),
+      classes.length ? h('div', { class: 'acts', style: 'justify-content:flex-start;flex-wrap:wrap' }, ...classes.map(c => h('button', { class: 'btn ghost', onclick: () => registerScreen(c) }, c)))
+        : h('p', { class: 'note' }, 'You are not a class teacher, so there is no register for you to take. You can still scan pupils\' ID cards at the gate.'),
+      h('button', { class: 'btn wide', onclick: () => { S.scanMode = 'pupils'; go('attscan'); } }, '📷 Scan pupils\' ID cards'),
+      h('p', { class: 'note' }, 'First scan of the day = arrived, the next scan = left. Parents get a One House message each time, and when a child is marked absent.')));
+  }
+  if (isAdmin()) body.push(h('div', { class: 'card' }, h('h3', {}, 'For the school admins'),
+    h('button', { class: 'btn ghost wide', onclick: () => go('attreport') }, '📊 Attendance report and PDF'),
+    S.house.addon_student_att ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, idCardsChoose) }, '🪪 Print pupils\' ID cards') : null,
+    S.house.addon_staff_att ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(true, null)) }, '🪪 Print staff ID cards') : null,
+    h('button', { class: 'btn ghost wide', onclick: () => go('schoolsettings') }, '⚙️ Late time and deductions')));
+  return frame('Attendance', new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), body);
+}
+
+async function registerScreen(cls) {
+  await busy(null, async () => {
+    const list = await OH.attClassList(S.house.id, cls);
+    const mark = new Map(list.filter(r => r.status).map(r => [r.sid, r.status === 'present']));
+    const box = h('div', {}), count = h('p', { class: 'note' });
+    const typed = h('input', { class: 'find inline', placeholder: 'Type a Student ID and press Enter to mark present', 'aria-label': 'Student ID' });
+    const draw = () => {
+      const v = [...mark.values()], p = v.filter(Boolean).length, a = v.length - p;
+      count.textContent = list.length + ' pupils · ' + p + ' present · ' + a + ' absent · ' + (list.length - p - a) + ' not marked. Tap a name to switch it.';
+      box.replaceChildren(...(list.length ? list.map(r => { const m = mark.get(r.sid);
+        return h('button', { class: 'row pp-hit', onclick: () => { mark.set(r.sid, m !== true); draw(); } },
+          h('span', { class: 'av', style: 'color:#fff;background:' + (m === true ? '#1fa855' : m === false ? '#d0202a' : '#9aa3b2') }, m === true ? '✓' : m === false ? '✕' : '?'),
+          h('span', { class: 'grow' }, h('span', { class: 'n' }, r.name), h('span', { class: 'l' }, r.sid + ' · ' + (m === true ? 'Present' : m === false ? 'Absent' : 'Not marked')
+            + (r.time_in ? ' · in ' + tmOf(r.time_in) : '') + (r.time_out ? ' · out ' + tmOf(r.time_out) : '')))); }) : [h('p', { class: 'note' }, 'No pupil is registered in ' + cls + ' this term.')]));
+    };
+    typed.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const r = list.find(x => x.sid === typed.value.trim());
+      if (!r) return toast('No pupil in ' + cls + ' has that ID', true); mark.set(r.sid, true); typed.value = ''; toast(r.name + ': present'); draw(); });
+    const all = h('button', { class: 'btn ghost', onclick: () => { list.forEach(r => mark.set(r.sid, true)); draw(); toast('All marked present. Now tap the ones who are absent.'); } }, '✓ Mark all present');
+    const save = h('button', { class: 'btn', onclick: () => busy(save, async () => {
+      const items = [...mark].map(([sid, present]) => ({ sid, present }));
+      if (!items.length) throw new Error('Mark at least one pupil first.');
+      const left = list.length - items.length;
+      if (left && !await ask(left + (left === 1 ? ' pupil is' : ' pupils are') + ' not marked yet. Save the others now?', 'Save', false)) return;
+      const r = await OH.attMark(S.house.id, cls, items, 'tick');
+      toast('Saved: ' + r.present + ' present, ' + r.absent + ' absent.' + (r.messages ? ' ' + r.messages + (r.messages === 1 ? ' parent' : ' parents') + ' told.' : ''));
+      go('attendance');
+    }) }, 'Save register');
+    draw();
+    show(...frame('Register: ' + cls, new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), [count, h('div', { class: 'acts' }, all, save), typed, box], () => go('attendance')));
+  });
+}
+
+// The scanner: the phone camera reads the QR on a pupil's or staff ID card. Works with BarcodeDetector, or jsQR where that is missing.
+let SCAN = null;
+function stopScan() { if (!SCAN) return; SCAN.live = false; SCAN.stream?.getTracks().forEach(t => t.stop()); SCAN = null; }
+async function tabAttScan() {
+  if (!isStaff() || !attOn()) throw new Error('Attendance is not switched on for this school.');
+  const staff = S.scanMode === 'staff';
+  stopScan();
+  const me = { live: true, last: '', lastAt: 0, busy: false, face: staff ? 'user' : 'environment' };
+  SCAN = me;
+  const video = h('video', { class: 'scan-v', playsinline: '', muted: '', autoplay: '' });
+  const res = h('div', { class: 'scan-res' }, staff ? 'Hold your staff ID card in front of the camera.' : 'Hold a pupil\'s ID card in front of the camera.');
+  const log = h('div', { class: 'scan-log' });
+  const typed = h('input', { class: 'find inline', placeholder: staff ? 'Or type your Staff ID and press Enter' : 'Or type a Student ID and press Enter', 'aria-label': 'Type an ID' });
+  const handle = async code => {
+    if (me.busy || (code === me.last && Date.now() - me.lastAt < 6000)) return;
+    me.busy = true; me.last = code; me.lastAt = Date.now();
+    try {
+      const r = await OH.attScan(S.house.id, code);
+      const who = r.name + (r.class ? ' (' + r.class + ')' : '');
+      const txt = r.action === 'again' ? '↺ ' + who + ' was scanned a moment ago'
+        : r.kind === 'pupil' ? (r.action === 'in' ? '🟢 ' + who + ' arrived' : '🏠 ' + who + ' left')
+        : r.action === 'in' ? (r.late ? '🟠 ' + who + ': in, late (after ' + r.late_time + ')' : '🟢 ' + who + ': in, on time') : '🏠 ' + who + ': out';
+      res.className = 'scan-res ' + (r.action === 'again' ? 'again' : r.late && r.action === 'in' ? 'late' : 'ok');
+      res.textContent = txt + ' · ' + tmOf(r.at) + (r.told ? ' · parent told' : '');
+      log.prepend(h('div', { class: 'l' }, res.textContent));
+      navigator.vibrate?.(80);
+    } catch (e) { res.className = 'scan-res bad'; res.textContent = e.message; navigator.vibrate?.([60, 60, 60]); }
+    finally { setTimeout(() => { me.busy = false; }, 1500); }
+  };
+  typed.addEventListener('keydown', e => { if (e.key === 'Enter' && typed.value.trim()) { me.last = ''; handle(typed.value.trim()); typed.value = ''; } });
+  const start = async () => {
+    me.stream?.getTracks().forEach(t => t.stop());
+    try {
+      me.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: me.face }, audio: false });
+      if (!me.live) return me.stream.getTracks().forEach(t => t.stop());
+      video.srcObject = me.stream; await video.play().catch(() => {});
+    } catch (e) { res.className = 'scan-res bad'; res.textContent = 'The camera did not open (' + (e.message || e) + '). Allow the camera for One House, or type the ID below.'; }
+  };
+  const flip = h('button', { class: 'btn ghost', onclick: () => { me.face = me.face === 'user' ? 'environment' : 'user'; start(); } }, '🔄 Switch camera');
+  (async () => {
+    await start();
+    let detect = null;
+    if ('BarcodeDetector' in window) { try { const bd = new BarcodeDetector({ formats: ['qr_code'] }); detect = async () => (await bd.detect(video))[0]?.rawValue; } catch { detect = null; } }
+    if (!detect) {
+      try {
+        const { default: jsQR } = await import('https://esm.sh/jsqr@1.4.0');
+        const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+        detect = async () => { if (!video.videoWidth) return null; const w = 480, hh = Math.round(480 * video.videoHeight / video.videoWidth);
+          cv.width = w; cv.height = hh; cx.drawImage(video, 0, 0, w, hh); return jsQR(cx.getImageData(0, 0, w, hh).data, w, hh)?.data; };
+      } catch { res.textContent = 'This phone can\'t read QR codes offline. Type the ID below.'; return; }
+    }
+    while (me.live) { try { const v = await detect(); if (v) handle(v); } catch { /* next frame */ } await new Promise(r => setTimeout(r, 250)); }
+  })();
+  return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [video, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
+}
+
+// Pupil and staff ID cards: 85.6 × 54 mm (bank-card size), 10 on an A4 page, with photo and QR.
+async function idCardsChoose() {
+  const classes = (await OH.rootsClasses(S.house.id)).map(c => c['Class Title']);
+  show(...frame('Pupils\' ID cards', 'Choose a class', [h('p', { class: 'note' }, '10 cards on each A4 page, the size of a bank card. A pupil with no passport photo gets an empty photo box: add photos in the Students register first.'),
+    h('button', { class: 'btn wide', onclick: () => busy(null, () => idCardsPrint(false, null)) }, 'Whole school'),
+    ...classes.map(c => h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(false, c)) }, c))], () => go('attendance')));
+}
+async function idCardsPrint(staff, cls) {
+  const [list, tot] = await Promise.all([OH.attIdCards(S.house.id, cls, staff), OH.dashTotals(S.house.id).catch(() => ({}))]);
+  if (!list.length) throw new Error('Nobody to print here.');
+  const sc = tot.school || {}, logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '', base = new URL('./', location.href).href;
+  let qrSvg = () => '';
+  try { const { default: qrcode } = await import('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm');
+    qrSvg = t => { const q = qrcode(0, 'M'); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); }; } catch { /* no QR offline */ }
+  const card = r => `<div class="ic"><div class="ic-top">${logo ? `<img class="ic-lg" src="${escH(logo)}" crossorigin="anonymous">` : ''}<div class="ic-sn"><b>${escH((sc.name || S.house.name).toUpperCase())}</b><small>${escH(sc.motto || '')}</small></div></div>
+<div class="ic-band">${staff ? 'STAFF ID CARD' : 'STUDENT ID CARD'}</div>
+<div class="ic-body"><div class="ic-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>
+<div class="ic-tx"><div class="ic-nm">${escH(r.name)}</div><div><i>ID</i>${escH(r.idn || '')}</div><div><i>${staff ? 'Role' : 'Class'}</i>${escH(r.line1 || '')}</div><div>${escH(r.line2 || '')}</div></div>
+<div class="ic-qr">${qrSvg(r.code)}</div></div>
+<div class="ic-ft"><img src="${escH(base)}icons/icon-192.png">One House · Powered by AHLIY IMAM Software Solutions</div></div>`;
+  const pages = [];
+  for (let i = 0; i < list.length; i += 10) pages.push('<div class="jc-page icp">' + list.slice(i, i + 10).map(card).join('') + '</div>');
+  const css = `#cardsheet .icp,#cardsheet .icp *{box-sizing:border-box;margin:0;padding:0}#cardsheet .icp{background:#fff;padding:7mm 15mm;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3mm 8mm;font-family:Arial,Helvetica,sans-serif;color:#1f1640}
+#cardsheet .ic{width:85.6mm;height:54mm;border:.3mm solid #c9c0e8;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;background:#fff}
+#cardsheet .ic-top{display:flex;align-items:center;gap:2mm;padding:1.6mm 2.5mm;background:#2b1673;color:#fff;height:11mm}#cardsheet .ic-lg{width:8mm;height:8mm;object-fit:contain;background:#fff;border-radius:1.2mm}
+#cardsheet .ic-sn b{display:block;font-size:2.9mm;line-height:1.1}#cardsheet .ic-sn small{display:block;font-size:1.9mm;opacity:.9;font-style:italic}
+#cardsheet .ic-band{background:#f5b301;color:#2b1673;font-weight:800;font-size:2.3mm;text-align:center;padding:.6mm 0;letter-spacing:.4mm}
+#cardsheet .ic-body{flex:1;display:flex;gap:2mm;padding:2mm 2.5mm}#cardsheet .ic-ph{width:21mm;height:25mm;border:.3mm solid #c9c0e8;border-radius:1.5mm;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#b0a8cc;font-size:2mm}
+#cardsheet .ic-ph img{width:100%;height:100%;object-fit:cover}#cardsheet .ic-tx{flex:1;font-size:2.3mm;line-height:1.45;min-width:0}#cardsheet .ic-tx i{font-style:normal;color:#6b6480;display:inline-block;width:8mm}
+#cardsheet .ic-nm{font-weight:800;font-size:2.9mm;color:#2b1673;line-height:1.2;margin-bottom:.8mm}#cardsheet .ic-qr{width:17mm;height:17mm;align-self:center}#cardsheet .ic-qr svg{width:17mm;height:17mm}
+#cardsheet .ic-ft{display:flex;align-items:center;gap:1mm;justify-content:center;font-size:1.7mm;color:#6b6480;padding:.6mm 0 1mm;border-top:.2mm solid #e4def5}#cardsheet .ic-ft img{width:3mm;height:3mm;border-radius:.6mm}`;
+  await cardSheet(pages, css, list.length, { file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
+}
+
+// Attendance report (admins): pupils and staff over a date range, with a letterhead PDF
+let ATT = { from: '', to: '', view: 'pupils', cls: '' };
+async function tabAttReport() {
+  if (!isAdmin()) throw new Error('Only the school admins see the attendance report.');
+  const today = lagosDay();
+  if (!ATT.from) { ATT.from = today.slice(0, 8) + '01'; ATT.to = today; }
+  if (!S.house.addon_student_att) ATT.view = 'staff'; else if (!S.house.addon_staff_att) ATT.view = 'pupils';
+  const rep = await OH.attReport(S.house.id, ATT.from, ATT.to);
+  const from = h('input', { type: 'date', value: ATT.from }), to = h('input', { type: 'date', value: ATT.to, max: today });
+  const showBtn = h('button', { class: 'btn', onclick: () => { ATT.from = from.value || ATT.from; ATT.to = to.value || ATT.to; go('attreport'); } }, 'Show');
+  const pIn = rep.pupils.filter(p => p.today === 'present').length, pOut = rep.pupils.filter(p => p.today === 'absent').length;
+  const sIn = rep.staff.filter(s => s.today?.in).length, sLate = rep.staff.filter(s => s.today?.late).length;
+  const card = (n, t, sub, view) => h('button', { class: 'dash-card', type: 'button', onclick: () => { ATT.view = view; go('attreport'); } }, h('b', {}, String(n)), h('span', {}, t), sub ? h('small', {}, sub) : null);
+  const cards = h('div', { class: 'dash-cards' }, card(rep.school_days, 'School days', 'with any attendance taken', ATT.view),
+    S.house.addon_student_att ? card(pIn, 'Pupils present today', pOut + ' absent · ' + (rep.pupils.length - pIn - pOut) + ' not marked', 'pupils') : null,
+    S.house.addon_staff_att ? card(sIn, 'Staff in today', sLate + ' late', 'staff') : null);
+  const chips = h('div', { class: 'stu-chips' }, ...[S.house.addon_student_att && ['pupils', 'Pupils'], S.house.addon_staff_att && ['staff', 'Staff']].filter(Boolean)
+    .map(([k, t]) => h('button', { class: 'stu-chip' + (ATT.view === k ? ' on' : ''), onclick: () => { ATT.view = k; go('attreport'); } }, t)));
+  const body = [h('div', { class: 'acts' }, h('label', { class: 'fl' }, 'From', from), h('label', { class: 'fl' }, 'To', to), showBtn), cards, chips];
+  if (ATT.view === 'pupils') {
+    const classes = [...new Set(rep.pupils.map(p => p.class).filter(Boolean))];
+    const list = rep.pupils.filter(p => !ATT.cls || p.class === ATT.cls);
+    body.push(h('div', { class: 'stu-chips' }, h('button', { class: 'stu-chip' + (!ATT.cls ? ' on' : ''), onclick: () => { ATT.cls = ''; go('attreport'); } }, 'All classes'),
+      ...classes.map(c => h('button', { class: 'stu-chip' + (ATT.cls === c ? ' on' : ''), onclick: () => { ATT.cls = c; go('attreport'); } }, c))),
+      h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, () => attPdf(rep, 'pupils', list)) }, '📄 PDF of this list'),
+      ...list.map(p => { const done = p.present + p.absent, pc = done ? Math.round(100 * p.present / done) : null;
+        return h('div', { class: 'row' }, h('span', { class: 'av', style: 'color:#fff;background:' + (p.today === 'present' ? '#1fa855' : p.today === 'absent' ? '#d0202a' : '#9aa3b2') }, p.today === 'present' ? '✓' : p.today === 'absent' ? '✕' : '·'),
+          h('span', { class: 'grow' }, h('span', { class: 'n' }, p.name), h('span', { class: 'l' }, (p.class || '') + ' · present ' + p.present + ', absent ' + p.absent + (pc !== null ? ' · ' + pc + '%' : '') + (p.in_at ? ' · in today ' + tmOf(p.in_at) : '')))); }));
+  } else {
+    body.push(h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, () => attPdf(rep, 'staff', rep.staff)) }, '📄 PDF of staff attendance'),
+      h('p', { class: 'note' }, 'Absent = a school day with no scan and no excuse. Tap a name to excuse an absence or change a day.'),
+      ...rep.staff.map(s => h('button', { class: 'row pp-hit', onclick: () => staffDaySheet(s) }, h('span', { class: 'av', style: 'color:#fff;background:' + (s.today?.in ? (s.today.late ? '#e08a00' : '#1fa855') : s.today?.status === 'excused' ? '#5b34d6' : '#9aa3b2') }, s.today?.in ? '✓' : s.today?.status === 'excused' ? 'E' : '·'),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, s.name), h('span', { class: 'l' }, (TAG[s.role] || s.role) + ' · in ' + s.present + ' · late ' + s.late + ' · absent ' + s.absent + ' · excused ' + s.excused
+          + (s.today?.in ? ' · today ' + tmOf(s.today.in) + (s.today.out ? '–' + tmOf(s.today.out) : '') : ''))))));
+  }
+  return frame('Attendance report', ATT.from + ' to ' + ATT.to, body, () => go('attendance'));
+}
+function staffDaySheet(s) {
+  const day = h('input', { type: 'date', value: lagosDay(), max: lagosDay() });
+  const note = h('input', { maxlength: '120', placeholder: 'Reason, e.g. sick, official duty' });
+  const set = (st, label) => h('button', { class: 'btn' + (st === 'excused' ? '' : ' ghost'), onclick: e => busy(e.currentTarget, async () => {
+    if (st === 'excused' && !note.value.trim()) throw new Error('Type the reason for the excuse.');
+    await OH.attStaffMark(S.house.id, s.user, day.value, st, note.value.trim()); toast(s.name + ': ' + label + ' on ' + day.value); go('attreport');
+  }) }, label);
+  show(...frame(s.name, 'Staff attendance', [h('p', { class: 'note' }, 'This period: in ' + s.present + ' days, late ' + s.late + ', absent without notice ' + s.absent + ', excused ' + s.excused + '.'),
+    h('label', { class: 'fl' }, 'Day', day), h('label', { class: 'fl' }, 'Reason (needed to excuse)', note),
+    h('div', { class: 'acts' }, set('excused', 'Excused'), set('absent', 'Absent'), set('present', 'Present')),
+    h('p', { class: 'note' }, 'An excused day is not taken off the salary. An absent day is counted as absence without notice.')], () => go('attreport')));
+}
+const LH_CSS = `.dp{background:#fff;color:#1f1640;font-family:Arial,Helvetica,sans-serif;padding:12mm 12mm 0;box-sizing:border-box;font-size:11px}
+.dp table{border-collapse:collapse;table-layout:fixed;width:100%}.dp .lh td{vertical-align:middle;padding:0}.dp .lh .c{text-align:center}
+.dp .sn{font-size:22px;font-weight:800;color:#2b1673;letter-spacing:.5px}.dp .mo{font-style:italic;color:#6b6480;margin-top:2px}.dp .ad{color:#6b6480;font-size:10px}
+.dp .rule{display:flex;height:5px;margin:8px 0 10px}.dp .rule i{flex:1}.dp h1{font-size:18px;margin:0;color:#2b1673}.dp .sub{color:#6b6480;margin:2px 0 8px}
+.dp .sum td{border:1px solid #e4def5;background:#efe9ff;text-align:center;padding:6px;font-size:10px;color:#6b6480}.dp .sum b{display:block;font-size:17px;color:#2b1673}
+.dp .mt th{background:#2b1673;color:#fff;text-align:left;padding:5px;font-size:10px}.dp .mt td{border-bottom:1px solid #e4def5;padding:4px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp .mt tr.g td{background:#efe9ff;color:#2b1673;font-weight:700}.dp .mt tr.t td{font-weight:800;border-top:2px solid #2b1673}.dp .r{text-align:right}
+.dp .ft{margin-top:10px;padding-top:6px;border-top:1px solid #e4def5;color:#6b6480;font-size:9px;text-align:center}.dp .sg{display:flex;gap:20mm;margin-top:16mm}.dp .sg div{flex:1;border-top:1px solid #1f1640;padding-top:3px;font-size:10px}`;
+function letterOf(sc, title, sub, sum) {
+  const logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '';
+  return `<table class="lh"><colgroup><col style="width:18%"><col style="width:64%"><col style="width:18%"></colgroup><tr>
+<td>${logo ? `<img src="${escH(logo)}" crossorigin="anonymous" style="width:80px;height:80px;object-fit:contain">` : ''}</td>
+<td class="c"><div class="sn">${escH(sc.name || S.house.name)}</div><div class="mo">${escH(sc.motto || '')}</div><div class="ad">${escH(sc.address || '')}</div></td><td></td></tr></table>
+<div class="rule"><i style="background:#2b1673"></i><i style="background:#5b34d6"></i><i style="background:#f5b301"></i></div>
+<h1>${escH(title)}</h1><div class="sub">${escH(sub)}</div>${sum ? `<table class="sum"><tr>${sum.map(([n, t]) => `<td><b>${escH(n)}</b>${escH(t)}</td>`).join('')}</tr></table>` : ''}`;
+}
+function tablePages(letter, cols, thead, lines, foot, firstN = 30, nextN = 42) {
+  const pages = []; let i = 0, first = true;
+  while (i < lines.length || first) { const take = first ? firstN : nextN;
+    pages.push(`<div class="jc-page dp">${first ? letter : ''}<table class="mt">${cols}<thead>${thead}</thead><tbody>${lines.slice(i, i + take).join('')}</tbody></table>${i + take >= lines.length ? foot : ''}</div>`);
+    i += take; first = false; }
+  return pages;
+}
+async function attPdf(rep, view, list) {
+  const tot = await OH.dashTotals(S.house.id).catch(() => ({})); const sc = tot.school || {};
+  const stamp = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const foot = `<div class="ft">Generated ${escH(stamp)} · ${escH(sc.name || S.house.name)} · Powered by AHLIY IMAM Software Solutions</div>`;
+  const period = ATT.from + ' to ' + ATT.to + ' · ' + rep.school_days + ' school days';
+  let pages;
+  if (view === 'pupils') {
+    const lines = []; let sn = 0, cur = null;
+    for (const p of list) { if (p.class !== cur) { cur = p.class; lines.push(`<tr class="g"><td colspan="7">${escH(cur || 'No class')}</td></tr>`); }
+      const done = p.present + p.absent; lines.push(`<tr><td>${++sn}</td><td>${escH(p.sid)}</td><td>${escH(p.name)}</td><td>${p.gender === 'Male' ? 'M' : p.gender === 'Female' ? 'F' : ''}</td><td class="r">${p.present}</td><td class="r">${p.absent}</td><td class="r">${done ? Math.round(100 * p.present / done) + '%' : ''}</td></tr>`); }
+    const pr = list.reduce((a, p) => a + p.present, 0), ab = list.reduce((a, p) => a + p.absent, 0);
+    pages = tablePages(letterOf(sc, 'Pupils\' Attendance', period + (ATT.cls ? ' · ' + ATT.cls : ' · Whole school'), [[list.length, 'Pupils'], [pr, 'Present marks'], [ab, 'Absent marks'], [pr + ab ? Math.round(100 * pr / (pr + ab)) + '%' : '-', 'Attendance']]),
+      '<colgroup><col style="width:7%"><col style="width:14%"><col style="width:39%"><col style="width:7%"><col style="width:11%"><col style="width:11%"><col style="width:11%"></colgroup>',
+      '<tr><th>S/N</th><th>Student ID</th><th>Full name</th><th>Sex</th><th class="r">Present</th><th class="r">Absent</th><th class="r">%</th></tr>', lines, foot);
+  } else {
+    const lines = list.map((s, i) => `<tr><td>${i + 1}</td><td>${escH(s.idn || '')}</td><td>${escH(s.name)}</td><td>${escH(TAG[s.role] || s.role)}</td><td class="r">${s.present}</td><td class="r">${s.late}</td><td class="r">${s.absent}</td><td class="r">${s.excused}</td></tr>`);
+    pages = tablePages(letterOf(sc, 'Staff Attendance', period, [[list.length, 'Staff'], [list.reduce((a, s) => a + s.late, 0), 'Late days'], [list.reduce((a, s) => a + s.absent, 0), 'Absent without notice'], [list.reduce((a, s) => a + s.excused, 0), 'Excused']]),
+      '<colgroup><col style="width:6%"><col style="width:12%"><col style="width:32%"><col style="width:12%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:9%"></colgroup>',
+      '<tr><th>S/N</th><th>Staff ID</th><th>Name</th><th>Role</th><th class="r">In</th><th class="r">Late</th><th class="r">Absent</th><th class="r">Excused</th></tr>', lines, foot);
+  }
+  await cardSheet(pages, LH_CSS, list.length, { file: view === 'pupils' ? 'pupils-attendance' : 'staff-attendance', what: view === 'pupils' ? 'pupils' : 'staff' });
+}
+
+// School settings for the add-ons (Imam: "put that one on settings... then it appears on the payroll")
+async function tabSchoolSettings() {
+  if (!isAdmin()) throw new Error('Only the school admins change the school settings.');
+  const s = await OH.paySettings(S.house.id);
+  const num = (v, max) => h('input', { type: 'number', min: '0', max: max || null, step: 'any', inputmode: 'decimal', value: v });
+  const mode = v => h('select', {}, h('option', { value: 'fixed', selected: v === 'fixed' }, 'A fixed amount (₦)'), h('option', { value: 'day', selected: v === 'day' }, 'One day of basic salary'));
+  const chk = v => h('input', { type: 'checkbox', checked: !!v });
+  const late = h('input', { type: 'time', value: s.late_time || '08:00' });
+  const lm = mode(s.late_mode), la = num(s.late_amount), am = mode(s.absent_mode), aa = num(s.absent_amount);
+  const tOn = chk(s.tax_on), tP = num(s.tax_pct, 50), pOn = chk(s.pension_on), pP = num(s.pension_pct, 50), cOn = chk(s.coop_on);
+  const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
+    const r = await OH.paySettingsSet(S.house.id, { late_time: late.value || '08:00', late_mode: lm.value, late_amount: la.value || 0, absent_mode: am.value, absent_amount: aa.value || 0,
+      tax_on: tOn.checked, tax_pct: tP.value || 0, pension_on: pOn.checked, pension_pct: pP.value || 0, coop_on: cOn.checked });
+    S.house.att_late_time = r.late_time; toast('School settings saved'); go(S.house.addon_payroll ? 'payroll' : 'attendance');
+  }) }, 'Save settings');
+  const body = [h('div', { class: 'card' }, h('h3', {}, '⏰ Staff attendance'), h('label', { class: 'fl' }, 'Late after', late),
+    h('p', { class: 'note' }, 'A staff member who scans in after this time is counted late for that day.'))];
+  if (s.payroll) body.push(h('div', { class: 'card' }, h('h3', {}, '💰 Payroll deductions'),
+    h('label', { class: 'fl' }, 'For each late day, take off', lm), h('label', { class: 'fl' }, 'Fixed amount for a late day (₦)', la),
+    h('label', { class: 'fl' }, 'For each absence without notice, take off', am), h('label', { class: 'fl' }, 'Fixed amount for an absent day (₦)', aa),
+    h('p', { class: 'note' }, 'One day of basic salary = the basic salary ÷ the weekdays in that month. Excused days are never taken off.'),
+    h('label', { class: 'chk' }, tOn, ' PAYE tax'), h('label', { class: 'fl' }, 'PAYE tax, % of gross pay', tP),
+    h('label', { class: 'chk' }, pOn, ' Pension'), h('label', { class: 'fl' }, 'Pension, % of basic, housing and transport', pP),
+    h('label', { class: 'chk' }, cOn, ' Cooperative (the amount is set on each staff member\'s pay details)'),
+    h('p', { class: 'note' }, 'The school decides its own tax and pension rates; One House only does the sums.')));
+  body.push(save);
+  return frame('School settings', 'Attendance and payroll', body, () => go(S.house.addon_payroll ? 'payroll' : 'attendance'));
+}
+
+// Staff pay details (admins only): earnings, monthly deductions and bank details
+async function tabStaffPay() {
+  if (!isAdmin() || !S.house.addon_payroll) throw new Error('Staff payroll is not switched on for this school.');
+  const list = await OH.payStaffList(S.house.id);
+  return frame('Staff pay details', list.filter(p => p.basic > 0).length + ' of ' + list.length + ' staff have a salary', [
+    h('p', { class: 'note' }, 'Only staff with a basic salary go on the payroll. Salaries and bank details are seen by the school admins only.'),
+    ...list.map(p => { const g = p.basic + p.transport + p.housing + p.extra_lessons + (p.others || []).reduce((a, o) => a + Number(o.amount || 0), 0);
+      return h('button', { class: 'row pp-hit', onclick: () => staffPayForm(p) }, h('span', { class: 'av', style: 'background:var(--p);color:#fff' }, p.basic > 0 ? '₦' : '·'),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, p.name), h('span', { class: 'l' }, (p.basic > 0 ? 'Gross ' + naira(g) : 'No salary yet') + (p.bank_name ? ' · ' + p.bank_name + ' ' + (p.account_no || '') : ' · no bank details')))); })],
+    () => go('payroll'));
+}
+function staffPayForm(p) {
+  const num = v => h('input', { type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: v || '' });
+  const f = { basic: num(p.basic), transport: num(p.transport), housing: num(p.housing), extra_lessons: num(p.extra_lessons), advance: num(p.advance), coop: num(p.coop),
+    bank_name: h('input', { maxlength: '60', value: p.bank_name || '', placeholder: 'e.g. Jaiz Bank' }), account_no: h('input', { maxlength: '10', inputmode: 'numeric', value: p.account_no || '', placeholder: '10 digits' }),
+    account_name: h('input', { maxlength: '80', value: p.account_name || '' }) };
+  const others = h('div', {});
+  const addOther = (o = {}) => { const n = h('input', { maxlength: '40', placeholder: 'Allowance name', value: o.name || '' }), a = num(o.amount), x = h('button', { class: 'link danger', onclick: () => r.remove() }, 'Remove');
+    const r = h('div', { class: 'acts', style: 'justify-content:flex-start' }, n, a, x); r._v = () => ({ name: n.value.trim(), amount: Number(a.value || 0) }); others.append(r); };
+  (p.others || []).forEach(addOther);
+  const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
+    const v = k => Number(f[k].value || 0);
+    await OH.payStaffSet(S.house.id, p.user, { basic: v('basic'), transport: v('transport'), housing: v('housing'), extra_lessons: v('extra_lessons'), advance: v('advance'), coop: v('coop'),
+      others: [...others.children].map(r => r._v()).filter(o => o.name || o.amount), bank_name: f.bank_name.value.trim(), account_no: f.account_no.value.trim(), account_name: f.account_name.value.trim() });
+    toast('Saved ' + p.name + '\'s pay details'); go('staffpay');
+  }) }, 'Save');
+  const L = (t, el) => h('label', { class: 'fl' }, t, el);
+  show(...frame(p.name, 'Pay details', [h('h3', {}, 'Earnings each month (₦)'), L('Basic salary', f.basic), L('Transport allowance', f.transport), L('Housing allowance', f.housing), L('Extra lessons', f.extra_lessons),
+    h('p', { class: 'note' }, 'Other allowances the school names:'), others, h('button', { class: 'btn ghost', onclick: () => addOther() }, '+ Add an allowance'),
+    h('h3', {}, 'Deductions each month (₦)'), L('Salary advance or loan repayment', f.advance), L('Cooperative', f.coop),
+    h('p', { class: 'note' }, 'Lateness, absence, PAYE tax and pension are worked out each month from attendance and the school settings.'),
+    h('h3', {}, 'Bank'), L('Bank name', f.bank_name), L('Account number (NUBAN)', f.account_no), L('Account name', f.account_name), save], () => go('staffpay')));
+}
+
+// Monthly payroll: prepare, check, approve, then payslips (PDF, and each staff gets their own in chat) and one bank transfer list
+let PAY = { month: '' };
+async function tabPayroll() {
+  if (!isAdmin() || !S.house.addon_payroll) throw new Error('Staff payroll is not switched on for this school.');
+  if (!PAY.month) PAY.month = lagosDay().slice(0, 7);
+  const m = PAY.month + '-01', label = monthName(PAY.month);
+  const run = await OH.payRunGet(S.house.id, m), lines = run.lines || [];
+  const sum = k => lines.reduce((a, l) => a + Number(l[k] || 0), 0);
+  const monthIn = h('input', { type: 'month', value: PAY.month, max: lagosDay().slice(0, 7) });
+  monthIn.addEventListener('change', () => { if (monthIn.value) { PAY.month = monthIn.value; go('payroll'); } });
+  const st = run.status === 'none' ? 'Not prepared yet.' : run.status === 'draft' ? 'Draft, prepared ' + dayOf(run.generated_at) + ' ' + tmOf(run.generated_at) + '. Check it, then approve.'
+    : 'Approved by ' + (run.approved_by || 'an admin') + ' on ' + dayOf(run.approved_at) + '.';
+  const acts = [];
+  if (run.status !== 'approved') acts.push(h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, async () => {
+    if (run.status === 'draft' && !await ask('Prepare ' + label + ' again? It is worked out afresh from today\'s pay details, attendance and settings.', 'Prepare again', false)) return;
+    const r = await OH.payGenerate(S.house.id, m); toast(label + ' payroll prepared for ' + r.lines.length + ' staff'); go('payroll'); }) }, run.status === 'draft' ? '🔄 Prepare again' : '🧮 Prepare payroll for ' + label));
+  if (run.status === 'draft' && lines.length) acts.push(h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, async () => {
+    if (!await ask('Approve ' + label + ' payroll? ' + lines.length + ' staff, net pay ' + naira(sum('net')) + ' in all. After approval you can print payslips, the bank list, and send payslips to staff.', 'Approve', false)) return;
+    await OH.paySetStatus(S.house.id, m, 'approved'); toast(label + ' payroll approved'); go('payroll'); }) }, '✅ Approve'));
+  if (run.status === 'approved') {
+    const unsent = lines.filter(l => !l.sent_at && l.user_id !== S.me.user_id);
+    acts.push(h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, () => sendPayslips(run, unsent.length ? unsent : lines.filter(l => l.user_id !== S.me.user_id), label)) },
+      unsent.length ? '📤 Send payslips to staff (' + unsent.length + ' not sent)' : '📤 Send all payslips again'),
+      h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, () => payslipsPdf(run, lines, label)) }, '📄 All payslips (PDF)'),
+      h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, () => bankListPdf(run, lines, label)) }, '🏦 Bank transfer list (PDF)'),
+      h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, async () => {
+        if (!await ask('Reopen ' + label + ' payroll to change it? You approve it again afterwards, and can send the corrected payslips.', 'Reopen', false)) return;
+        await OH.paySetStatus(S.house.id, m, 'draft'); go('payroll'); }) }, '✏️ Reopen to change'));
+  }
+  acts.push(h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => go('staffpay') }, '👥 Staff pay details'), h('button', { class: 'btn ghost', onclick: () => go('schoolsettings') }, '⚙️ Settings')));
+  const cards = lines.length ? h('div', { class: 'dash-cards' }, ...[[lines.length, 'Staff'], [naira(sum('gross')), 'Gross pay'], [naira(sum('total_ded')), 'Deductions'], [naira(sum('net')), 'Net pay']]
+    .map(([n, t]) => h('div', { class: 'dash-card' }, h('b', {}, String(n)), h('span', {}, t)))) : null;
+  return frame('Staff payroll', label, [h('label', { class: 'fl' }, 'Month', monthIn), h('div', { class: 'card' }, h('p', {}, st), h('p', { class: 'note' }, 'Nothing is paid from One House. Pay the staff from your bank, using the bank transfer list.')),
+    ...acts, cards, ...lines.map(l => h('button', { class: 'row pp-hit', onclick: () => payslipView(run, l, label) }, h('span', { class: 'av', style: 'background:var(--p);color:#fff' }, l.sent_at ? '✓' : '₦'),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, l.name + ' · ' + naira(l.net)), h('span', { class: 'l' }, 'Gross ' + naira(l.gross) + ' − ' + naira(l.total_ded) + (l.late_days ? ' · late ' + l.late_days : '') + (l.absent_days ? ' · absent ' + l.absent_days : '') + (l.sent_at ? ' · sent ' + dayOf(l.sent_at) : '')))))]);
+}
+const SLIP_CSS = `.ps,.ps *{box-sizing:border-box;margin:0;padding:0}.ps{width:210mm;height:148mm;background:#fff;color:#1f1640;font-family:Arial,Helvetica,sans-serif;padding:8mm 10mm;font-size:10.5px;overflow:hidden;position:relative}
+.ps .hd{display:flex;align-items:center;gap:4mm}.ps .hd img{width:16mm;height:16mm;object-fit:contain}.ps .hd .sn{font-size:17px;font-weight:800;color:#2b1673}.ps .hd .ad{color:#6b6480;font-size:9px}
+.ps .rule{display:flex;height:4px;margin:3mm 0}.ps .rule i{flex:1}.ps .tl{display:flex;justify-content:space-between;align-items:flex-end}.ps .tl b{font-size:15px;color:#2b1673}
+.ps .who{display:flex;gap:6mm;margin:2.5mm 0;color:#4a4360}.ps .who b{color:#1f1640}.ps .cols{display:flex;gap:6mm}.ps .cols>div{flex:1}
+.ps table{width:100%;border-collapse:collapse}.ps th{background:#2b1673;color:#fff;text-align:left;padding:3px 5px;font-size:9.5px}.ps td{padding:3px 5px;border-bottom:1px solid #e4def5}.ps .r{text-align:right}
+.ps tr.t td{font-weight:800;border-top:1.5px solid #2b1673}.ps .net{margin-top:3mm;display:flex;justify-content:space-between;align-items:center;background:#efe9ff;border-left:4px solid #f5b301;padding:3mm 4mm}
+.ps .net b{font-size:19px;color:#2b1673}.ps .bk{margin-top:2.5mm;color:#4a4360}.ps .ft{position:absolute;left:10mm;right:10mm;bottom:5mm;color:#6b6480;font-size:8.5px;text-align:center;border-top:1px solid #e4def5;padding-top:2mm}
+.jc-page .ps{border-bottom:.3mm dashed #9aa3b2}`;
+function payslipHtml(run, l, label, sc) {
+  const logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '';
+  const rows = a => a.map(x => `<tr><td>${escH(x.name)}</td><td class="r">${escH(naira(x.amount))}</td></tr>`).join('');
+  return `<div class="ps"><div class="hd">${logo ? `<img src="${escH(logo)}" crossorigin="anonymous">` : ''}<div><div class="sn">${escH(sc.name || S.house.name)}</div><div class="ad">${escH(sc.address || '')}</div></div></div>
+<div class="rule"><i style="background:#2b1673"></i><i style="background:#5b34d6"></i><i style="background:#f5b301"></i></div>
+<div class="tl"><b>PAYSLIP · ${escH(label.toUpperCase())}</b><span>${run.status === 'approved' ? 'Approved ' + escH(dayOf(run.approved_at)) : 'DRAFT, not approved'}</span></div>
+<div class="who"><span>Name: <b>${escH(l.name)}</b></span><span>Staff ID: <b>${escH(l.idn || '-')}</b></span><span>Role: <b>${escH(TAG[l.role] || l.role || '')}</b></span><span>Late: <b>${l.late_days}</b> · Absent: <b>${l.absent_days}</b></span></div>
+<div class="cols"><div><table><tr><th>Earnings</th><th class="r">Amount</th></tr>${rows(l.earnings)}<tr class="t"><td>Gross pay</td><td class="r">${escH(naira(l.gross))}</td></tr></table></div>
+<div><table><tr><th>Deductions</th><th class="r">Amount</th></tr>${l.deductions.length ? rows(l.deductions) : '<tr><td>None</td><td class="r">₦0</td></tr>'}<tr class="t"><td>Total deductions</td><td class="r">${escH(naira(l.total_ded))}</td></tr></table></div></div>
+<div class="net"><span>NET PAY</span><b>${escH(naira(l.net))}</b></div>
+<div class="bk">Paid to: <b>${escH(l.bank_name || 'No bank given')}</b> · Account <b>${escH(l.account_no || '-')}</b> · ${escH(l.account_name || l.name)}</div>
+<div class="ft">Private: for ${escH(l.name)} only · ${escH(sc.name || S.house.name)} · One House · Powered by AHLIY IMAM Software Solutions</div></div>`;
+}
+async function payslipView(run, l, label) {
+  const tot = await OH.dashTotals(S.house.id).catch(() => ({}));
+  const box = h('div', { style: 'overflow:auto' }); box.innerHTML = `<style>${SLIP_CSS}</style>` + payslipHtml(run, l, label, tot.school || {});
+  box.firstElementChild.nextElementSibling.style.zoom = Math.min(1, (innerWidth - 24) / (210 * 96 / 25.4));
+  const send = run.status === 'approved' && l.user_id !== S.me.user_id ? h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, () => sendPayslips(run, [l], label)) }, l.sent_at ? '📤 Send again' : '📤 Send to ' + l.name) : null;
+  show(...frame(l.name, 'Payslip · ' + label, [box, send, run.status !== 'approved' ? h('p', { class: 'note' }, 'Approve the payroll to send or print payslips.') : null], () => go('payroll')));
+}
+async function payslipsPdf(run, lines, label) {
+  const tot = await OH.dashTotals(S.house.id).catch(() => ({})), sc = tot.school || {};
+  const pages = []; for (let i = 0; i < lines.length; i += 2) pages.push('<div class="jc-page">' + lines.slice(i, i + 2).map(l => payslipHtml(run, l, label, sc)).join('') + '</div>');
+  await cardSheet(pages, SLIP_CSS, lines.length, { file: 'payslips-' + PAY.month, what: 'payslips', ready: n => 'PDF ready: ' + lines.length + ' payslips, 2 on each A4 page. Salaries are private: keep it within the school office. ' });
+}
+async function bankListPdf(run, lines, label) {
+  const tot = await OH.dashTotals(S.house.id).catch(() => ({})), sc = tot.school || {};
+  const total = lines.reduce((a, l) => a + Number(l.net || 0), 0);
+  const rows = lines.map((l, i) => `<tr><td>${i + 1}</td><td>${escH(l.name)}</td><td>${escH(l.bank_name || '')}</td><td>${escH(l.account_no || '')}</td><td>${escH(l.account_name || '')}</td><td class="r">${escH(naira(l.net))}</td></tr>`);
+  rows.push(`<tr class="t"><td></td><td colspan="4">Total to transfer</td><td class="r">${escH(naira(total))}</td></tr>`);
+  const foot = `<div class="sg"><div>Prepared by</div><div>Approved by: ${escH(run.approved_by || '')}</div><div>Date</div></div><div class="ft">Nothing is paid from One House: use this list in your bank app · ${escH(sc.name || S.house.name)} · Powered by AHLIY IMAM Software Solutions</div>`;
+  const pages = tablePages(letterOf(sc, 'Bank Transfer List · ' + label, 'Net salaries of ' + lines.length + ' staff · approved ' + dayOf(run.approved_at), [[lines.length, 'Staff'], [naira(total), 'Total net pay']]),
+    '<colgroup><col style="width:6%"><col style="width:26%"><col style="width:16%"><col style="width:15%"><col style="width:22%"><col style="width:15%"></colgroup>',
+    '<tr><th>S/N</th><th>Name</th><th>Bank</th><th>Account no.</th><th>Account name</th><th class="r">Net pay</th></tr>', rows, foot, 26, 40);
+  await cardSheet(pages, LH_CSS, lines.length, { file: 'bank-list-' + PAY.month, what: 'staff', ready: n => 'PDF ready: bank transfer list for ' + lines.length + ' staff, ' + naira(total) + ' in all. ' });
+}
+// Each staff member gets only their own payslip, in a private chat from the admin: a picture that shows in the chat and the PDF.
+async function sendPayslips(run, lines, label) {
+  if (!lines.length) throw new Error('No payslip to send. (Your own payslip is in the PDF; One House can\'t send a chat to yourself.)');
+  if (!await ask('Send ' + (lines.length === 1 ? lines[0].name + ' their payslip' : 'each of ' + lines.length + ' staff their own payslip') + ' for ' + label + '? Each goes in a private chat from you, as a picture and a PDF. Nobody sees anyone else\'s.', 'Send', false)) return;
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/+esm'), import('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm')]);
+  const tot = await OH.dashTotals(S.house.id).catch(() => ({})), sc = tot.school || {};
+  const stage = h('div', { style: 'position:fixed;left:-3000px;top:0;width:210mm;background:#fff' }); document.body.append(stage);
+  let done = 0; const bad = [];
+  try {
+    for (const l of lines) {
+      toast('Sending payslips: ' + (done + 1) + ' of ' + lines.length + '…', false, { ms: 2500 });
+      try {
+        stage.innerHTML = `<style>${SLIP_CSS}</style>` + payslipHtml(run, l, label, sc);
+        await Promise.all([...stage.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+        const cv = await html2canvas(stage.querySelector('.ps'), { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+        const jpgBlob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9));
+        const pdf = new jsPDF({ unit: 'mm', format: [210, 148], orientation: 'landscape', compress: true });
+        pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 148);
+        const nm = ('Payslip-' + PAY.month + '-' + l.name).replace(/[^A-Za-z0-9-]+/g, '-');
+        const cid = await OH.startDirect(S.house.id, l.user_id);
+        await OH.sendFile(S.house.id, cid, new File([jpgBlob], nm + '.jpg', { type: 'image/jpeg' }), 'Payslip · ' + label);
+        await OH.sendFile(S.house.id, cid, new File([pdf.output('blob')], nm + '.pdf', { type: 'application/pdf' }), 'Payslip · ' + label + ' (PDF)');
+        await OH.payMarkSent(S.house.id, PAY.month + '-01', l.user_id); done++;
+      } catch (e) { bad.push(l.name + ': ' + e.message); }
+    }
+  } finally { stage.remove(); }
+  toast(done + ' payslip' + (done === 1 ? '' : 's') + ' sent' + (bad.length ? '. Not sent: ' + bad.join('; ') : ''), !!bad.length, { ms: 6000 });
+  await refreshChats().catch(() => {});
+  go('payroll');
+}
+
+
+// Staff who are also parents (27 Dec 2026, Imam): one account, two hats. The admin links the staff member to their own family.
+async function staffFamilyCard(p, again) {
+  const linked = (await OH.staffFamilyList(S.house.id).catch(() => [])).filter(x => x.pgid === p.pgid);
+  const staff = [...(S.members?.values() || [])].filter(m => m.status === 'active' && m.role !== 'parent' && !linked.some(x => x.user === m.user_id)).sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const pick = h('select', { 'aria-label': 'Staff member' }, h('option', { value: '' }, 'Choose a staff member'), ...staff.map(m => h('option', { value: m.user_id }, m.display_name)));
+  const link = h('button', { class: 'btn', onclick: () => busy(link, async () => {
+    if (!pick.value) throw new Error('Choose the staff member first.');
+    const nm = S.members.get(pick.value)?.display_name || 'This staff member';
+    if (!await ask(nm + ' is a parent in this family? With the same Gmail they also get the parent side: their children\'s class groups and attendance messages. Their children are tagged "Staff child".', 'Link', false)) return;
+    const r = await OH.staffFamily(S.house.id, pick.value, p.pgid, true); toast(nm + ' linked to ' + r.family + ' (' + r.children + (r.children === 1 ? ' child' : ' children') + ')'); again();
+  }) }, 'Link');
+  return h('div', { class: 'card' }, h('h3', {}, '🧑‍🏫 Staff in this family'),
+    ...linked.map(x => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, x.name), h('span', { class: 'l' }, 'Staff and parent here · children tagged Staff child')),
+      h('button', { class: 'link danger', onclick: e => busy(e.currentTarget, async () => {
+        if (!await ask('Unlink ' + x.name + ' from this family? They stay as staff, but lose the parent side for these children.', 'Unlink', true)) return;
+        await OH.staffFamily(S.house.id, x.user, p.pgid, false); toast('Unlinked'); again(); }) }, 'Unlink'))),
+    h('p', { class: 'note' }, 'For a teacher or other staff member whose own children attend this school. No second card is needed.'),
+    staff.length ? h('div', { class: 'acts' }, pick, link) : null);
+}
+function feeFlagsForm(r, s) {
+  const yes = v => String(v || '').toUpperCase() === 'YES';
+  const sch = h('input', { type: 'checkbox', checked: yes(s['On Scholarship?']) }), stc = h('input', { type: 'checkbox', checked: yes(s['Staff Child?']) });
+  const amt = h('input', { maxlength: '12', value: s['Discount Amount'] || '', placeholder: 'e.g. 5000 or 10%' }), why = h('input', { maxlength: '80', value: s['Discount Reason'] || '', placeholder: 'e.g. Staff child, sibling' });
+  const save = h('button', { class: 'btn wide', onclick: () => busy(save, async () => {
+    await OH.studentFeeFlags(S.house.id, r.student_id, { 'On Scholarship?': sch.checked ? 'YES' : 'NO', 'Staff Child?': stc.checked ? 'YES' : '', 'Discount Amount': amt.value.trim(), 'Discount Reason': why.value.trim() });
+    toast('Saved'); studentDetail(r);
+  }) }, 'Save');
+  show(...frame('Scholarship and discount', r.full_name, [h('label', { class: 'chk' }, sch, ' On scholarship'), h('label', { class: 'chk' }, stc, ' Staff child (a staff member\'s own child)'),
+    h('label', { class: 'fl' }, 'Discount (₦ amount or %)', amt), h('label', { class: 'fl' }, 'Discount reason', why),
+    h('p', { class: 'note' }, 'One House keeps these ready for when school fees are added: the fee is then reduced for scholarship, staff children and discounts. Only the school admins see them.'), save], () => studentDetail(r)));
+}
 // ---------- Join cards for school admins (26 Dec 2026, Imam): read only, no PINs; making and printing stay with the company ----------
 let CV = { f: '', q: '' };
 async function tabCardsView() {
@@ -1391,7 +1869,7 @@ async function tabSuperAdmin() {
     h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
       others.length ? h('div', { class: 'acts', style: 'justify-content:flex-start' }, ...others.map(x => h('button', { class: 'btn ghost', onclick: () => { sessionStorage.setItem('oh-go', 'superadmin'); opening(); openHouse(x.id); } }, 'Switch to ' + x.name))) : null),
     h('button', { class: 'btn wide', onclick: () => go('joincards') }, '🎫 Join cards: make, print, reprint'),
-    peoplePerCardCard(), ptaAddonCard(),
+    peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
     h('button', { class: 'btn ghost wide', onclick: () => go('members') }, '👥 Manage members and approvals'),
@@ -1399,10 +1877,10 @@ async function tabSuperAdmin() {
 }
 // ---------- School dashboard (26 Dec 2026, Imam): admins only, in his "dashboard style" ----------
 // Totals cards, a class roster with bars, filters with chips, a table with ticks, and a letterhead PDF of Students by Class.
-let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', joined: '', ticked: new Set() };
+let DASH = { cls: new Set(), q: '', gender: '', status: '', dept: '', scholar: '', staffchild: '', joined: '', ticked: new Set() };
 async function tabDashboard() {
   if (!isAdmin()) throw new Error('Only the school admins see the dashboard.');
-  const [rows, tot, reqs, links, moves, recent, jcards] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => []), OH.rootsMoveRequests(S.house.id).catch(() => []), OH.rootsRecent(S.house.id).catch(() => []), OH.cardsHouseView(S.house.id).catch(() => [])]);
+  const [rows, tot, reqs, links, moves, recent, jcards, attToday] = await Promise.all([OH.dashRows(S.house.id), OH.dashTotals(S.house.id), OH.listJoinRequests(S.house.id).catch(() => []), OH.childLinkList(S.house.id).catch(() => []), OH.rootsMoveRequests(S.house.id).catch(() => []), OH.rootsRecent(S.house.id).catch(() => []), OH.cardsHouseView(S.house.id).catch(() => []), attOn() ? OH.attReport(S.house.id, lagosDay(), lagosDay()).catch(() => null) : null]);
   // Recent registrations (26 Dec 2026, Imam): newest pupils, parents and staff, with who added or approved them
   const recentBox = h('details', { class: 'card', open: true }, h('summary', {}, h('b', {}, '🆕 Recent registrations')),
     ...(recent.length ? recent.map(x => h('button', { class: 'row pp-hit', onclick: () => x.kind === 'pupil' ? busy(null, async () => { const r = (await OH.rootsStudents(S.house.id)).find(y => y.student_id === x.ref); if (r) studentDetail(r); }) : go('members') },
@@ -1438,17 +1916,18 @@ async function tabDashboard() {
     sel('status', 'Status', [['New', 'New'], ['Existing', 'Existing']]),
     sel('dept', 'Department', [['Science', 'Science'], ['Arts', 'Arts'], ['Commercial', 'Commercial']]),
     sel('scholar', 'Scholarship', [['YES', 'On scholarship'], ['NO', 'Not on scholarship']]),
+    sel('staffchild', 'Staff children', [['YES', 'Staff children'], ['NO', 'Not staff children']]),
     sel('joined', 'Parents', [['yes', 'In One House'], ['no', 'Not in One House yet']]));
   find.addEventListener('input', () => { DASH.q = find.value.trim(); draw(); });
   const match = r => {
     const q = DASH.q.toLowerCase();
     return (!DASH.cls.size || DASH.cls.has(r.class)) && (!DASH.gender || r.gender === DASH.gender) && (!DASH.status || r.status === DASH.status)
-      && (!DASH.dept || r.dept === DASH.dept) && (!DASH.scholar || (r.scholar || 'NO').toUpperCase() === DASH.scholar)
+      && (!DASH.dept || r.dept === DASH.dept) && (!DASH.scholar || (r.scholar || 'NO').toUpperCase() === DASH.scholar) && (!DASH.staffchild || (r.staff_child || 'NO').toUpperCase() === DASH.staffchild)
       && (!DASH.joined || (DASH.joined === 'yes') === !!r.joined)
       && (!q || [r.name, r.idn, r.sid, r.parent, r.gsm, r.other_gsm].some(x => (x || '').toLowerCase().includes(q)));
   };
   // 26 Dec 2026 (Imam): every card opens the list behind its number
-  const only = set => () => { DASH.cls.clear(); DASH.q = ''; find.value = ''; Object.assign(DASH, { gender: '', status: '', dept: '', scholar: '', joined: '' }, set);
+  const only = set => () => { DASH.cls.clear(); DASH.q = ''; find.value = ''; Object.assign(DASH, { gender: '', status: '', dept: '', scholar: '', staffchild: '', joined: '' }, set);
     filters.querySelectorAll('select').forEach((el, i) => { el.value = DASH[['gender', 'status', 'dept', 'scholar', 'joined'][i]]; }); draw(); table.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const card = (n, t, sub, tone, open) => h('button', { class: 'dash-card' + (tone ? ' ' + tone : ''), type: 'button', onclick: open || null, title: 'Show the list' }, h('b', {}, String(n)), h('span', {}, t), sub ? h('small', {}, sub) : null);
   const draw = () => {
@@ -1465,9 +1944,12 @@ async function tabDashboard() {
       card(famOut, 'Families not in One House yet', 'tap to see their pupils', null, only({ joined: 'no' })),
       card(tot.staff, 'Staff', tot.class_teachers + ' of ' + tot.classes + ' classes have a class teacher', null, () => go('classes')),
       card(rows.filter(r => (r.scholar || '').toUpperCase() === 'YES').length, 'On scholarship', null, null, only({ scholar: 'YES' })),
+      card(rows.filter(r => (r.staff_child || '').toUpperCase() === 'YES').length, 'Staff children', 'for the fee discount later', null, only({ staffchild: 'YES' })),
       card(rows.filter(r => r.status === 'New').length, 'New this session', null, null, only({ status: 'New' })),
       card(nWait, 'Waiting for approval', nWait ? 'tap to see them' : 'nothing waiting', nWait ? 'warn' : null, () => wait.scrollIntoView({ behavior: 'smooth' })),
-      card(cFree, 'Join cards unused', cUsed + ' used · ' + jcards.length + ' in all', null, () => go('cardsview')));
+      card(cFree, 'Join cards unused', cUsed + ' used · ' + jcards.length + ' in all', null, () => go('cardsview')),
+      attToday && S.house.addon_student_att ? card(attToday.pupils.filter(p => p.today === 'present').length, 'Pupils present today', attToday.pupils.filter(p => p.today === 'absent').length + ' absent · tap for the report', null, () => { ATT.view = 'pupils'; go('attreport'); }) : null,
+      attToday && S.house.addon_staff_att ? card(attToday.staff.filter(x => x.today?.in).length, 'Staff in today', attToday.staff.filter(x => x.today?.late).length + ' late', null, () => { ATT.view = 'staff'; go('attreport'); }) : null);
     const max = Math.max(1, ...classes.map(c => rows.filter(r => r.class === c.name).length));
     roster.replaceChildren(h('h3', {}, 'Classes'), ...classes.map(c => {
       const all = rows.filter(r => r.class === c.name), b = all.filter(r => r.gender === 'Male').length;
@@ -1478,7 +1960,7 @@ async function tabDashboard() {
     }), DASH.cls.size ? h('button', { class: 'link', onclick: () => { DASH.cls.clear(); draw(); } }, 'Show all classes') : null);
     const ch = [];
     for (const c of DASH.cls) ch.push([c, () => DASH.cls.delete(c)]);
-    for (const [k, t] of [['gender', 'Gender'], ['status', 'Status'], ['dept', 'Department'], ['scholar', 'Scholarship'], ['joined', 'Parents']]) if (DASH[k]) ch.push([t + ': ' + DASH[k], () => { DASH[k] = ''; }]);
+    for (const [k, t] of [['gender', 'Gender'], ['status', 'Status'], ['dept', 'Department'], ['scholar', 'Scholarship'], ['staffchild', 'Staff child'], ['joined', 'Parents']]) if (DASH[k]) ch.push([t + ': ' + DASH[k], () => { DASH[k] = ''; }]);
     if (DASH.q) ch.push(['"' + DASH.q + '"', () => { DASH.q = ''; find.value = ''; }]);
     chips.replaceChildren(...ch.map(([t, off]) => h('button', { class: 'dash-chip', onclick: () => { off(); draw(); filters.querySelectorAll('select').forEach((el, i) => { el.value = DASH[['gender', 'status', 'dept', 'scholar', 'joined'][i]]; }); } }, t + ' ✕')));
     count.textContent = list.length + ' of ' + rows.length + ' pupils';
@@ -1631,8 +2113,10 @@ async function studentDetail(r) {
     line('FullName', r.full_name, 'stu-name'), line('Identification Number', r.idn, 'stu-idn'), line('Current Class', r.class_name, 'stu-cls big'),
     line('Gender', s.Gender), line('Parent/Guardian', r.parent_name), line("Father's phone", r.parent_gsm), line("Mother's phone", r.other_gsm),
     line('Home Address', s['Home Address']), line('Date of birth', s.DateOfBirth), line('Student Status', s['Student Status']),
+    isAdmin() ? line('Scholarship and discount', [String(s['On Scholarship?'] || '').toUpperCase() === 'YES' ? 'On scholarship' : '', String(s['Staff Child?'] || '').toUpperCase() === 'YES' ? 'Staff child' : '', s['Discount Amount'] ? 'Discount ' + s['Discount Amount'] + (s['Discount Reason'] ? ' (' + s['Discount Reason'] + ')' : '') : ''].filter(Boolean).join(' · ')) : null,
     isAdmin() ? line('Added by', [whoName(s.oh_added_by), s.oh_updated_by ? 'changed by ' + whoName(s.oh_updated_by) : ''].filter(Boolean).join(' · ')) : null),
     acts, hold, r.pgid ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => parentDetail(r.pgid, () => studentDetail(r))) }, '👪 Family of ' + (r.parent_name || 'this pupil')) : null,
+    isAdmin() ? h('button', { class: 'btn ghost wide', onclick: () => feeFlagsForm(r, s) }, '🎓 Scholarship, discount, staff child') : null,
     h('button', { class: 'btn ghost wide', onclick: () => editStudentForm(r, s) }, '✏️ Edit')], () => go('students')));
 }
 const whoName = id => !id ? '' : id === S.me?.user_id ? 'you' : (S.members?.get?.(id)?.display_name || 'a school admin');
@@ -1829,7 +2313,8 @@ async function parentDetail(pgid, back) {
     acts, h('p', { class: 'banner b-info' }, joinLine + (per === 2 && p.joined === 1 && p.card_status === 'open' ? ' One more person (for example the mother) can join with the same card.' : '')),
     h('h3', {}, 'Children'), ...(p.children || []).map(c => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, c.name), h('span', { class: 'l' }, [c.class, c.sid].filter(Boolean).join(' · '))))),
     h('button', { class: 'btn ghost wide', onclick: () => addStudentForm(classes, p.pgid) }, '+ Add a child to this family'),
-    h('button', { class: 'btn ghost wide', onclick: () => parentForm(p, () => parentDetail(pgid, back)) }, '✏️ Edit parent')], back));
+    h('button', { class: 'btn ghost wide', onclick: () => parentForm(p, () => parentDetail(pgid, back)) }, '✏️ Edit parent'),
+    isAdmin() ? await staffFamilyCard(p, () => parentDetail(pgid, back)) : null], back));
 }
 function parentForm(p, back) {
   const f = { 'Parent Guadian FullName': h('input', { maxlength: '80', value: p?.full_name || '', placeholder: 'e.g. Malam Sani Bello' }), 'WhatsApp Number': h('input', { inputmode: 'tel', maxlength: '20', value: p?.gsm || '' }),
