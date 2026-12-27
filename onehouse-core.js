@@ -900,6 +900,11 @@ export const attMyChildren = h => rpcData('att_my_children', { h }).then(d => d 
 export const saAdminList = h => rpcData('sa_admin_list', { h });
 export const saSetAdmin = (h, u, on) => rpcOrFail('sa_set_admin', { h, p_user: u, p_on: on });
 export const saSetSubscription = (h, end) => rpcData('sa_set_subscription', { h, p_end: end });
+export const attGeoGet = h => rpcData('att_geo_get', { h });
+export const attGeoSet = (h, on, lat, lng, radius) => rpcData('att_geo_set', { h, p_on: on, p_lat: lat, p_lng: lng, p_radius: radius });
+export const attSelfieClock = (h, side, lat, lng, acc, photo) => rpcData('att_selfie_clock', { h, p_side: side, p_lat: lat, p_lng: lng, p_acc: acc, p_photo: photo });
+export const attStaffDays = (h, user, from, to) => rpcData('att_staff_days', { h, p_user: user || null, p_from: from || null, p_to: to || null }).then(d => d || []);
+export const attSelfies = (h, day) => rpcData('att_selfies', { h, p_day: day || null }).then(d => d || []);
 export const houseWebsite = h => rpcData('house_website', { h });
 export const saSetWebsite = (h, url) => rpcData('sa_set_website', { h, p_url: url });
 export const companyPayInfo = () => rpcData('company_pay_info', {});

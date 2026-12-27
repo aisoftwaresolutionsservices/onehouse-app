@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=115';
+import * as OH from './onehouse-core.js?v=116';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1499,12 +1499,18 @@ async function tabAttendance() {
   const part = S.attPart === 'staff' ? 'staff' : 'pupils';
   const body = [];
   if (part === 'staff') {
-    const me = await OH.attMyStaff(S.house.id).catch(() => null);
+    const [me, geo] = await Promise.all([OH.attMyStaff(S.house.id).catch(() => null), OH.attGeoGet(S.house.id).catch(() => null)]);
     const st = !me || !me.time_in ? (me?.status === 'excused' ? 'Excused today.' : me?.status === 'absent' ? 'Marked absent today.' : 'Not signed in yet today.')
       : 'In at ' + tmOf(me.time_in) + (me.late ? ' (late)' : ' (on time)') + (me.time_out ? ' · out at ' + tmOf(me.time_out) : '');
     body.push(h('div', { class: 'card' }, h('h3', {}, '🧑‍🏫 My attendance'), h('p', {}, st),
       h('p', { class: 'note' }, 'Late after ' + (me?.late_time || '08:00') + '. This month: ' + (me?.month_present || 0) + ' days in, ' + (me?.month_late || 0) + ' late. Scan in when you arrive and again when you leave.'),
-      h('button', { class: 'btn wide', onclick: () => { S.scanMode = 'staff'; go('attscan'); } }, '📷 Scan my staff ID card')));
+      h('button', { class: 'btn wide', onclick: () => { S.scanMode = 'staff'; go('attscan'); } }, '📷 Scan my staff ID card'),
+      geo?.on ? h('div', { class: 'acts' }, h('button', { class: 'btn', disabled: !!me?.time_in, onclick: () => selfieClock('in') }, '🤳 Clock in'),
+        h('button', { class: 'btn', disabled: !me?.time_in || !!me?.time_out, onclick: () => selfieClock('out') }, '🤳 Clock out')) : null,
+      geo?.on ? h('p', { class: 'note' }, 'Selfie clock-in works only within ' + geo.radius_m + ' m of the school. Your location is read once when you tap, never tracked.') : null));
+    body.push(h('button', { class: 'btn ghost wide', onclick: () => staffDaysScreen(null, 'My attendance') }, '🗓 My days: in, out and hours'));
+    if (isAdmin() && geo?.on) body.push(h('div', { class: 'card' }, h('h3', {}, '🤳 Selfie clock-ins today'),
+      h('button', { class: 'btn ghost wide', onclick: () => selfiesScreen() }, 'See today\'s selfies')));
   }
   if (part === 'pupils') {
     const classes = isAdmin() ? (await OH.rootsClasses(S.house.id)).map(c => c['Class Title']) : myClassNames();
@@ -1520,6 +1526,61 @@ async function tabAttendance() {
   return frame(part === 'staff' ? 'Staff attendance' : 'Student attendance', new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), body);
 }
 
+// 27 Dec 2026 (Imam): selfie + location clock-in for staff, beside the card scan. Location is read once at the tap.
+function hereNow() {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error('This phone cannot give a location.'));
+    navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => no(new Error(e.code === 1 ? 'Allow One House to use your location, then try again.' : 'Your phone could not find its location. Switch on Location and try again.')),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+async function selfieClock(side) {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false }); }
+  catch { return toast('Allow One House to use the camera, then try again.', true); }
+  const video = h('video', { autoplay: true, playsinline: true, muted: true, style: 'width:100%;max-width:360px;aspect-ratio:1;object-fit:cover;border-radius:50%;transform:scaleX(-1);display:block;margin:8px auto;background:#000' });
+  video.srcObject = stream;
+  const stop = () => stream.getTracks().forEach(t => t.stop());
+  const res = h('p', { class: 'note', style: 'text-align:center' }, 'Look at the camera, then tap the button. Your location is checked at the same moment.');
+  const snap = h('button', { class: 'btn wide' }, side === 'in' ? '📸 Take selfie and clock in' : '📸 Take selfie and clock out');
+  snap.onclick = () => busy(snap, async () => {
+    const cv = document.createElement('canvas'), side = Math.min(video.videoWidth, video.videoHeight) || 480, sz = 360;
+    cv.width = cv.height = sz;
+    cv.getContext('2d').drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, sz, sz);
+    let photo = cv.toDataURL('image/webp', 0.7); if (!photo.startsWith('data:image/webp')) photo = cv.toDataURL('image/jpeg', 0.7);
+    res.textContent = 'Checking your location…';
+    const c = await hereNow();
+    const r = await OH.attSelfieClock(S.house.id, side, c.latitude, c.longitude, c.accuracy, photo.split(',')[1]);
+    stop();
+    const msg = r.action === 'in' ? '✅ Clocked in at ' + tmOf(r.at) + (r.late ? ' (late, after ' + r.late_time + ')' : ' (on time)')
+      : '👋 Clocked out at ' + tmOf(r.at) + (r.time_in ? ' · ' + hrs((new Date(r.at) - new Date(r.time_in)) / 3600000) + ' at school today' : '');
+    toast(msg); go('attendance');
+  }).catch(() => {});
+  window.addEventListener('popstate', stop, { once: true });
+  show(...frame(side === 'in' ? 'Clock in' : 'Clock out', S.house.name, [video, res, snap], () => { stop(); go('attendance'); }));
+}
+const hrs = n => { const m = Math.round(n * 60); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
+async function staffDaysScreen(user, title) {
+  await busy(null, async () => {
+    const list = await OH.attStaffDays(S.house.id, user, null, null);
+    const tot = list.reduce((a, d) => a + (d.hours || 0), 0), n = list.filter(d => d.hours).length;
+    show(...frame(title || 'Attendance', 'Last 30 days', [h('p', { class: 'note' }, n ? n + ' full days, ' + hrs(tot) + ' in all, about ' + hrs(tot / n) + ' a day.' : 'No full day (in and out) yet in the last 30 days.'),
+      ...(list.length ? list.map(d => h('div', { class: 'row' }, h('span', { class: 'av', style: 'color:#fff;background:' + (d.in ? (d.late ? '#e08a00' : '#1fa855') : d.status === 'excused' ? '#5b34d6' : '#d0202a') }, d.in ? (d.how === 'selfie' ? '🤳' : '✓') : d.status === 'excused' ? 'E' : '✕'),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })),
+          h('span', { class: 'l' }, d.in ? 'In ' + tmOf(d.in) + (d.late ? ' (late)' : '') + ' · ' + (d.out ? 'out ' + tmOf(d.out) + ' · ' + hrs(d.hours) : 'not clocked out') + ' · ' + (d.how === 'selfie' ? 'selfie' : 'card')
+            : d.status === 'excused' ? 'Excused' + (d.reason ? ': ' + d.reason : '') : 'Absent'))))
+        : [h('p', { class: 'note' }, 'Nothing recorded yet.')])], () => user ? go('attreport') : go('attendance')));
+  });
+}
+async function selfiesScreen() {
+  await busy(null, async () => {
+    const list = await OH.attSelfies(S.house.id, null);
+    show(...frame('Selfie clock-ins', 'Today', [h('p', { class: 'note' }, 'Check that each face is the staff member. Distance is how far from the school\'s saved spot the phone said it was.'),
+      ...(list.length ? list.map(x => h('div', { class: 'row' }, h('img', { src: 'data:image/webp;base64,' + x.photo, style: 'width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none', alt: '' }),
+        h('span', { class: 'grow' }, h('span', { class: 'n' }, x.name), h('span', { class: 'l' }, (x.side === 'in' ? 'In at ' : 'Out at ') + tmOf(x.at) + ' · ' + x.dist_m + ' m from school'))))
+        : [h('p', { class: 'note' }, 'Nobody has clocked in with a selfie today.')])], () => go('attendance')));
+  });
+}
 async function registerScreen(cls, day) {
   await busy(null, async () => {
     const today = lagosDay(); day = day && day <= today ? day : today;
@@ -1794,7 +1855,7 @@ async function tabAttReport() {
       h('p', { class: 'note' }, 'Absent = a school day with no scan and no excuse. Tap a name to excuse an absence or change a day.'),
       ...rep.staff.map(s => h('button', { class: 'row pp-hit', onclick: () => staffDaySheet(s) }, h('span', { class: 'av', style: 'color:#fff;background:' + (s.today?.in ? (s.today.late ? '#e08a00' : '#1fa855') : s.today?.status === 'excused' ? '#5b34d6' : '#9aa3b2') }, s.today?.in ? '✓' : s.today?.status === 'excused' ? 'E' : '·'),
         h('span', { class: 'grow' }, h('span', { class: 'n' }, s.name), h('span', { class: 'l' }, (TAG[s.role] || s.role) + ' · in ' + s.present + ' · late ' + s.late + ' · absent ' + s.absent + ' · excused ' + s.excused
-          + (s.today?.in ? ' · today ' + tmOf(s.today.in) + (s.today.out ? '–' + tmOf(s.today.out) : '') : ''))))));
+          + (s.today?.in ? ' · today ' + tmOf(s.today.in) + (s.today.out ? '–' + tmOf(s.today.out) + ' (' + hrs((new Date(s.today.out) - new Date(s.today.in)) / 3600000) + ')' : '') : ''))))));
   }
   return frame('Attendance report', ATT.from + ' to ' + ATT.to, body, () => go('attendance'));
 }
@@ -1807,7 +1868,8 @@ function staffDaySheet(s) {
   show(...frame(s.name, 'Staff attendance', [h('p', { class: 'note' }, 'This period: in ' + s.present + ' days, late ' + s.late + ', absent without notice ' + s.absent + ', excused ' + s.excused + '.'),
     h('label', { class: 'fl' }, 'Day', day), h('label', { class: 'fl' }, 'Note (optional)', note),
     h('div', { class: 'acts' }, set('excused', 'Excused: sick', 'sick'), set('excused', 'Excused: permission', 'permission')), h('div', { class: 'acts' }, set('absent', 'Absent'), set('present', 'Present')),
-    h('p', { class: 'note' }, 'Excused days (sick or permission) are not taken off the salary, up to the number a month set in School settings. An absent day is counted as absence without notice.')], () => go('attreport')));
+    h('p', { class: 'note' }, 'Excused days (sick or permission) are not taken off the salary, up to the number a month set in School settings. An absent day is counted as absence without notice.'),
+    h('button', { class: 'btn ghost wide', onclick: () => staffDaysScreen(s.user, s.name) }, '🗓 Days: in, out and hours')], () => go('attreport')));
 }
 const LH_CSS = `.dp{background:#fff;color:#1f1640;font-family:Arial,Helvetica,sans-serif;padding:12mm 12mm 0;box-sizing:border-box;font-size:11px}
 .dp table{border-collapse:collapse;table-layout:fixed;width:100%}.dp .lh td{vertical-align:middle;padding:0}.dp .lh .c{text-align:center}
@@ -1872,6 +1934,18 @@ async function tabSchoolSettings() {
   }) }, 'Save settings');
   const body = [h('div', { class: 'card' }, h('h3', {}, '⏰ Staff attendance'), h('label', { class: 'fl' }, 'Late after', late),
     h('p', { class: 'note' }, 'A staff member who scans in after this time is counted late for that day.'))];
+  if (S.house.addon_staff_att) {
+    const geo = await OH.attGeoGet(S.house.id).catch(() => ({}));
+    const gOn = chk(geo.switch), rad = num(geo.radius_m || 100, 1000), where = h('p', { class: 'note' }, geo.spot_set ? 'School location saved (' + Number(geo.lat).toFixed(5) + ', ' + Number(geo.lng).toFixed(5) + ').' : 'No school location saved yet.');
+    const here = h('button', { class: 'btn ghost wide', onclick: () => busy(here, async () => {
+      if (!await ask('Save where you are standing now as the school\'s spot? Do this inside the school compound, for example at the gate or the staff room.', 'Save location', false)) return;
+      const c = await hereNow(); if (c.accuracy > 60) throw new Error('Your location is not clear enough (about ' + Math.round(c.accuracy) + ' m). Step outside and try again.');
+      const g = await OH.attGeoSet(S.house.id, null, c.latitude, c.longitude, null); where.textContent = 'School location saved (' + Number(g.lat).toFixed(5) + ', ' + Number(g.lng).toFixed(5) + ').'; toast('School location saved'); }) }, '📍 Save school location here');
+    const gSave = h('button', { class: 'btn ghost wide', onclick: () => busy(gSave, async () => { await OH.attGeoSet(S.house.id, gOn.checked, null, null, Math.round(+rad.value || 100)); toast(gOn.checked ? 'Selfie clock-in switched on' : 'Selfie clock-in switched off'); }) }, 'Save selfie clock-in');
+    body.push(h('div', { class: 'card' }, h('h3', {}, '🤳 Selfie clock-in'), h('label', { class: 'chk' }, gOn, ' Staff can clock in and out on their phone with a selfie, inside the school only'),
+      where, here, h('label', { class: 'fl' }, 'Circle around the school (metres)', rad),
+      h('p', { class: 'note' }, 'The card scan still works. A phone outside the circle is refused. Location is read only at the moment of clock-in, and the selfies are seen only by the school admins.'), gSave));
+  }
   if (s.payroll) body.push(h('div', { class: 'card' }, h('h3', {}, '💰 Payroll deductions'),
     h('label', { class: 'fl' }, 'For each late day, take off', lm), h('label', { class: 'fl' }, 'Fixed amount for a late day (₦)', la),
     h('label', { class: 'fl' }, 'For each absence without notice, take off', am), h('label', { class: 'fl' }, 'Fixed amount for an absent day (₦)', aa),
