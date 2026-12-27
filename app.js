@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=98';
+import * as OH from './onehouse-core.js?v=99';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1485,8 +1485,6 @@ async function tabAttendance() {
   }
   if (isAdmin()) body.push(h('div', { class: 'card' }, h('h3', {}, 'For the school admins'),
     h('button', { class: 'btn ghost wide', onclick: () => { ATT.view = part; go('attreport'); } }, part === 'staff' ? '📊 Staff attendance report and PDF' : '📊 Pupils\' attendance report and PDF'),
-    part === 'pupils' ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, idCardsChoose) }, '🪪 Print pupils\' ID cards') : null,
-    part === 'staff' ? h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(true, null)) }, '🪪 Print staff ID cards') : null,
     part === 'staff' ? h('button', { class: 'btn ghost wide', onclick: () => go('schoolsettings') }, '⚙️ Late time and excused days') : null));
   return frame(part === 'staff' ? 'Staff attendance' : 'Student attendance', new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), body);
 }
@@ -1599,9 +1597,10 @@ async function tabAttScan() {
 // Pupil and staff ID cards: 85.6 × 54 mm (bank-card size), 10 on an A4 page, with photo and QR.
 async function idCardsChoose() {
   const classes = (await OH.rootsClasses(S.house.id)).map(c => c['Class Title']);
-  show(...frame('Pupils\' ID cards', 'Choose a class', [h('p', { class: 'note' }, '10 cards on each A4 page, the size of a bank card. A pupil with no passport photo gets an empty photo box: add photos in the Students register first.'),
+  if (!S.cardMaster) throw new Error('ID cards are issued by AHLIY IMAM Software Solutions only.');
+  show(...frame('Pupils\' ID cards', 'Choose a class', [h('p', { class: 'note' }, '10 cards on each A4 page, the size of a bank card. A pupil with no passport photo gets an empty photo box: the school adds photos in the Students register.'),
     h('button', { class: 'btn wide', onclick: () => busy(null, () => idCardsPrint(false, null)) }, 'Whole school'),
-    ...classes.map(c => h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(false, c)) }, c))], () => go('attendance')));
+    ...classes.map(c => h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(false, c)) }, c))], () => go('superadmin')));
 }
 async function idCardsPrint(staff, cls) {
   const [list, tot] = await Promise.all([OH.attIdCards(S.house.id, cls, staff), OH.dashTotals(S.house.id).catch(() => ({}))]);
@@ -1963,6 +1962,8 @@ async function tabSuperAdmin() {
     h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
       others.length ? h('div', { class: 'acts', style: 'justify-content:flex-start' }, ...others.map(x => h('button', { class: 'btn ghost', onclick: () => { sessionStorage.setItem('oh-go', 'superadmin'); opening(); openHouse(x.id); } }, 'Switch to ' + x.name))) : null),
     h('button', { class: 'btn wide', onclick: () => go('joincards') }, '🎫 Join cards: make, print, reprint'),
+    h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, with photo and QR for attendance scanning. The school admins can scan and take registers but can\'t print ID cards.'),
+      h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
     reqCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
