@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=120';
+import * as OH from './onehouse-core.js?v=121';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1753,7 +1753,7 @@ async function idCardsMake(staff, cls, list, tot) {
   const crest = logo ? `<img class="ac-lg" src="${escH(logo)}" crossorigin="anonymous">` : '';
   const wm = logo ? `<img class="ac-wm" src="${escH(logo)}" crossorigin="anonymous">` : '';
   const chip = '<span class="ac-chip"><i></i><i></i><i></i></span><span class="ac-nfc">)))</span>';
-  const photo = r => `<div class="ac-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>`;
+  const photo = r => `<div class="ac-ph">${r.photo ? `<img src="data:${r.photo.startsWith('/9j/') ? 'image/jpeg' : 'image/webp'};base64,${r.photo}">` : '<span>PHOTO</span>'}</div>`;
   const num = r => escH(String(r.idn || '').toUpperCase().replace(/[\/_-]+/g, ' '));
   const card = r => `<div class="ic ac" data-idn="${escH(r.idn || r.name)}">${wm}<div class="ac-hd">${crest}<div class="ac-sn"><b>${SN}</b><small>${MO}</small></div></div>
 <div class="ac-mid"><div class="ac-l"><div class="ac-kind">STUDENT ID CARD<small>${escH(r.line1 || '')}</small></div><div class="ac-cr">${chip}</div>
