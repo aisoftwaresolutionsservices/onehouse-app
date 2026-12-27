@@ -916,6 +916,7 @@ export const asgList = h => rpcData('asg_list', { h }).then(d => d || []);
 export const asgAdd = (h, cls, subject, title, details, due) => rpcData('asg_add', { h, p_class: cls, p_subject: subject, p_title: title, p_details: details, p_due: due });
 export const asgDelete = (h, id) => rpcOrFail('asg_delete', { h, p_id: id });
 export const asgMark = (h, id, child, done) => rpcOrFail('asg_mark', { h, p_id: id, p_child: child, p_done: done });
+export const asgRemindNow = h => rpcData('asg_remind_now', { h });
 export const asgPupils = (h, id) => rpcData('asg_pupils', { h, p_id: id }).then(d => d || []);
 export const saSetCardPrice = (h, p) => rpcData('sa_set_card_price', { h, p });   // join card e-Learning PIN price, per school
 export const companyPayInfo = () => rpcData('company_pay_info', {});

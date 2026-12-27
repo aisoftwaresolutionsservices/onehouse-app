@@ -2,7 +2,22 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=133';
+import * as OH from './onehouse-core.js?v=134';
+import { HA, HA_PRE } from './i18n-ha.js?v=134';
+
+// 27 Dec 2026 (Imam): English | Hausa for the app's own words, chosen on each phone (English first).
+// What people type is never translated: message bodies and chat previews are put on the screen as they are.
+const LANG = localStorage.getItem('onehouse-lang') === 'ha' ? 'ha' : 'en';
+const HA_PRE_LONG = [...HA_PRE].sort((x, y) => y[0].length - x[0].length);
+function tr(s) {
+  if (LANG !== 'ha' || !s) return s;
+  if (Object.hasOwn(HA, s)) return HA[s];
+  for (const [en, ha] of HA_PRE_LONG) if (s.length > en.length && s.startsWith(en)) return ha + s.slice(en.length);
+  return s;
+}
+const raw = s => document.createTextNode(s == null ? '' : String(s));   // text that must stay exactly as typed
+function setLang(l) { localStorage.setItem('onehouse-lang', l); location.reload(); }
+if (LANG === 'ha') document.documentElement.lang = 'ha';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -12,7 +27,7 @@ function h(tag, attrs = {}, ...kids) {                       // build an element
     if (v == null || v === false) continue;
     if (k === 'class') e.className = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v === true ? '' : v);
+    else e.setAttribute(k, v === true ? '' : (k === 'placeholder' || k === 'aria-label' || k === 'title') ? tr(String(v)) : v);
   }
   put(e, kids);
   return e;
@@ -38,7 +53,8 @@ function icon(name) {                                           // <svg> with on
   svg.append(path); return svg;
 }
 function put(e, kids, replace = false) {                     // add children, skipping empty ones
-  const list = kids.flat(Infinity).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : document.createTextNode(String(k)));
+  const keep = e.classList?.contains('body');                     // a message body stays as it was typed
+  const list = kids.flat(Infinity).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : document.createTextNode(keep ? String(k) : tr(String(k))));
   if (replace) e.replaceChildren(...list); else e.append(...list);
 }
 const ROLE = { owner: 'Principal', admin: 'Admin', bursar: 'Bursar', teacher: 'Teacher', parent: 'Parent', member: 'Member' };
@@ -521,6 +537,7 @@ function screenSignIn(errorText) {
     OH.cardDsn() ? h('p', { class: 'banner b-info' }, 'Join card ' + OH.cardDsn() + '. Sign in with your Gmail, then type the PIN from your card.')
       : OH.inviteCode() ? h('p', { class: 'banner b-info' }, 'Your personal invite is ready. Sign in with your Gmail, then tap Join. No waiting.') : joinLine(),
     btn,
+    h('button', { class: 'link', onclick: () => setLang(LANG === 'ha' ? 'en' : 'ha') }, raw(LANG === 'ha' ? '🌐 English' : '🌐 Hausa')),
     installButton(),
     h('p', { class: 'note' }, OH.joinCode() || OH.inviteCode() || OH.cardDsn() ? 'Sign in with your own Gmail. One House keeps no phone numbers.'
                                            : 'Use the exact Gmail your school invited. One House keeps no phone numbers.'), fromBrand());
@@ -1362,6 +1379,7 @@ function openMenu() {
     ...(isAdmin() && (attOn() || H.addon_payroll) ? [['⚙️', 'School settings (attendance, payroll)', () => go('schoolsettings')]] : []),
     ...(isAdmin() ? [['🎬', 'Video channels', () => go('videochannels')], ['🔐', 'Security', () => go('security')], ['📅', 'Plan', () => go('plan')]] : []),
     ...(safeHttps(H.portal_url) ? [['🌐', 'School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(H.portal_url), '_blank', 'noopener,noreferrer')]] : []),
+    ['🌐', LANG === 'ha' ? raw('English') : raw('Hausa'), () => setLang(LANG === 'ha' ? 'en' : 'ha')],
     ['📲', 'Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['⚙️', 'Settings', () => go('me')],
     ['🚪', 'Sign out', async () => { if (!await ask('Sign out of One House on this phone? Alerts stop on this phone. The app lock is switched off too.', 'Sign out')) return; await signOutHere(); }]];
@@ -1511,6 +1529,10 @@ async function tabAssignments() {
   const body = [];
   if (isStaff()) {
     body.push(h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, assignmentForm) }, '➕ New assignment'));
+    // 27 Dec 2026 (Imam): at 4 PM each day, parents of pupils who have not finished an assignment due tomorrow get a reminder
+    body.push(h('p', { class: 'note' }, tr('At 4 PM the day before an assignment is due, parents of pupils who have not marked it done get a reminder from the teacher who posted it.')));
+    if (isAdmin()) body.push(h('button', { class: 'btn ghost wide', onclick: e => busy(e.currentTarget, async () => {
+      const n = await OH.asgRemindNow(S.house.id); toast(n ? n + (n === 1 ? ' reminder sent' : ' reminders sent') : 'Nothing to send: no parent is waiting for a reminder for tomorrow'); }) }, '🔔 Send tomorrow\'s reminders now'));
     if (!list.length) body.push(h('p', { class: 'note' }, 'No assignments yet. Post one, and parents of that class see it with its due date.'));
     for (const a of list) {
       const del = (a.mine || isAdmin()) ? h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, async () => {
@@ -2815,9 +2837,9 @@ function whenLabel(iso) {
 const KIND_TEXT = { photo: '📷 Photo', file: '📄 File', voice: '🎤 Voice note', payment_notice: '💳 Official payment notice' };
 function previewText(c) {
   const m = S.previews?.[c.id];
-  if (!m) return c.kind === 'direct' ? 'Tap to start chatting' : c.admins_only ? 'Only admins post here' : 'Group chat';
-  const text = m.deleted ? '🚫 This message was deleted' : (KIND_TEXT[m.kind] || (m.body || '').replace(/\s+/g, ' '));
-  if (m.sender_id === S.me.user_id) return 'You: ' + text;
+  if (!m) return tr(c.kind === 'direct' ? 'Tap to start chatting' : c.admins_only ? 'Only admins post here' : 'Group chat');
+  const text = m.deleted ? tr('🚫 This message was deleted') : KIND_TEXT[m.kind] ? tr(KIND_TEXT[m.kind]) : (m.body || '').replace(/\s+/g, ' ');
+  if (m.sender_id === S.me.user_id) return tr('You: ') + text;
   if (c.kind === 'direct') return text;
   const who = S.members.get(m.sender_id)?.display_name;
   return (who ? who.split(' ')[0] + ': ' : '') + text;
@@ -2833,7 +2855,7 @@ function chatRow(c) {
     h('span', { class: 'cmain' },
       h('span', { class: 'ctop' }, h('span', { class: 'cn' }, chatName(c)), ann ? h('span', { class: 'tag t-off' }, 'Official') : other ? roleTag(other.role) : null,
         h('span', { class: 'sp' }), h('span', { class: 'ct' + (n ? ' new' : '') }, whenLabel(m?.created_at))),
-      h('span', { class: 'cbot' }, m && !m.deleted && m.sender_id === S.me.user_id && S.listTicks?.[c.id] ? tickSpan({}, S.listTicks[c.id]) : null, h('span', { class: 'cp' }, previewText(c)),
+      h('span', { class: 'cbot' }, m && !m.deleted && m.sender_id === S.me.user_id && S.listTicks?.[c.id] ? tickSpan({}, S.listTicks[c.id]) : null, h('span', { class: 'cp' }, raw(previewText(c))),
         ann ? h('span', { class: 'pin', 'aria-label': 'Pinned', title: 'Pinned' }, icon('pin')) : null,
         n ? h('span', { class: 'ub', 'aria-label': n + ' unread' }, n > 99 ? '99+' : n) : null)));
 }
@@ -4137,7 +4159,10 @@ async function tabMe() {
       btn], true);
   };
   drawAlerts();
-  return frame('Settings', S.me.display_name, [
+  const langCard = h('div', { class: 'card' }, h('h3', {}, '🌐 Language'), h('div', { class: 'acts seg' },
+    h('button', { class: 'btn' + (LANG === 'en' ? '' : ' ghost'), 'aria-pressed': String(LANG === 'en'), onclick: () => LANG !== 'en' && setLang('en') }, raw('English')),
+    h('button', { class: 'btn' + (LANG === 'ha' ? '' : ' ghost'), 'aria-pressed': String(LANG === 'ha'), onclick: () => LANG !== 'ha' && setLang('ha') }, raw('Hausa'))));
+  return frame('Settings', S.me.display_name, [langCard,
     h('div', { class: 'card center-row' }, photo, h('div', {}, h('div', { class: 'n' }, S.me.display_name), h('div', { class: 'l' }, ROLE[S.me.role] + (S.me.title ? ' · ' + S.me.title : '')))),
     h('div', { class: 'acts' }, h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); selfie.click(); } }, '📷 Take selfie'),
       h('button', { class: 'btn ghost', onclick: () => { awayOnPurpose(); pick.click(); } }, S.me.photo_path ? 'Change from gallery' : 'Choose from gallery'), selfie, pick),
