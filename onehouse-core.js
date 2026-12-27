@@ -905,6 +905,7 @@ export const attGeoSet = (h, on, lat, lng, radius) => rpcData('att_geo_set', { h
 export const attSelfieClock = (h, side, lat, lng, acc, photo) => rpcData('att_selfie_clock', { h, p_side: side, p_lat: lat, p_lng: lng, p_acc: acc, p_photo: photo });
 export const attStaffDays = (h, user, from, to) => rpcData('att_staff_days', { h, p_user: user || null, p_from: from || null, p_to: to || null }).then(d => d || []);
 export const attGeoDistance = (h, lat, lng) => rpcData('att_geo_distance', { h, p_lat: lat, p_lng: lng });
+export const attPeriodSet = (h, open, close) => rpcData('att_period_set', { h, p_open: open, p_close: close });
 export const attSelfies = (h, day) => rpcData('att_selfies', { h, p_day: day || null }).then(d => d || []);
 export const houseWebsite = h => rpcData('house_website', { h });
 export const saSetWebsite = (h, url) => rpcData('sa_set_website', { h, p_url: url });

@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=117';
+import * as OH from './onehouse-core.js?v=118';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1941,9 +1941,12 @@ async function tabSchoolSettings() {
       if (!await ask('Save where you are standing now as the school\'s spot? Do this inside the school compound, for example at the gate or the staff room.', 'Save location', false)) return;
       const c = await hereNow(); if (c.accuracy > 60) throw new Error('Your location is not clear enough (about ' + Math.round(c.accuracy) + ' m). Step outside and try again.');
       const g = await OH.attGeoSet(S.house.id, null, c.latitude, c.longitude, null); where.textContent = 'School location saved (' + Number(g.lat).toFixed(5) + ', ' + Number(g.lng).toFixed(5) + ').'; toast('School location saved'); }) }, '📍 Save school location here');
-    const gSave = h('button', { class: 'btn ghost wide', onclick: () => busy(gSave, async () => { await OH.attGeoSet(S.house.id, gOn.checked, null, null, Math.round(+rad.value || 100)); toast(gOn.checked ? 'Selfie clock-in switched on' : 'Selfie clock-in switched off'); }) }, 'Save selfie clock-in');
+    const opn = h('input', { type: 'time', value: geo.open || '06:00' }), cls2 = h('input', { type: 'time', value: geo.close || '17:00' });
+    const gSave = h('button', { class: 'btn ghost wide', onclick: () => busy(gSave, async () => { await OH.attPeriodSet(S.house.id, opn.value || '06:00', cls2.value || '17:00'); await OH.attGeoSet(S.house.id, gOn.checked, null, null, Math.round(+rad.value || 100)); toast(gOn.checked ? 'Selfie clock-in switched on' : 'Selfie clock-in switched off'); }) }, 'Save selfie clock-in');
     body.push(h('div', { class: 'card' }, h('h3', {}, '🤳 Selfie clock-in'), h('label', { class: 'chk' }, gOn, ' Staff can clock in and out on their phone with a selfie, inside the school only'),
       where, here, h('label', { class: 'fl' }, 'Circle around the school (metres)', rad),
+      h('label', { class: 'fl' }, 'Attendance period opens at', opn), h('label', { class: 'fl' }, 'and closes at', cls2),
+      h('p', { class: 'note' }, 'Staff see the clock-in bar only in this period, and only near the school. Outside it, the bar goes away by itself and clock-in is refused.'),
       h('p', { class: 'note' }, 'The card scan still works. A phone outside the circle is refused. Location is read only at the moment of clock-in, and the selfies are seen only by the school admins.'), gSave));
   }
   if (s.payroll) body.push(h('div', { class: 'card' }, h('h3', {}, '💰 Payroll deductions'),
@@ -2772,14 +2775,20 @@ async function tabCalls() {
 async function staffClockBar() {
   if (!isStaff() || !S.house.addon_staff_att) return null;
   const geo = await OH.attGeoGet(S.house.id).catch(() => null);
-  if (!geo?.on) return null;
+  if (!geo?.on || !geo.in_window) return null;                    // outside the school's attendance period the bar goes away by itself
   const me = await OH.attMyStaff(S.house.id).catch(() => null);
+  // Show it only near school: the location is read once when the chats screen opens in the attendance period (kept 2 minutes)
+  let near = S.nearSchool && Date.now() - S.nearSchool.at < 120000 ? S.nearSchool : null;
+  if (!near) { try { const c = await Promise.race([hereNow(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 8000))]); const d = await OH.attGeoDistance(S.house.id, c.latitude, c.longitude);
+    near = S.nearSchool = { at: Date.now(), ...d }; } catch { near = null; } }
+  if (near && !near.inside && !(me?.time_in && !me?.time_out)) return null;   // away from school: no bar (but a clocked-in teacher still sees Clock out)
   const done = me?.time_in && me?.time_out, side = me?.time_in ? 'out' : 'in';
-  const line = h('span', { class: 'l' }, done ? 'In ' + tmOf(me.time_in) + ' · out ' + tmOf(me.time_out) + ' · ' + hrs((new Date(me.time_out) - new Date(me.time_in)) / 3600000)
-    : me?.time_in ? 'In at ' + tmOf(me.time_in) + (me.late ? ' (late)' : '') + '. Clock out when you leave.' : 'Not clocked in yet today.');
+  const where = near ? (near.inside ? ' · ' + near.dist_m + ' m from school' : ' · ' + near.dist_m + ' m away') : '';
+  const line = h('span', { class: 'l' }, (done ? 'In ' + tmOf(me.time_in) + ' · out ' + tmOf(me.time_out) + ' · ' + hrs((new Date(me.time_out) - new Date(me.time_in)) / 3600000)
+    : me?.time_in ? 'In at ' + tmOf(me.time_in) + (me.late ? ' (late)' : '') + '. Clock out when you leave.' : 'Not clocked in yet today.') + where);
   const act = h('button', { class: 'btn', disabled: !!done, onclick: e => { e.stopPropagation(); selfieClock(side); } }, side === 'in' ? 'Clock in' : 'Clock out');
   const chk = h('button', { class: 'link', onclick: e => busy(e.currentTarget, async () => {
-    const c = await hereNow(), d = await OH.attGeoDistance(S.house.id, c.latitude, c.longitude);
+    const c = await hereNow(), d = await OH.attGeoDistance(S.house.id, c.latitude, c.longitude); S.nearSchool = { at: Date.now(), ...d };
     line.textContent = (d.inside ? '✅ You are about ' + d.dist_m + ' m from school, inside the ' + d.radius_m + ' m circle.' : '⛔ You are about ' + d.dist_m + ' m from school. Clock-in works within ' + d.radius_m + ' m.');
   }) }, '📍 Check distance');
   return h('div', { class: 'card', style: 'margin:8px;display:flex;align-items:center;gap:10px' }, h('span', { style: 'font-size:26px' }, done ? '✅' : '🤳'),
