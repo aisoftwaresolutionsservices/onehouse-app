@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=106';
+import * as OH from './onehouse-core.js?v=107';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1988,6 +1988,7 @@ async function tabSuperAdmin() {
   if (!S.cardMaster) throw new Error('The super-admin page is only for the AHLIY IMAM Software Solutions company Gmail.');
   S.house.sub_ends_at = (await OH.subscription(S.house.id).catch(() => ({}))).sub_ends_at || S.house.sub_ends_at;
   const reqCard = await addonRequestsCard();
+  const payCard = await companyPayCard();
   const others = (S.houses || []).filter(x => x.id !== S.house.id);
   return frame('Super-admin', 'AHLIY IMAM Software Solutions', [
     h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
@@ -1996,7 +1997,7 @@ async function tabSuperAdmin() {
     h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, schoolAdminsScreen) }, '👔 School admins: give or remove access'),
     h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, with photo and QR for attendance scanning. The school admins can scan and take registers but can\'t print ID cards.'),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
-    reqCard, subscriptionCard(), peoplePerCardCard(), ptaAddonCard(), addonsCard(),
+    reqCard, subscriptionCard(), payCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
     h('button', { class: 'btn ghost wide', onclick: () => go('members') }, '👥 Manage members and approvals'),
@@ -3723,12 +3724,28 @@ async function tabPlan() {
     box.classList.toggle('low', left < 7 * 864e5);
   };
   tick(); tick.id = setInterval(tick, 1000);
-  return frame('Plan', S.house.name, [box, h('div', { class: 'card' },
-    h('div', { class: 'big' }, s.plan), h('p', {}, 'State: ' + word),
-    h('p', {}, 'Seats: ' + s.seats + (s.seats_left != null ? ' · free now: ' + s.seats_left : ''))),
-    h('p', { class: 'note' }, 'To renew or add seats, contact AHLIY IMAM Software Solutions. Renewal is done by them only.')]);
+  // 27 Dec 2026 (Imam): a renewal notice for the school instead of plan and seats; empty details are left out
+  const cp = await OH.companyPayInfo().catch(() => ({})) || {};
+  const endTxt = end ? end.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const line = (k, v, cls) => v ? h('div', { class: 'rn-l' }, h('small', {}, k), h('b', { class: cls || '' }, v)) : null;
+  const notice = h('div', { class: 'card rn' }, h('h3', {}, '📢 Renewal notice'),
+    h('p', {}, (endTxt ? 'Your One House subscription ends on ' + endTxt + '. ' : '') + 'To renew, pay AHLIY IMAM Software Solutions and send us a message.'),
+    cp.account_no ? h('div', { class: 'rn-bank' }, h('span', { class: 'rn-bn' }, cp.bank_name || 'Bank'), line('Account name', cp.account_name), line('Account number', cp.account_no, 'mono')) : null,
+    line('Call or WhatsApp', cp.phone),
+    h('p', { class: 'note' }, 'Pay only to this account. AHLIY IMAM Software Solutions never asks for payment to any other account.'));
+  return frame('Plan', S.house.name, [box, notice]);
 }
 // Super admin sets the subscription end (date and time, Nigeria time)
+// Company phone and bank details (super admin only), shown in the renewal notice and the reminders
+async function companyPayCard() {
+  const cp = await OH.companyPayInfo().catch(() => ({})) || {};
+  const f = { bank_name: h('input', { maxlength: '40', value: cp.bank_name || 'Moniepoint' }), account_name: h('input', { maxlength: '80', value: cp.account_name || '', placeholder: 'As on the account' }),
+    account_no: h('input', { maxlength: '10', inputmode: 'numeric', value: cp.account_no || '', placeholder: '10 digits' }), phone: h('input', { maxlength: '20', inputmode: 'tel', value: cp.phone || '', placeholder: 'e.g. +234...' }) };
+  const b = h('button', { class: 'btn', onclick: () => busy(b, async () => { await OH.saSetCompanyPay(Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()]))); toast('Company payment details saved'); }) }, 'Save');
+  return h('div', { class: 'card' }, h('h3', {}, '🏦 AHLIY IMAM payment details'), h('label', { class: 'fl' }, 'Bank', f.bank_name), h('label', { class: 'fl' }, 'Account name', f.account_name),
+    h('label', { class: 'fl' }, 'Account number', f.account_no), h('label', { class: 'fl' }, 'Phone (call or WhatsApp)', f.phone),
+    h('p', { class: 'note' }, 'Every school\'s Plan notice and the 14, 7 and 3-day reminders show these. Empty lines are left out. Only you can change them.'), b);
+}
 function subscriptionCard() {
   const cur = S.house.sub_ends_at ? new Date(S.house.sub_ends_at) : null;
   const val = cur ? new Date(cur.getTime() + 3600e3).toISOString().slice(0, 16) : '';
