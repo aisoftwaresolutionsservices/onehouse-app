@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=101';
+import * as OH from './onehouse-core.js?v=102';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1394,8 +1394,14 @@ function lockedAddon(k) {
     toast(r === 'already' ? 'You already asked. AHLIY IMAM Software Solutions will switch it on for you.' : 'Request sent to AHLIY IMAM Software Solutions.');
     b.disabled = true; b.textContent = 'Asked';
   }) }, 'Ask to switch on');
+  // The super admin (company Gmail) switches it on right here instead of asking
+  const now = S.cardMaster ? h('button', { class: 'btn wide', onclick: () => busy(now, async () => {
+    if (k === 'pta') await OH.setPtaFeature(S.house.id, true); else await OH.setAddon(S.house.id, k, true);
+    S.house[{ student_att: 'addon_student_att', staff_att: 'addon_staff_att', payroll: 'addon_payroll', pta: 'pta_forum' }[k]] = true;
+    toast(t + ' switched on for ' + S.house.name); setTimeout(() => location.reload(), 700);
+  }) }, '✅ Switch on now (super admin)') : null;
   show(...frame('🔒 ' + t, 'One House Pro add-on, not switched on', [h('div', { class: 'card' }, h('p', {}, what),
-    h('p', { class: 'note' }, 'This add-on is part of One House Pro. Only AHLIY IMAM Software Solutions switches it on. Your request goes to them inside One House.')), b], () => go('chats')));
+    h('p', { class: 'note' }, 'This add-on is part of One House Pro. Only AHLIY IMAM Software Solutions switches it on. Your request goes to them inside One House.')), now || b], () => go('chats')));
 }
 async function addonRequestsCard() {
   const list = await OH.addonRequestsOpen().catch(() => []);
