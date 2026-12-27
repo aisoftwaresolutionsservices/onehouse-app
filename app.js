@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=92';
+import * as OH from './onehouse-core.js?v=93';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1415,9 +1415,15 @@ async function tabAttendance() {
   return frame('Attendance', new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), body);
 }
 
-async function registerScreen(cls) {
+async function registerScreen(cls, day) {
   await busy(null, async () => {
-    const list = await OH.attClassList(S.house.id, cls);
+    const today = lagosDay(); day = day && day <= today ? day : today;
+    const list = await OH.attClassList(S.house.id, cls, day);
+    // Date (27 Dec 2026, Imam): opens on today; an admin can pick an earlier day to mark or correct. Parents hear only about today.
+    const dateIn = h('input', { type: 'date', value: day, max: today, 'aria-label': 'Register date' });
+    if (!isAdmin()) dateIn.disabled = true;
+    dateIn.addEventListener('change', () => { if (dateIn.value && dateIn.value !== day) registerScreen(cls, dateIn.value); });
+    const dayText = new Date(day + 'T12:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const mark = new Map(list.filter(r => r.status).map(r => [r.sid, r.status === 'present']));
     const box = h('div', {}), count = h('p', { class: 'note' });
     const typed = h('input', { class: 'find inline', placeholder: 'Type a Student ID and press Enter to mark present', 'aria-label': 'Student ID' });
@@ -1438,12 +1444,15 @@ async function registerScreen(cls) {
       if (!items.length) throw new Error('Mark at least one pupil first.');
       const left = list.length - items.length;
       if (left && !await ask(left + (left === 1 ? ' pupil is' : ' pupils are') + ' not marked yet. Save the others now?', 'Save', false)) return;
-      const r = await OH.attMark(S.house.id, cls, items, 'tick');
+      if (day !== today && !await ask('Save the register for ' + dayText + '? Parents are not sent messages for an earlier day.', 'Save', false)) return;
+      const r = await OH.attMark(S.house.id, cls, items, 'tick', day);
       toast('Saved: ' + r.present + ' present, ' + r.absent + ' absent.' + (r.messages ? ' ' + r.messages + (r.messages === 1 ? ' parent' : ' parents') + ' told.' : ''));
       go('attendance');
     }) }, 'Save register');
     draw();
-    show(...frame('Register: ' + cls, new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), [count, h('div', { class: 'acts' }, all, save), typed, box], () => go('attendance')));
+    show(...frame('Register: ' + cls, dayText, [h('label', { class: 'fl' }, 'Date', dateIn),
+      h('p', { class: 'note' }, day === today ? 'Today\'s register. Parents get a message when you save.' + (isAdmin() ? ' To mark or correct an earlier day, change the date.' : ' Only the school admins can change an earlier day.') : 'Earlier day: ' + dayText + '. Saving corrects that day; parents are not sent messages.'),
+      count, h('div', { class: 'acts' }, all, save), typed, box], () => go('attendance')));
   });
 }
 

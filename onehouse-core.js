@@ -875,8 +875,8 @@ export const rootsDecideMove = (id, approve) => rpcData('roots_decide_move', { p
 export const rootsAddClass = (h, p, master) => rpcData('roots_add_class', { h, p, p_master: master || null });
 // Attendance and payroll add-ons (27 Dec 2026, Imam)
 export const setAddon = (h, k, on) => rpcOrFail('set_addon', { h, p_key: k, on_off: on });
-export const attClassList = (h, c) => rpcData('att_class_list', { h, p_class: c, p_day: null }).then(d => d || []);
-export const attMark = (h, c, items, how) => rpcData('att_mark', { h, p_class: c, p_items: items, p_how: how, p_day: null });
+export const attClassList = (h, c, day) => rpcData('att_class_list', { h, p_class: c, p_day: day || null }).then(d => d || []);
+export const attMark = (h, c, items, how, day) => rpcData('att_mark', { h, p_class: c, p_items: items, p_how: how, p_day: day || null });
 export const attScan = (h, code) => rpcData('att_scan', { h, p_code: code });
 export const attMyStaff = h => rpcData('att_my_staff', { h });
 export const attReport = (h, f, t) => rpcData('att_report', { h, p_from: f, p_to: t });
