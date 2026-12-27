@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=118';
+import * as OH from './onehouse-core.js?v=119';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1640,24 +1640,30 @@ async function tabAttScan() {
   const me = { live: true, last: '', lastAt: 0, busy: false, face: staff ? 'user' : 'environment' };
   SCAN = me;
   const video = h('video', { class: 'scan-v', playsinline: '', muted: '', autoplay: '' });
+  // 27 Dec 2026 (Imam): the camera shows it is scanning (frame, moving line, label), flashes green with a beep when it reads a card,
+  // pauses so the same card is not read again and again, and shows one big result. One in and one out a day (the server refuses more).
+  const label = h('div', { class: 'scan-lab' }, 'Scanning… hold the card inside the box');
+  const wrapV = h('div', { class: 'scan-wrap' }, video, h('div', { class: 'scan-box' }, h('i'), h('i'), h('i'), h('i'), h('div', { class: 'scan-line' })), label);
   const res = h('div', { class: 'scan-res' }, staff ? 'Hold your staff ID card in front of the camera.' : 'Hold a pupil\'s ID card in front of the camera.');
   const log = h('div', { class: 'scan-log' });
   const typed = h('input', { class: 'find inline', placeholder: staff ? 'Or type your Staff ID and press Enter' : 'Or type a Student ID and press Enter', 'aria-label': 'Type an ID' });
+  const beep = ok => { try { const A = me.ac ||= new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain();
+    o.frequency.value = ok ? 1250 : 380; g.gain.value = 0.18; o.connect(g); g.connect(A.destination); o.start(); o.stop(A.currentTime + (ok ? 0.15 : 0.35)); } catch { /* no sound */ } };
+  const show2 = (cls, big, small) => { res.className = 'scan-res big ' + cls; res.replaceChildren(h('b', {}, big), small ? h('small', {}, small) : ''); };
   const handle = async code => {
-    if (me.busy || (code === me.last && Date.now() - me.lastAt < 6000)) return;
+    if (me.busy || (code === me.last && Date.now() - me.lastAt < 30000)) return;        // the same card is ignored for 30 seconds
     me.busy = true; me.last = code; me.lastAt = Date.now();
+    wrapV.classList.add('hit'); label.textContent = 'Card read ✓'; navigator.vibrate?.(120); beep(true);
     try {
       const r = await OH.attScan(S.house.id, code);
-      const who = r.name + (r.class ? ' (' + r.class + ')' : '');
-      const txt = r.action === 'again' ? '↺ ' + who + ' was scanned a moment ago'
-        : r.kind === 'pupil' ? (r.action === 'in' ? '🟢 ' + who + ' arrived' : '🏠 ' + who + ' left')
-        : r.action === 'in' ? (r.late ? '🟠 ' + who + ': in, late (after ' + r.late_time + ')' : '🟢 ' + who + ': in, on time') : '🏠 ' + who + ': out';
-      res.className = 'scan-res ' + (r.action === 'again' ? 'again' : r.late && r.action === 'in' ? 'late' : 'ok');
-      res.textContent = txt + ' · ' + tmOf(r.at) + (r.told ? ' · parent told' : '');
-      log.prepend(h('div', { class: 'l' }, res.textContent));
-      navigator.vibrate?.(80);
-    } catch (e) { res.className = 'scan-res bad'; res.textContent = e.message; navigator.vibrate?.([60, 60, 60]); }
-    finally { setTimeout(() => { me.busy = false; }, 1500); }
+      const who = r.name + (r.class ? ' · ' + r.class : ''), tin = r.time_in ? tmOf(r.time_in) : '', tout = r.time_out ? tmOf(r.time_out) : '';
+      if (r.action === 'again') { show2('again', '🟡 ' + who, r.time_out ? 'Already done today: in at ' + tin + ', out at ' + tout + '. Nothing saved.'
+          : 'Already ' + (r.kind === 'pupil' ? 'arrived' : 'clocked in') + ' at ' + tin + '. Scan again after 10 minutes to ' + (r.kind === 'pupil' ? 'mark leaving' : 'clock out') + '. Nothing saved.'); beep(false); }
+      else if (r.action === 'in') show2(r.late ? 'late' : 'ok', (r.late ? '🟠 ' : '🟢 ') + who, (r.kind === 'pupil' ? 'Arrived at ' : 'Clocked in at ') + tmOf(r.at) + (r.late ? ' (late, after ' + r.late_time + ')' : r.kind === 'staff' ? ' (on time)' : '') + (r.told ? ' · parent told' : ''));
+      else show2('out', '🔵 ' + who, (r.kind === 'pupil' ? 'Left at ' : 'Clocked out at ') + tmOf(r.at) + (tin ? ' · in at ' + tin : '') + (r.told ? ' · parent told' : ''));
+      if (r.action !== 'again') log.prepend(h('div', { class: 'l' }, res.textContent));
+    } catch (e) { show2('bad', '⛔ ' + e.message, ''); navigator.vibrate?.([60, 60, 60]); beep(false); }
+    finally { setTimeout(() => { me.busy = false; wrapV.classList.remove('hit'); label.textContent = 'Scanning… hold the card inside the box'; }, 2500); }   // pause after each read
   };
   typed.addEventListener('keydown', e => { if (e.key === 'Enter' && typed.value.trim()) { me.last = ''; handle(typed.value.trim()); typed.value = ''; } });
   const start = async () => {
@@ -1666,7 +1672,7 @@ async function tabAttScan() {
       me.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: me.face }, audio: false });
       if (!me.live) return me.stream.getTracks().forEach(t => t.stop());
       video.srcObject = me.stream; await video.play().catch(() => {});
-    } catch (e) { res.className = 'scan-res bad'; res.textContent = 'The camera did not open (' + (e.message || e) + '). Allow the camera for One House, or type the ID below.'; }
+    } catch (e) { res.className = 'scan-res bad'; res.textContent = 'The camera did not open (' + (e.message || e) + '). Allow the camera for One House, or type the ID below.'; label.textContent = 'Camera off'; }
   };
   const flip = h('button', { class: 'btn ghost', onclick: () => { me.face = me.face === 'user' ? 'environment' : 'user'; start(); } }, '🔄 Switch camera');
   (async () => {
@@ -1683,7 +1689,7 @@ async function tabAttScan() {
     }
     while (me.live) { try { const v = await detect(); if (v) handle(v); } catch { /* next frame */ } await new Promise(r => setTimeout(r, 250)); }
   })();
-  return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [video, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
+  return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [wrapV, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
 }
 
 const COMPANY_SITE = 'https://ais-company-website.aisoftwaressolutions.workers.dev/';
