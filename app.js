@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=110';
+import * as OH from './onehouse-core.js?v=111';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1652,8 +1652,15 @@ async function idCardsPrint(staff, cls) {
 <div class="ic-tx"><div class="ic-nm">${escH(r.name)}</div><div><i>ID</i>${escH(r.idn || '')}</div><div><i>${staff ? 'Role' : 'Class'}</i>${escH(r.line1 || '')}</div><div>${escH(r.line2 || '')}</div></div>
 <div class="ic-qr">${qrSvg(r.code)}</div></div>
 <div class="ic-ft"><img src="${escH(base)}icons/icon-192.png">One House · Powered by AHLIY IMAM Software Solutions</div></div>`;
-  const pages = [];
-  for (let i = 0; i < list.length; i += 10) pages.push('<div class="jc-page icp">' + list.slice(i, i + 10).map(card).join('') + '</div>');
+  // 27 Dec 2026 (Imam): staff cards stand up (portrait, 9 on a page); pupils' cards lie down (landscape, 10 on a page)
+  const cardV = r => `<div class="ic icv"><div class="ic-top">${logo ? `<img class="ic-lg" src="${escH(logo)}" crossorigin="anonymous">` : ''}<div class="ic-sn"><b>${escH((sc.name || S.house.name).toUpperCase())}</b><small>${escH(sc.motto || '')}</small></div></div>
+<div class="ic-band">STAFF ID CARD</div>
+<div class="icv-ph">${r.photo ? `<img src="data:image/webp;base64,${r.photo}">` : '<span>PHOTO</span>'}</div>
+<div class="icv-nm">${escH(r.name)}</div><div class="icv-rl">${escH(r.line1 || '')}</div><div class="icv-id">ID: <b>${escH(r.idn || '')}</b></div>${r.line2 ? `<div class="icv-l2">${escH(r.line2)}</div>` : ''}
+<div class="icv-qr">${qrSvg(r.code)}</div>
+<div class="ic-ft"><img src="${escH(base)}icons/icon-192.png">Powered by AHLIY IMAM Software Solutions</div></div>`;
+  const per = staff ? 9 : 10, pages = [];
+  for (let i = 0; i < list.length; i += per) pages.push('<div class="jc-page icp' + (staff ? ' icpv' : '') + '">' + list.slice(i, i + per).map(staff ? cardV : card).join('') + '</div>');
   const css = `#cardsheet .icp,#cardsheet .icp *{box-sizing:border-box;margin:0;padding:0}#cardsheet .icp{background:#fff;padding:7mm 15mm;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3mm 8mm;font-family:Arial,Helvetica,sans-serif;color:#1f1640}
 #cardsheet .ic{width:85.6mm;height:54mm;border:.3mm solid #c9c0e8;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;background:#fff}
 #cardsheet .ic-top{display:flex;align-items:center;gap:2mm;padding:1.6mm 2.5mm;background:#2b1673;color:#fff;height:11mm}#cardsheet .ic-lg{width:8mm;height:8mm;object-fit:contain;background:#fff;border-radius:1.2mm}
@@ -1662,7 +1669,13 @@ async function idCardsPrint(staff, cls) {
 #cardsheet .ic-body{flex:1;display:flex;gap:2mm;padding:2mm 2.5mm}#cardsheet .ic-ph{width:21mm;height:25mm;border:.3mm solid #c9c0e8;border-radius:1.5mm;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#b0a8cc;font-size:2mm}
 #cardsheet .ic-ph img{width:100%;height:100%;object-fit:cover}#cardsheet .ic-tx{flex:1;font-size:2.3mm;line-height:1.45;min-width:0}#cardsheet .ic-tx i{font-style:normal;color:#6b6480;display:inline-block;width:8mm}
 #cardsheet .ic-nm{font-weight:800;font-size:2.9mm;color:#2b1673;line-height:1.2;margin-bottom:.8mm}#cardsheet .ic-qr{width:17mm;height:17mm;align-self:center}#cardsheet .ic-qr svg{width:17mm;height:17mm}
-#cardsheet .ic-ft{display:flex;align-items:center;gap:1mm;justify-content:center;font-size:1.7mm;color:#6b6480;padding:.6mm 0 1mm;border-top:.2mm solid #e4def5}#cardsheet .ic-ft img{width:3mm;height:3mm;border-radius:.6mm}`;
+#cardsheet .ic-ft{display:flex;align-items:center;gap:1mm;justify-content:center;font-size:1.7mm;color:#6b6480;padding:.6mm 0 1mm;border-top:.2mm solid #e4def5}#cardsheet .ic-ft img{width:3mm;height:3mm;border-radius:.6mm}
+#cardsheet .icpv{padding:8mm 15mm;gap:4mm 8mm}#cardsheet .icv{width:54mm;height:85.6mm;align-items:stretch}#cardsheet .icv .ic-top{flex-direction:column;justify-content:center;height:15mm;gap:.8mm;text-align:center;padding:1.4mm 2mm}
+#cardsheet .icv .ic-lg{width:7mm;height:7mm}#cardsheet .icv .ic-sn b{font-size:2.5mm}#cardsheet .icv .ic-sn small{font-size:1.7mm}
+#cardsheet .icv-ph{width:22mm;height:26mm;margin:2mm auto 1.2mm;border:.4mm solid #2b1673;border-radius:1.8mm;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#b0a8cc;font-size:2mm}#cardsheet .icv-ph img{width:100%;height:100%;object-fit:cover}
+#cardsheet .icv-nm{font-weight:800;font-size:2.8mm;color:#2b1673;text-align:center;line-height:1.15;padding:0 2mm}#cardsheet .icv-rl{font-size:2.3mm;text-align:center;color:#4a4360;margin-top:.4mm}
+#cardsheet .icv-id{font-size:2.2mm;text-align:center;color:#6b6480;margin-top:.3mm}#cardsheet .icv-id b{color:#1f1640;letter-spacing:.2mm}#cardsheet .icv-l2{font-size:1.9mm;text-align:center;color:#6b6480}
+#cardsheet .icv-qr{width:16mm;height:16mm;margin:auto auto 1mm}#cardsheet .icv-qr svg{width:16mm;height:16mm}#cardsheet .icv .ic-ft{font-size:1.5mm}`;
   await cardSheet(pages, css, list.length, { file: staff ? 'staff-id-cards' : 'pupil-id-cards' + (cls ? '-' + cls.replace(/\s+/g, '') : ''), what: staff ? 'staff ID cards' : 'pupil ID cards' });
 }
 
