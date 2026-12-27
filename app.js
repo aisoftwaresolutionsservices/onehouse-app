@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=114';
+import * as OH from './onehouse-core.js?v=115';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1640,9 +1640,32 @@ async function idCardsChoose() {
     h('button', { class: 'btn wide', onclick: () => busy(null, () => idCardsPrint(false, null)) }, 'Whole school'),
     ...classes.map(c => h('button', { class: 'btn ghost wide', onclick: () => busy(null, () => idCardsPrint(false, c)) }, c))], () => go('superadmin')));
 }
+// 27 Dec 2026 (Imam): choose who gets cards first: tick names, or give a number range, then make the PDF or card printer files
 async function idCardsPrint(staff, cls) {
-  const [list, tot] = await Promise.all([OH.attIdCards(S.house.id, cls, staff), OH.dashTotals(S.house.id).catch(() => ({}))]);
-  if (!list.length) throw new Error('Nobody to print here.');
+  const [all, tot] = await Promise.all([OH.attIdCards(S.house.id, cls, staff), OH.dashTotals(S.house.id).catch(() => ({}))]);
+  if (!all.length) throw new Error('Nobody to print here.');
+  const boxes = all.map(() => h('input', { type: 'checkbox', checked: true }));
+  const count = h('b', {}, ''), go2 = h('button', { class: 'btn wide' }, '');
+  const upd = () => { const n = boxes.filter(b => b.checked).length; count.textContent = n + ' of ' + all.length + ' ticked'; go2.textContent = '🪪 Make ' + n + ' card' + (n === 1 ? '' : 's'); go2.disabled = !n; };
+  boxes.forEach(b => b.addEventListener('change', upd));
+  const from = h('input', { type: 'number', min: '1', max: String(all.length), value: '1', inputmode: 'numeric', style: 'width:5.5em' });
+  const to = h('input', { type: 'number', min: '1', max: String(all.length), value: String(all.length), inputmode: 'numeric', style: 'width:5.5em' });
+  const range = h('button', { class: 'btn ghost', onclick: () => { const a = Math.max(1, +from.value || 1), z = Math.min(all.length, +to.value || all.length);
+    boxes.forEach((b, i) => { b.checked = i + 1 >= a && i + 1 <= z; }); upd(); } }, 'Tick only these');
+  const allBtn = h('button', { class: 'link', onclick: () => { boxes.forEach(b => { b.checked = true; }); upd(); } }, 'Select all');
+  const none = h('button', { class: 'link', onclick: () => { boxes.forEach(b => { b.checked = false; }); upd(); } }, 'Clear');
+  go2.onclick = e => busy(e.currentTarget, () => idCardsMake(staff, cls, all.filter((_, i) => boxes[i].checked), tot));
+  upd();
+  show(...frame(staff ? 'Staff ID cards' : 'Pupils\' ID cards' + (cls ? ': ' + cls : ''), S.house.name, [
+    h('p', { class: 'note' }, 'Tick who should get a card, or give a number range from the list. Then make them: you get an A4 PDF (front and back pages) and, for plastic card printers, a picture of each side.'),
+    h('div', { class: 'acts', style: 'justify-content:flex-start;align-items:center;gap:8px' }, 'From number', from, 'to', to, range),
+    h('div', { class: 'acts', style: 'justify-content:space-between' }, count, h('span', {}, allBtn, ' · ', none)), go2,
+    ...all.map((r, i) => h('label', { class: 'row', style: 'cursor:pointer' }, boxes[i], h('span', { class: 'av', style: 'background:var(--p);color:#fff' }, String(i + 1)),
+      h('span', { class: 'grow' }, h('span', { class: 'n' }, r.name), h('span', { class: 'l' }, [r.idn, r.line1].filter(Boolean).join(' · ') + (r.photo ? '' : ' · no photo')))))],
+    () => staff ? idCardsMenu() : busy(null, idCardsChoose)));
+}
+async function idCardsMake(staff, cls, list, tot) {
+  if (!list.length) throw new Error('Tick at least one person.');
   const sc = tot.school || {}, logo = safeHttps(sc.logo) || safeHttps(S.house.logo_url) || '', base = new URL('./', location.href).href;
   const site = safeHttps(await OH.houseWebsite(S.house.id).catch(() => null)) || COMPANY_SITE;
   const issuedShort = new Date().toISOString().slice(5, 7) + '/' + new Date().toISOString().slice(2, 4);
