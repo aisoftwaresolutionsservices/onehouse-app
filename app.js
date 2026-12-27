@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=109';
+import * as OH from './onehouse-core.js?v=110';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1344,7 +1344,9 @@ function openMenu() {
   // 27 Dec 2026 (Imam): every item has an icon, in one order: chats, school records, add-ons, settings.
   // An add-on that is off still shows for the school admins with a padlock, so they know it exists.
   const H = S.house || {};
-  const items = [['💬', 'Members (start a chat)', newChatForm],
+  // 27 Dec 2026 (Imam): the company Gmail's own tools come first, with ID cards one tap away
+  const items = [...(S.cardMaster ? [['🛡', 'Super admin', () => go('superadmin')], ['🪪', 'ID cards (pupils and staff)', idCardsMenu]] : []),
+    ['💬', 'Members (start a chat)', newChatForm],
     ...(isAdmin() ? [['👥', 'New group', newGroupForm]] : []),
     ...(isParent() ? [['👨‍👩‍👧', 'My children', () => go('children')]] : []),
     ...(isAdmin() ? [['🧑‍💼', 'Manage members', () => go('members')], ['📊', 'School dashboard', () => go('dashboard')], ['🎒', 'Students register', () => go('students')],
@@ -1358,7 +1360,6 @@ function openMenu() {
       .map(([k, t]) => ['🔒', t, () => lockedAddon(k), 'pro']) : []),
     ...(isAdmin() && (attOn() || H.addon_payroll) ? [['⚙️', 'School settings (attendance, payroll)', () => go('schoolsettings')]] : []),
     ...(isAdmin() ? [['🎬', 'Video channels', () => go('videochannels')], ['🔐', 'Security', () => go('security')], ['📅', 'Plan', () => go('plan')]] : []),
-    ...(S.cardMaster ? [['🛡', 'Super-admin', () => go('superadmin')]] : []),
     ...(safeHttps(H.portal_url) ? [['🌐', 'School app (results, attendance, fees)', () => awayOnPurpose() || window.open(safeHttps(H.portal_url), '_blank', 'noopener,noreferrer')]] : []),
     ['📲', 'Install app', installFromMenu],                            // every member, every phone (20 Dec 2026, Imam)
     ['⚙️', 'Settings', () => go('me')],
@@ -1624,6 +1625,12 @@ async function tabAttScan() {
   return frame(staff ? 'Scan my staff card' : 'Scan pupils\' ID cards', S.house.name, [video, res, h('div', { class: 'acts' }, flip), typed, log], () => go('attendance'));
 }
 
+async function idCardsMenu() {
+  if (!S.cardMaster) throw new Error('ID cards are issued by AHLIY IMAM Software Solutions only.');
+  show(...frame('ID cards', S.house.name, [h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, the size of a bank card, with photo and QR for attendance scanning.'),
+    h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, idCardsChoose) }, '🎒 Pupils\' ID cards (choose a class)'),
+    h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, '🧑‍🏫 Staff ID cards')], () => go('chats')));
+}
 // Pupil and staff ID cards: 85.6 × 54 mm (bank-card size), 10 on an A4 page, with photo and QR.
 async function idCardsChoose() {
   const classes = (await OH.rootsClasses(S.house.id)).map(c => c['Class Title']);
