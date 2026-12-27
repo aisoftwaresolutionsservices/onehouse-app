@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=102';
+import * as OH from './onehouse-core.js?v=103';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1446,6 +1446,23 @@ function attBreakdown(k, c) {
           h('span', { class: 'l' }, [d.in ? 'in ' + tmOf(d.in) : '', d.out ? 'out ' + tmOf(d.out) : ''].filter(Boolean).join(' · ') || ' '))); })],
     () => openChat(c)));
 }
+
+// School admins (27 Dec 2026, Imam): only the super admin gives or removes school-admin access; 2 per house.
+async function schoolAdminsScreen() {
+  const d = await OH.saAdminList(S.house.id);
+  const admins = d.people.filter(p => (p.role === 'owner' || p.role === 'admin') && !p.company);
+  const row = p => {
+    const is = p.role === 'owner' || p.role === 'admin';
+    const b = p.company ? h('span', { class: 'tag t-admin' }, 'Super admin') : h('button', { class: is ? 'link danger' : 'btn ghost', onclick: () => busy(b, async () => {
+      if (!await ask(is ? 'Remove ' + p.name + ' as a school admin of ' + S.house.name + '? They stay in the school as staff.' : 'Make ' + p.name + ' a school admin of ' + S.house.name + '? They will see everything the school admins see.', is ? 'Remove' : 'Make admin', is)) return;
+      await OH.saSetAdmin(S.house.id, p.user, !is); toast(is ? p.name + ' is no longer an admin' : p.name + ' is now a school admin'); schoolAdminsScreen();
+    }) }, is ? 'Remove' : 'Make admin');
+    return h('div', { class: 'row' }, h('span', { class: 'grow' }, h('span', { class: 'n' }, p.name, ' ', is && !p.company ? h('span', { class: 'tag t-admin' }, 'School admin') : null),
+      h('span', { class: 'l' }, (ROLE[p.role] || p.role) + (p.title ? ' · ' + p.title : ''))), b);
+  };
+  show(...frame('School admins', S.house.name, [h('p', { class: 'note' }, admins.length + ' of ' + d.limit + ' school admins. Both admins see everything the same. Only AHLIY IMAM Software Solutions gives or removes this access; the PTA chairman and secretary are chosen inside the PTA forum.'),
+    ...d.people.map(row)], () => go('superadmin')));
+}
 // ---------- Attendance and payroll add-ons (27 Dec 2026, Imam) ----------
 // Three paid extras, each switched on by AHLIY IMAM Software Solutions only: student attendance, staff attendance, staff payroll.
 // The server checks every rule (who may mark, who may see salaries); these screens only show what the server allows.
@@ -1973,6 +1990,7 @@ async function tabSuperAdmin() {
     h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
       others.length ? h('div', { class: 'acts', style: 'justify-content:flex-start' }, ...others.map(x => h('button', { class: 'btn ghost', onclick: () => { sessionStorage.setItem('oh-go', 'superadmin'); opening(); openHouse(x.id); } }, 'Switch to ' + x.name))) : null),
     h('button', { class: 'btn wide', onclick: () => go('joincards') }, '🎫 Join cards: make, print, reprint'),
+    h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, schoolAdminsScreen) }, '👔 School admins: give or remove access'),
     h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: 10 per A4 page, with photo and QR for attendance scanning. The school admins can scan and take registers but can\'t print ID cards.'),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
     reqCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),

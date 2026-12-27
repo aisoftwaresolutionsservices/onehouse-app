@@ -897,6 +897,8 @@ export const addonRequest = (h, k) => rpcData('addon_request', { h, p_key: k });
 export const addonRequestsOpen = () => rpcData('addon_requests_open', {}).then(d => d || []);
 export const addonRequestClose = id => rpcOrFail('addon_request_close', { p_id: id });
 export const attMyChildren = h => rpcData('att_my_children', { h }).then(d => d || []);
+export const saAdminList = h => rpcData('sa_admin_list', { h });
+export const saSetAdmin = (h, u, on) => rpcOrFail('sa_set_admin', { h, p_user: u, p_on: on });
 export const rootsRecent = h => rpcData('roots_recent', { h }).then(d => d || []);
 export const cardsHouseView = h => rpcData('jcard_house_view', { h }).then(d => d || []);
 export const joinRequestFamily = h => rpcData('join_request_family', { h }).then(d => d || []);
