@@ -1,7 +1,7 @@
 // One House · service worker: keeps the app's own screens on the phone (works on weak network)
 // and shows phone alerts. It NEVER stores Supabase replies (messages, files, photos).
-const CACHE = 'onehouse-v134';
-const SHELL = ['./', './index.html', './app.js', './app.js?v=134', './splash.js?v=134', './onehouse-core.js?v=134', './i18n-ha.js?v=134', './config.js', './manifest.webmanifest',
+const CACHE = 'onehouse-v135';
+const SHELL = ['./', './index.html', './app.js', './app.js?v=135', './splash.js?v=135', './onehouse-core.js?v=135', './i18n-ha.js?v=135', './i18n-ha-admin.js?v=135', './config.js', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png', './icons/apple-touch-icon.png', './icons/maskable-192.png', './icons/maskable-512.png', './img/minhaj-logo.webp', './img/fadraf-logo.webp', './img/ais-logo-264.webp', './img/pta-forum.webp'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });   // 'reload' skips the browser's old copies

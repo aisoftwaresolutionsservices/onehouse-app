@@ -2,8 +2,10 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=134';
-import { HA, HA_PRE } from './i18n-ha.js?v=134';
+import * as OH from './onehouse-core.js?v=135';
+import { HA as HA1, HA_PRE as HA1_PRE } from './i18n-ha.js?v=135';
+import { HA2, HA2_PRE } from './i18n-ha-admin.js?v=135';
+const HA = { ...HA2, ...HA1 }, HA_PRE = [...HA1_PRE, ...HA2_PRE];   // admin screens added 27 Dec 2026
 
 // 27 Dec 2026 (Imam): English | Hausa for the app's own words, chosen on each phone (English first).
 // What people type is never translated: message bodies and chat previews are put on the screen as they are.
