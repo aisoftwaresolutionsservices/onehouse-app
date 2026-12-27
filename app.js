@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=123';
+import * as OH from './onehouse-core.js?v=124';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -3378,7 +3378,7 @@ function staffIdForm(p) {
 function joinCardsCard(jc) {
   const open = jc.filter(c => c.status === 'open').length, used = jc.filter(c => c.status === 'used').length;
   return h('div', { class: 'card' }, h('h3', {}, 'Join cards (DSN and PIN)'),
-    h('p', { class: 'note' }, 'One card for each person: each parent (not each child) or each staff member. When joining they tap Parent or Staff. Parents' children are added for them from the school records; staff type their Staff ID. The school approves everyone.'),
+    h('p', { class: 'note' }, 'One card for each person: each parent (not each child) or each staff member. When joining they tap Parent or Staff. Parents get their children added from the school records; staff type their Staff ID. The school approves everyone.'),
     h('button', { class: 'btn wide', onclick: makeCardsForm }, '+ Make cards'),
     jc.length ? h('button', { class: 'btn ghost wide', onclick: () => go('joincards') }, `See the cards (${open} unused, ${used} used)`) : null);
 }
