@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=100';
+import * as OH from './onehouse-core.js?v=101';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1364,11 +1364,11 @@ function openMenu() {
   const key = e => { if (e.key === 'Escape') close(); };
   const menu = h('div', { class: 'menu', role: 'menu' },
     items.map(([ic, label, act, pro]) => h('button', { role: 'menuitem', class: ic === '🔒' ? 'locked' : null, onclick: e => { e.stopPropagation(); close(); act(); } }, h('span', { class: 'mi', 'aria-hidden': 'true' }, ic), label, pro ? proBadge() : null)));
-  // 27 Dec 2026 (Imam): the signed-in Gmail at the bottom, like AppSheet, so it's clear which account this phone uses
+  // 27 Dec 2026 (Imam): the signed-in Gmail at the top of the menu (like AppSheet shows it), so it's clear which account this phone uses
   const who = h('div', { class: 'menu-who', 'aria-label': 'Signed in account' }, h('b', {}, S.me?.display_name || ''),
     h('span', {}, (S.cardMaster ? 'Super admin · ' : '') + (ROLE[S.me?.role] || S.me?.role || '') + (S.house ? ' · ' + S.house.name : '')), h('small', {}, '…'));
   OH.currentUser().then(u => { who.querySelector('small').textContent = u?.email || ''; }).catch(() => {});
-  menu.append(who);
+  menu.prepend(who);
   const cover = h('div', { class: 'menu-cover', onclick: () => close() }, menu);
   const close = () => { cover.remove(); document.removeEventListener('keydown', key); };
   document.addEventListener('keydown', key); document.body.append(cover); menu.querySelector('button')?.focus();
