@@ -218,7 +218,7 @@ export const staffAdminUpdate = (h, u, p) => rpcData('roots_staff_admin_update',
 let STATES = null;
 export async function rootsStates() { if (!STATES) STATES = await rpcData('roots_states', {}); return STATES || {}; }
 export async function cardStyle(houseId) {                    // the school's own colours and line for printed cards
-  const { data } = await sb.from('houses').select('card_color, card_accent, card_note').eq('id', houseId).maybeSingle();
+  const { data } = await sb.from('houses').select('card_color, card_accent, card_note, card_price').eq('id', houseId).maybeSingle();
   return data || {};
 }
 // Parents: add my child by the last 4 digits. First call finds the pupils (first name + class only);
@@ -911,6 +911,7 @@ export const attPeriodSet = (h, open, close) => rpcData('att_period_set', { h, p
 export const attSelfies = (h, day) => rpcData('att_selfies', { h, p_day: day || null }).then(d => d || []);
 export const houseWebsite = h => rpcData('house_website', { h });
 export const saSetWebsite = (h, url) => rpcData('sa_set_website', { h, p_url: url });
+export const saSetCardPrice = (h, p) => rpcData('sa_set_card_price', { h, p });   // join card e-Learning PIN price, per school
 export const companyPayInfo = () => rpcData('company_pay_info', {});
 export const saSetCompanyPay = p => rpcData('sa_set_company_pay', { p });
 export const rootsRecent = h => rpcData('roots_recent', { h }).then(d => d || []);

@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=125';
+import * as OH from './onehouse-core.js?v=126';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -2197,6 +2197,11 @@ async function tabSuperAdmin() {
     h('p', { class: 'note' }, 'Either way, each staff member gets one clock-in and one clock-out a day. Pupils\' cards stay automatic.'));
   const webCard = h('div', { class: 'card' }, h('h3', {}, '🌐 School website (QR on the back of ID cards)'), h('label', { class: 'fl' }, 'Website', web),
     h('p', { class: 'note' }, 'Left empty, the QR opens the AHLIY IMAM Software Solutions website.'), webBtn);
+  // Join card price (27 Dec 2026, Imam): each school's own e-Learning PIN price, shown on the front of its join cards
+  const price = h('input', { type: 'number', inputmode: 'numeric', min: '0', placeholder: 'Empty = no price on the card', value: (await OH.cardStyle(S.house.id).catch(() => ({}))).card_price ?? '' });
+  const priceBtn = h('button', { class: 'btn', onclick: () => busy(priceBtn, async () => { const v = price.value.trim(); await OH.saSetCardPrice(S.house.id, v === '' ? null : Math.round(Number(v))); toast(v === '' ? 'No price on the cards' : 'Card price saved: ₦' + Number(v).toLocaleString('en-NG')); }) }, 'Save');
+  const priceCard = h('div', { class: 'card' }, h('h3', {}, '💳 Join card price (e-Learning PIN)'), h('label', { class: 'fl' }, 'Price in naira', price),
+    h('p', { class: 'note' }, 'Shown on the front of this school\'s join cards as "e-Learning PIN · ₦…". Each school can have its own price.'), priceBtn);
   const others = (S.houses || []).filter(x => x.id !== S.house.id);
   return frame('Super-admin', 'AHLIY IMAM Software Solutions', [
     h('div', { class: 'card' }, h('div', { class: 'row' }, houseLogo(S.house), h('span', { class: 'grow' }, h('span', { class: 'n' }, S.house.name), h('span', { class: 'l' }, 'The tools below are for this house'))),
@@ -2205,7 +2210,7 @@ async function tabSuperAdmin() {
     h('button', { class: 'btn wide', onclick: e => busy(e.currentTarget, schoolAdminsScreen) }, '👔 School admins: give or remove access'),
     h('div', { class: 'card' }, h('h3', {}, '🪪 ID cards for ' + S.house.name), h('p', { class: 'note' }, 'Issued by AHLIY IMAM Software Solutions only: pupils 10 per A4 page (lying down), staff 9 per page (standing up), each with its back page. The school admins can scan and take registers but can\'t print ID cards.'),
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => busy(e.currentTarget, idCardsChoose) }, 'Pupils\' ID cards'), h('button', { class: 'btn ghost', onclick: e => busy(e.currentTarget, () => idCardsPrint(true, null)) }, 'Staff ID cards'))),
-    webCard, scanCard,
+    priceCard, webCard, scanCard,
     reqCard, subscriptionCard(), payCard, peoplePerCardCard(), ptaAddonCard(), addonsCard(),
     h('button', { class: 'btn ghost wide', onclick: () => go('dashboard') }, '📊 School dashboard'),
     h('button', { class: 'btn ghost wide', onclick: () => go('students') }, '🎒 Students register'),
@@ -3424,7 +3429,7 @@ async function printCards(list, asked = false) {
     .replace('<b>One card = one person. Works once.</b><div>Admission no. is on your child&#39;s result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i>', '<b>One card = one staff member. Works once.</b><div>Your Staff ID is on your school staff list.</div><i>Staff ID ɗinka yana jerin ma&#39;aikatan makaranta.</i>')
     .replace("One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i>", "One card = one staff member. Works once.</b><div>Your Staff ID is on your school staff list.</div><i>Staff ID ɗinka yana jerin ma'aikatan makaranta.</i>");
   const parentCard = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">PARENT/STAFF JOIN CARD</b><small>Parents and staff · Iyaye da ma'aikata</small></div></div>
-<div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-pr">e-Learning PIN · ₦${esc(Number(S.house.card_price ?? 700).toLocaleString('en-NG'))}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
+<div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div>${st.card_price != null ? `<div class="jc-pr">e-Learning PIN · ₦${esc(Number(st.card_price).toLocaleString('en-NG'))}</div>` : ''}<div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
 <div class="jc-m"><div class="jc-h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
 <div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>${(S.house.people_per_card || 2) === 2 ? 'One card = one family: father and mother can both use it.' : 'One card = one person. Works once.'}</b><div>The school approves you, then you are in.</div><i>Makaranta za ta amince da kai, sai ka shiga.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
 <div class="jc-r"><div class="jc-lab">DSN</div><div class="jc-val">${esc(c.dsn)}</div><div class="jc-lab">PIN</div><div class="jc-val">${esc(c.pin)}</div></div></div>`;
