@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=105';
+import * as OH from './onehouse-core.js?v=106';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -3706,7 +3706,7 @@ async function tabSecurity() {
 // ---------- Admin: plan ----------
 async function tabPlan() {
   const s = await OH.subscription(S.house.id);
-  const word = { active: 'Active', grace: 'Payment late (grace days)', expired: 'Ended: read-only' }[s.state] || s.state || 'Active';
+  const word = { active: 'Active', due: 'Subscription period ended: please renew (the app keeps working)' }[s.state] || s.state || 'Active';
   // 27 Dec 2026 (Imam): a live countdown to the end of the subscription, like the election countdown on his campaign sites
   const end = s.sub_ends_at ? new Date(s.sub_ends_at) : s.paid_until ? new Date(s.paid_until + 'T23:59:59+01:00') : null;
   const tile = t => { const b = h('b', {}, '0'); return [b, h('div', { class: 'cd-t' }, b, h('span', {}, t))]; };
@@ -3719,7 +3719,7 @@ async function tabPlan() {
     if (!end) { msg.textContent = 'No end date set yet.'; return; }
     let left = Math.max(0, end - Date.now()); const z = n => String(n).padStart(2, '0');
     dB.textContent = Math.floor(left / 864e5); hB.textContent = z(Math.floor(left / 36e5) % 24); mB.textContent = z(Math.floor(left / 6e4) % 60); sB.textContent = z(Math.floor(left / 1e3) % 60);
-    msg.textContent = left ? 'Ends ' + end.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'The subscription period has ended. Please contact AHLIY IMAM Software Solutions.';
+    msg.textContent = left ? 'Ends ' + end.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'The subscription period has ended. The app keeps working; please contact AHLIY IMAM Software Solutions to renew.';
     box.classList.toggle('low', left < 7 * 864e5);
   };
   tick(); tick.id = setInterval(tick, 1000);
@@ -3739,7 +3739,7 @@ function subscriptionCard() {
     S.house.sub_ends_at = r.sub_ends_at; toast('Subscription for ' + S.house.name + ' ends ' + new Date(r.sub_ends_at).toLocaleString());
   }) }, 'Save');
   return h('div', { class: 'card' }, h('h3', {}, '📅 Subscription end for this house'), h('label', { class: 'fl' }, 'Ends on (Nigeria time)', inp),
-    h('p', { class: 'note' }, 'The school admins see a live countdown under ⋮ > Plan. Only you can change it.'), b);
+    h('p', { class: 'note' }, 'The school admins see a live countdown under ⋮ > Plan, and get a reminder from you in One House 14, 7 and 3 days before the end. Nothing is locked when it ends. Only you can change it.'), b);
 }
 
 // ---------- Me ----------
