@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=124';
+import * as OH from './onehouse-core.js?v=125';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -3424,7 +3424,7 @@ async function printCards(list, asked = false) {
     .replace('<b>One card = one person. Works once.</b><div>Admission no. is on your child&#39;s result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i>', '<b>One card = one staff member. Works once.</b><div>Your Staff ID is on your school staff list.</div><i>Staff ID ɗinka yana jerin ma&#39;aikatan makaranta.</i>')
     .replace("One card = one parent. Works once.</b><div>Admission no. is on your child's result sheet.</div><i>Lambar admission tana kan takardar sakamakon yaro.</i>", "One card = one staff member. Works once.</b><div>Your Staff ID is on your school staff list.</div><i>Staff ID ɗinka yana jerin ma'aikatan makaranta.</i>");
   const parentCard = c => `<div class="jc-card"><div class="jc-l"><div class="jc-top"><div class="jc-lg"><img src="${esc(logo)}" alt=""></div><div class="jc-oh"><div class="jc-ohr"><img src="${esc(base)}icons/icon-192.png" alt=""><div><b>One House</b><small>Private school app</small></div></div><b class="jc-pj">PARENT/STAFF JOIN CARD</b><small>Parents and staff · Iyaye da ma'aikata</small></div></div>
-<div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
+<div class="jc-sn">${esc(S.house.name.toUpperCase())}</div><div class="jc-nt">${esc(st.card_note || '')}</div><div class="jc-pr">e-Learning PIN · ₦${esc(Number(S.house.card_price ?? 700).toLocaleString('en-NG'))}</div><div class="jc-cn">CARD ${esc(c.dsn)}</div></div>
 <div class="jc-m"><div class="jc-h">HOW TO JOIN <span>· YADDA ZA KA SHIGA</span></div>${steps.map(([e, ha]) => `<div class="jc-s">${esc(e)}<i>${esc(ha)}</i></div>`).join('')}
 <div class="jc-bot"><div class="jc-qr">${qrSvg(base + '?dsn=' + c.dsn)}</div><div class="jc-tx"><b>${(S.house.people_per_card || 2) === 2 ? 'One card = one family: father and mother can both use it.' : 'One card = one person. Works once.'}</b><div>The school approves you, then you are in.</div><i>Makaranta za ta amince da kai, sai ka shiga.</i><i>Kada ka bayyana PIN ɗinka ga kowa.</i><div class="jc-pw"><img src="${esc(base)}img/ais-logo-264.webp" alt="">Powered by AHLIY IMAM Software Solutions</div></div></div></div>
 <div class="jc-r"><div class="jc-lab">DSN</div><div class="jc-val">${esc(c.dsn)}</div><div class="jc-lab">PIN</div><div class="jc-val">${esc(c.pin)}</div></div></div>`;
@@ -3435,7 +3435,7 @@ async function printCards(list, asked = false) {
 #cardsheet .jc-l{width:70mm;background:${color};color:#fff;position:relative;border-right:2mm solid ${accent};display:flex;flex-direction:column;padding:4mm 4mm 0}
 #cardsheet .jc-top{display:flex;gap:2.5mm}#cardsheet .jc-lg{width:25mm;height:22mm;background:#fff;border-radius:3mm;display:flex;align-items:center;justify-content:center}#cardsheet .jc-lg img{max-width:23mm;max-height:20mm}
 #cardsheet .jc-oh{font-size:2.3mm;line-height:1.25}#cardsheet .jc-ohr{display:flex;gap:1.5mm;align-items:center;margin-bottom:2mm}#cardsheet .jc-ohr img{width:9mm;height:9mm;border-radius:2mm}#cardsheet .jc-ohr b{font-size:3.6mm;display:block}#cardsheet .jc-oh small{display:block;font-size:2.2mm;opacity:.9}#cardsheet .jc-pj{font-size:2.6mm;display:block;white-space:nowrap}
-#cardsheet .jc-sn{font-weight:700;font-size:2.7mm;margin-top:3mm}#cardsheet .jc-nt{font-size:2.2mm;opacity:.9;min-height:3mm}#cardsheet .jc-cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
+#cardsheet .jc-sn{font-weight:700;font-size:2.7mm;margin-top:3mm}#cardsheet .jc-nt{font-size:2.2mm;opacity:.9;min-height:3mm}#cardsheet .jc-pr{display:inline-block;align-self:flex-start;margin-top:1mm;background:#fff;color:${color};font-weight:700;font-size:2.6mm;padding:.6mm 2mm;border-radius:2mm}#cardsheet .jc-cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
 #cardsheet .jc-m{flex:1;padding:2.5mm 3mm 0 4mm;font-size:2.15mm;color:#1b1f2a;line-height:1.2}#cardsheet .jc-h{color:${color};font-weight:700;font-size:3.4mm;margin-bottom:1.2mm}#cardsheet .jc-h span{font-size:2.3mm}
 #cardsheet .jc-s{margin-bottom:.8mm}#cardsheet .jc-s i{display:block;font-style:normal;color:${color};font-size:1.9mm;padding-left:2.5mm}
 #cardsheet .jc-bot{display:flex;gap:2mm;margin-top:1mm}#cardsheet .jc-qr{width:15mm;height:15mm}#cardsheet .jc-qr svg{width:15mm;height:15mm}#cardsheet .jc-tx{font-size:2mm;line-height:1.3}#cardsheet .jc-tx i{display:block;font-style:normal;color:${color}}
