@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=127';
+import * as OH from './onehouse-core.js?v=128';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -3440,7 +3440,7 @@ async function printCards(list, asked = false) {
 #cardsheet .jc-l{width:70mm;background:${color};color:#fff;position:relative;border-right:2mm solid ${accent};display:flex;flex-direction:column;padding:4mm 4mm 0}
 #cardsheet .jc-top{display:flex;gap:2.5mm}#cardsheet .jc-lg{width:25mm;height:22mm;background:#fff;border-radius:3mm;display:flex;align-items:center;justify-content:center}#cardsheet .jc-lg img{max-width:23mm;max-height:20mm}
 #cardsheet .jc-oh{font-size:2.3mm;line-height:1.25}#cardsheet .jc-ohr{display:flex;gap:1.5mm;align-items:center;margin-bottom:2mm}#cardsheet .jc-ohr img{width:9mm;height:9mm;border-radius:2mm}#cardsheet .jc-ohr b{font-size:3.6mm;display:block}#cardsheet .jc-oh small{display:block;font-size:2.2mm;opacity:.9}#cardsheet .jc-pj{font-size:2.6mm;display:block;white-space:nowrap}
-#cardsheet .jc-sn{font-weight:700;font-size:2.7mm;margin-top:3mm;padding-right:26mm}#cardsheet .jc-nt{font-size:2.2mm;opacity:.9;min-height:3mm;padding-right:26mm}#cardsheet .jc-pr{position:absolute;right:3mm;bottom:10mm;text-align:right;line-height:1}#cardsheet .jc-pr b{display:block;font-size:6.5mm;font-weight:900;letter-spacing:-.1mm}#cardsheet .jc-pr small{display:block;font-size:2mm;opacity:.95;margin-top:.6mm};font-weight:700;font-size:2.6mm;padding:.6mm 2mm;border-radius:2mm}#cardsheet .jc-cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
+#cardsheet .jc-sn{font-weight:700;font-size:2.7mm;margin-top:3mm;padding-right:26mm}#cardsheet .jc-nt{font-size:2.2mm;opacity:.9;min-height:3mm;padding-right:26mm}#cardsheet .jc-pr{position:absolute;right:3mm;bottom:10mm;text-align:right;line-height:1}#cardsheet .jc-pr b{display:block;font-size:6.5mm;font-weight:900;letter-spacing:-.1mm;color:#ffd21f;-webkit-text-stroke:.3mm #d0202a;paint-order:stroke fill;text-shadow:0 0 .4mm #d0202a,0 0 .4mm #d0202a}#cardsheet .jc-pr small{display:block;font-size:2mm;opacity:.95;margin-top:.6mm};font-weight:700;font-size:2.6mm;padding:.6mm 2mm;border-radius:2mm}#cardsheet .jc-cn{position:absolute;left:0;right:0;bottom:0;height:8.5mm;background:rgba(0,0,0,.28);font-weight:700;font-size:2.9mm;padding:2.6mm 4mm 0}
 #cardsheet .jc-m{flex:1;padding:2.5mm 3mm 0 4mm;font-size:2.15mm;color:#1b1f2a;line-height:1.2}#cardsheet .jc-h{color:${color};font-weight:700;font-size:3.4mm;margin-bottom:1.2mm}#cardsheet .jc-h span{font-size:2.3mm}
 #cardsheet .jc-s{margin-bottom:.8mm}#cardsheet .jc-s i{display:block;font-style:normal;color:${color};font-size:1.9mm;padding-left:2.5mm}
 #cardsheet .jc-bot{display:flex;gap:2mm;margin-top:1mm}#cardsheet .jc-qr{width:15mm;height:15mm}#cardsheet .jc-qr svg{width:15mm;height:15mm}#cardsheet .jc-tx{font-size:2mm;line-height:1.3}#cardsheet .jc-tx i{display:block;font-style:normal;color:${color}}
