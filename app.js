@@ -2,7 +2,7 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=131';
+import * as OH from './onehouse-core.js?v=132';
 
 // ---------- small helpers ----------
 const $ = sel => document.querySelector(sel);
@@ -1704,6 +1704,8 @@ async function registerScreen(cls, day) {
 // The scanner: the phone camera reads the QR on a pupil's or staff ID card. Works with BarcodeDetector, or jsQR where that is missing.
 let SCAN = null;
 function stopScan() { if (!SCAN) return; SCAN.live = false; SCAN.stream?.getTracks().forEach(t => t.stop()); SCAN = null; }
+const SCAN_SEEN = new Map();   // card + action -> when it was last read, kept across scanner screens
+let SCAN_BUSY = false;          // one card is handled at a time, whichever scanner screen read it
 async function tabAttScan() {
   if (!isStaff() || !attOn()) throw new Error('Attendance is not switched on for this school.');
   const staff = S.scanMode === 'staff';
@@ -1718,7 +1720,7 @@ async function tabAttScan() {
   me.side = mode === 'buttons' ? (S.scanSide || 'in') : null;
   const sideBtns = mode === 'buttons' ? h('div', { class: 'acts seg' }) : null;
   const drawSide = () => sideBtns?.replaceChildren(...[['in', '🟢 Clock in'], ['out', '🔵 Clock out']].map(([k, t]) => h('button', { class: 'btn' + (me.side === k ? '' : ' ghost'), 'aria-pressed': String(me.side === k),
-    onclick: () => { me.side = S.scanSide = k; me.last = ''; drawSide(); label.textContent = (k === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box'; } }, t)));
+    onclick: () => { me.side = S.scanSide = k; me.last = ''; SCAN_SEEN.clear(); drawSide(); label.textContent = (k === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box'; } }, t)));
   const label = h('div', { class: 'scan-lab' }, me.side ? (me.side === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box' : 'Scanning… hold the card inside the box');
   drawSide();
   const wrapV = h('div', { class: 'scan-wrap' }, video, h('div', { class: 'scan-box' }, h('i'), h('i'), h('i'), h('i'), h('div', { class: 'scan-line' })), label);
@@ -1730,21 +1732,23 @@ async function tabAttScan() {
   const pic = b64 => b64 ? h('img', { src: 'data:' + (b64.startsWith('/9j/') ? 'image/jpeg' : 'image/webp') + ';base64,' + b64, alt: '', style: 'width:72px;height:72px;border-radius:50%;object-fit:cover;float:left;margin:0 12px 4px 0;border:3px solid #fff' }) : '';
   const show2 = (cls, big, small, photo) => { res.className = 'scan-res big ' + cls; res.replaceChildren(pic(photo), h('b', {}, big), small ? h('small', {}, small) : '', h('div', { style: 'clear:both' })); };
   const handle = async code => {
-    if (me.busy || (code === me.last && Date.now() - me.lastAt < 30000)) return;        // the same card is ignored for 30 seconds
-    me.busy = true; me.last = code; me.lastAt = Date.now();
+    // the same card for the same action is ignored for 60 seconds, even if the scanner screen was opened again (27 Dec 2026, Imam)
+    const key = code + '|' + (me.side || ''), seen = SCAN_SEEN.get(key);
+    if (me.busy || SCAN_BUSY || (seen && Date.now() - seen < 60000)) return;
+    me.busy = SCAN_BUSY = true; me.last = code; me.lastAt = Date.now(); SCAN_SEEN.set(key, Date.now());
     wrapV.classList.add('hit'); label.textContent = 'Card read ✓'; navigator.vibrate?.(120); beep(true);
     try {
       const r = await OH.attScan(S.house.id, code, me.side);
       const who = r.name + (r.class ? ' · ' + r.class : ''), tin = r.time_in ? tmOf(r.time_in) : '', tout = r.time_out ? tmOf(r.time_out) : '';
-      if (r.action === 'again') { show2('again', '🟡 ' + who, r.time_out ? 'Already done today: in at ' + tin + ', out at ' + tout + '. Nothing saved.'
+      if (r.action === 'again') { show2('again', '🟡 ' + who, r.time_out ? 'Already ' + (r.kind === 'pupil' ? 'left' : 'clocked out') + ' at ' + tout + ' (in at ' + tin + '). Nothing saved.'
           : 'Already ' + (r.kind === 'pupil' ? 'arrived' : 'clocked in') + ' at ' + tin + '. ' + (me.side ? 'Tap Clock out to clock out.' : 'Scan again after 10 minutes to ' + (r.kind === 'pupil' ? 'mark leaving' : 'clock out') + '.') + ' Nothing saved.', r.photo); beep(false); }
       else if (r.action === 'in') show2(r.late ? 'late' : 'ok', (r.late ? '🟠 ' : '🟢 ') + who, (r.kind === 'pupil' ? 'Arrived at ' : 'Clocked in at ') + tmOf(r.at) + (r.late ? ' (late, after ' + r.late_time + ')' : r.kind === 'staff' ? ' (on time)' : '') + (r.told ? ' · parent told' : ''), r.photo);
       else show2('out', '🔵 ' + who, (r.kind === 'pupil' ? 'Left at ' : 'Clocked out at ') + tmOf(r.at) + (tin ? ' · in at ' + tin : '') + (r.told ? ' · parent told' : ''), r.photo);
       if (r.action !== 'again') log.prepend(h('div', { class: 'l' }, res.textContent));
     } catch (e) { show2('bad', '⛔ ' + e.message, ''); navigator.vibrate?.([60, 60, 60]); beep(false); }
-    finally { setTimeout(() => { me.busy = false; wrapV.classList.remove('hit'); label.textContent = me.side ? (me.side === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box' : 'Scanning… hold the card inside the box'; }, 2500); }   // pause after each read
+    finally { SCAN_BUSY = false; setTimeout(() => { me.busy = false; wrapV.classList.remove('hit'); label.textContent = me.side ? (me.side === 'in' ? 'Clock in: ' : 'Clock out: ') + 'hold the card inside the box' : 'Scanning… hold the card inside the box'; }, 2500); }   // pause after each read
   };
-  typed.addEventListener('keydown', e => { if (e.key === 'Enter' && typed.value.trim()) { me.last = ''; handle(typed.value.trim()); typed.value = ''; } });
+  typed.addEventListener('keydown', e => { if (e.key === 'Enter' && typed.value.trim()) { me.last = ''; SCAN_SEEN.delete(typed.value.trim() + '|' + (me.side || '')); handle(typed.value.trim()); typed.value = ''; } });
   const start = async () => {
     me.stream?.getTracks().forEach(t => t.stop());
     try {
