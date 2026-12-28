@@ -25,7 +25,13 @@
 :root{color-scheme:dark;--bg:#100c46;--ink:#fff;--soft:#d6deff;--gold:#ffc83d}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:radial-gradient(120% 80% at 50% 0,#1d1780 0,var(--bg) 60%);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0,#1d1780 0,var(--bg) 60%) fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+body.fit{display:block;overflow-x:hidden;overflow-y:auto;height:auto;min-height:100%}
+body.fit header{padding:8px 12px 6px}
+body.fit main{padding:0 0 92px}
+body.fit nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(16,12,70,.94);backdrop-filter:blur(6px);padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+body.fit footer{display:none}
+body.fit #stage.clip{border-radius:0}
 header{width:100%;max-width:1240px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px 6px}
 h1{margin:0;font-size:17px;font-weight:800;line-height:1.1}
 h1 span{display:block;font-size:13px;font-weight:500;color:var(--soft)}
@@ -43,7 +49,7 @@ main{flex:1;width:100%;display:flex;align-items:center;justify-content:center;pa
 .back img{transform:scaleX(1)}
 .shade{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(0,0,0,.05),rgba(0,0,0,.35) 60%,rgba(255,255,255,.25))}
 .front::after{content:"";position:absolute;inset:0 auto 0 0;width:22px;background:linear-gradient(90deg,rgba(0,0,0,.18),transparent);pointer-events:none}
-#hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(16,12,70,.86);color:#fff;font-size:14px;font-weight:700;padding:8px 14px;border-radius:99px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
+#hint{position:fixed;z-index:6;left:50%;bottom:84px;transform:translateX(-50%);background:rgba(16,12,70,.86);color:#fff;font-size:14px;font-weight:700;padding:8px 14px;border-radius:99px;white-space:nowrap;pointer-events:none;transition:opacity .5s}
 nav{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 16px 14px;flex-wrap:wrap}
 button{font:inherit;font-weight:700;font-size:15px;min-height:44px;min-width:44px;padding:0 16px;border-radius:12px;border:0;background:#2a24a8;color:#fff;cursor:pointer}
 button:hover{background:#3730c9}
@@ -65,7 +71,7 @@ footer{font-size:13px;color:var(--soft);padding:0 16px 10px;text-align:center}
 </head>
 <body>
 <header><h1>One House<span>Private school messaging app</span></h1><div id="count">1 / 6</div></header>
-<main><div id="stage" aria-roledescription="flipbook" aria-label="One House flyer, six pages"><div id="book"></div><div id="hint">Swipe to turn the page</div></div></main>
+<main><div id="stage" aria-roledescription="flipbook" aria-label="One House flyer, six pages"><div id="book"></div><div id="hint">Swipe left or right to turn the page</div></div></main>
 <nav>
 <button id="prev" aria-label="Previous page">&#8592; Back</button>
 <div class="dots" id="dots"></div>
@@ -82,16 +88,20 @@ const ALT=["Cover: All in One House","Where is your school's stress?","How One H
 const N=PAGES.length,AR=2292/1080;
 const stage=document.getElementById('stage'),book=document.getElementById('book'),hint=document.getElementById('hint');
 const $=id=>document.getElementById(id);
-let cur=0,W=300,H=600,spread=false,leaves=[];
+let cur=0,W=300,H=600,spread=false,fit=false,leaves=[];
 // leaf i: front = page i, back = page i (seen on the left after it turns, like a spread)
 book.innerHTML=PAGES.map((src,i)=>`<div class="leaf" data-i="${i}"><div class="face front"><img src="${src}" alt="${ALT[i]}"><div class="shade"></div></div><div class="face back"><img src="${src}" alt=""><div class="shade"></div></div></div>`).join('');
 leaves=[...book.querySelectorAll('.leaf')];
 $('dots').innerHTML=PAGES.map(()=>'<i></i>').join('');
 function size(){
-  const vw=innerWidth,vh=innerHeight-(document.querySelector('header').offsetHeight+document.querySelector('nav').offsetHeight+document.querySelector('footer').offsetHeight+16);
+  const vw=document.documentElement.clientWidth||innerWidth,vh=innerHeight-(document.querySelector('header').offsetHeight+document.querySelector('nav').offsetHeight+document.querySelector('footer').offsetHeight+16);
   H=Math.max(300,vh);W=H/AR;
   spread=vw>=2*W+48;
-  if(!spread&&W>vw-24){W=vw-24;H=W*AR;}
+  // phones and narrow screens: the page fills the screen width and the reader scrolls down to read it
+  fit=!spread&&vw<760;
+  document.body.classList.toggle('fit',fit);
+  if(fit){W=Math.min(vw,620);H=W*AR;}
+  else if(!spread&&W>vw-24){W=vw-24;H=W*AR;}
   stage.style.width=(spread?2*W:W)+'px';stage.style.height=H+'px';
   stage.classList.toggle('clip',!spread);
   book.style.left=(spread?W:0)+'px';book.style.width=W+'px';book.style.height=H+'px';
@@ -122,6 +132,7 @@ function go(t){
   $('prev').disabled=cur===0;$('next').disabled=cur===N-1;
   [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===cur));
   hideHint();
+  if(fit)scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
 function hideHint(){hint.style.opacity=0;}
 setTimeout(hideHint,4500);
