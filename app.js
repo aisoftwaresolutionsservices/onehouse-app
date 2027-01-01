@@ -2,9 +2,9 @@
 // AHLIY IMAM SOFTWARE SOLUTIONS (A.I. Software Solutions)
 // Safety rule for this file: text that people typed (names, messages, file names) is ALWAYS put on the
 // screen as text (textContent), never as HTML, so a message cannot run code on another phone.
-import * as OH from './onehouse-core.js?v=135';
-import { HA as HA1, HA_PRE as HA1_PRE } from './i18n-ha.js?v=135';
-import { HA2, HA2_PRE } from './i18n-ha-admin.js?v=135';
+import * as OH from './onehouse-core.js?v=136';
+import { HA as HA1, HA_PRE as HA1_PRE } from './i18n-ha.js?v=136';
+import { HA2, HA2_PRE } from './i18n-ha-admin.js?v=136';
 const HA = { ...HA2, ...HA1 }, HA_PRE = [...HA1_PRE, ...HA2_PRE];   // admin screens added 27 Dec 2026
 
 // 27 Dec 2026 (Imam): English | Hausa for the app's own words, chosen on each phone (English first).
@@ -508,6 +508,14 @@ async function boot() {
   if (location.hash === '#superadmin') { sessionStorage.setItem('oh-go', 'superadmin'); history.replaceState(null, '', location.pathname + location.search); }   // 26 Dec 2026: direct link
   const scanned = /[?&]dsn=/i.test(location.search);           // opened just now from a card's QR
   OH.rememberCardDsn();                                        // opened from a printed join card's QR? (step 23)
+  // 1 Jan 2027 (Imam): a client's own app (e.g. AJC Customers app) opens One House with ?house=<id>, so its
+  // Chat and Call buttons land in that company's house, not in the house last opened on this phone.
+  const wantHouse = new URLSearchParams(location.search).get('house');
+  if (wantHouse && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wantHouse)) {
+    localStorage.setItem('onehouse-house', wantHouse);
+    const q = new URLSearchParams(location.search); q.delete('house');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  }
   OH.onSignedIn(() => enter());
   const user = await OH.currentUser();
   if (user && lockFor(user.id)) showLock();                     // app lock: cover everything until unlocked
